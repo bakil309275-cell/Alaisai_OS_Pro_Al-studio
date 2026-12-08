@@ -1,0 +1,82 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+    # نسخة المزامنة المشفّرة تُرفع كثيراً ولا تغيّر الموقع: لا داعي لإعادة النشر في كل مرة
+    paths-ignore: ['alaisai-backup.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: اختبارات الوحدة والكتالوج
+        run: |
+          node tools/build-catalog.mjs
+          node tests/run.mjs
+      - name: تحديث بيان الإصدار من ملفات المصدر والكتالوج المبني
+        run: |
+          git add -A -- catalog
+          node tools/build-manifest.mjs
+      - name: ختم رقم البناء في Service Worker (ليصل التحديث لكل المستخدمين)
+        run: sed -i "s/const BUILD = 'dev'/const BUILD = '${GITHUB_SHA::7}'/" sw.js
+      - name: تجهيز الموقع
+        run: node tools/pages-ota.mjs prepare _site
+      - name: تصغير ملفات JS في نسخة النشر فقط (المصدر في المستودع يبقى مقروءاً)
+        continue-on-error: true
+        run: |
+          npm i --no-save --no-audit --no-fund --ignore-scripts esbuild@0.28.2
+          node tools/minify-site.mjs _site
+      - name: التحقق من ملفات التحديث وحزم الكتالوج
+        run: node tools/pages-ota.mjs verify _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy_attempt_1.outputs.page_url || steps.deploy_attempt_2.outputs.page_url }}
+    steps:
+      - name: انتظار جاهزية مخرج github-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 12); do
+            COUNT=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=github-pages" --jq '.total_count' 2>/dev/null || echo 0)
+            if [ "${COUNT:-0}" -ge 1 ]; then
+              echo "Artifact github-pages is ready (attempt $i)."
+              sleep 3
+              exit 0
+            fi
+            echo "Waiting for artifact metadata propagation (attempt $i)..."
+            sleep 5
+          done
+          echo "Proceeding to deploy-pages after wait window."
+      - name: نشر الموقع على GitHub Pages
+        id: deploy_attempt_1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: انتظار قبل إعادة محاولة النشر عند تأخر الفهرسة
+        if: steps.deploy_attempt_1.outcome == 'failure'
+        run: sleep 10
+      - name: إعادة محاولة النشر على GitHub Pages
+        id: deploy_attempt_2
+        if: steps.deploy_attempt_1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
