@@ -1,0 +1,19 @@
+{
+  "name": "alaisai-os-pro",
+  "version": "2.21.9",
+  "private": true,
+  "description": "العيسائي برو: سطح مكتب تطبيقات PWA يعمل دون اتصال",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node tools/build-catalog.mjs --check",
+    "lint": "node --check server.js && node tests/run.mjs",
+    "test": "node tests/run.mjs && node tools/build-catalog.mjs --check",
+    "catalog": "node tools/build-catalog.mjs",
+    "serve": "python3 -m http.server 8765"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
