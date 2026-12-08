@@ -9,6 +9,8 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const ZIP_PATH = '/__alaisai_project.zip';
+const GITHUB_ZIP_PATH = '/__alaisai_github.zip';
+const GITHUB_WF_FILES = new Set(['android-apk.yml', 'pages.yml', 'ci.yml', 'channel-prune.yml']);
 const SKIP_DIRS = new Set(['node_modules', '.git', '_site', 'relay-out', '__pycache__']);
 const SKIP_PREFIXES = ['native/www', 'native/android', 'native/out', 'tools/sectors/out'];
 
@@ -98,7 +100,7 @@ app.disable('x-powered-by');
 
 app.get(['/', '/index.html'], (req, res) => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-    .replace(/<\/head>/i, `    <meta name="alaisai-project-zip" content="${ZIP_PATH}">\n</head>`);
+    .replace(/<\/head>/i, `    <meta name="alaisai-project-zip" content="${ZIP_PATH}">\n    <meta name="alaisai-github-zip" content="${GITHUB_ZIP_PATH}">\n</head>`);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.send(html);
@@ -110,6 +112,23 @@ app.get(ZIP_PATH, (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="Alaisai_OS_Pro_Al-studio.zip"');
   res.setHeader('Cache-Control', 'no-store');
   res.send(zip);
+});
+
+app.get(GITHUB_ZIP_PATH, (req, res) => {
+  const zip = buildZip(collectFiles(path.join(__dirname, '.github'), '.github'));
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="alaisai-github-folder.zip"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(zip);
+});
+
+app.get('/__github_workflows/:name', (req, res) => {
+  const name = String(req.params.name || '');
+  if (!GITHUB_WF_FILES.has(name)) return res.status(404).end();
+  res.setHeader('Content-Type', 'text/yaml; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(fs.readFileSync(path.join(__dirname, '.github', 'workflows', name)));
 });
 
 app.use('/.well-known', express.static(path.join(__dirname, '.well-known')));

@@ -196,7 +196,10 @@
           <button class="btn" data-act="exportenc">🔒 تصدير نسخة مشفّرة</button>
           <button class="btn" data-act="import">📤 استيراد نسخة</button>
           <button class="btn btn-danger" data-act="reset">🔄 إعادة ضبط المصنع</button></div>
-        ${document.querySelector('meta[name="alaisai-project-zip"]') ? `<div class="panel"><h4>📦 حزمة كود المشروع</h4><p class="muted sm">تنزيل المجلد الكامل المحدّث لمشروع العيسائي برو بصيغة ZIP للرفع أو النسخ الاحتياطي.</p><a class="btn btn-primary" href="${E(document.querySelector('meta[name="alaisai-project-zip"]').content)}" download="Alaisai_OS_Pro_Al-studio-v${E(window.APP_VERSION || window.ALAISAI_VERSION || '2.21.9')}.zip">📦 تحميل المشروع مضغوطاً (.zip)</a></div>` : ''}
+        ${document.querySelector('meta[name="alaisai-project-zip"]') || document.querySelector('meta[name="alaisai-github-zip"]') ? `<div class="panel"><h4>📦 حزمة كود المشروع وملفات .github</h4><p class="muted sm">تنزيل المجلد الكامل المحدّث لمشروع العيسائي برو أو مجلد <code>.github</code> وحده للرفع اليدوي على GitHub.</p>
+          ${document.querySelector('meta[name="alaisai-project-zip"]') ? `<a class="btn btn-primary" href="${E(document.querySelector('meta[name="alaisai-project-zip"]').content)}" download="Alaisai_OS_Pro_Al-studio-v${E(window.APP_VERSION || window.ALAISAI_VERSION || '2.21.9')}.zip">📦 تحميل المشروع مضغوطاً (.zip)</a>` : ''}
+          ${document.querySelector('meta[name="alaisai-github-zip"]') ? `<a class="btn" href="${E(document.querySelector('meta[name="alaisai-github-zip"]').content)}" download="alaisai-github-folder.zip">⚙️ تحميل مجلد .github (.zip)</a>
+            <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${['android-apk.yml', 'pages.yml', 'ci.yml', 'channel-prune.yml'].map((f) => `<a class="btn btn-sm" href="/__github_workflows/${f}" download="${f}">⬇ ${f}</a>`).join('')}</div>` : ''}</div>` : ''}
         <div class="panel"><h4>ℹ️ حول</h4><button class="btn" data-act="about">حول التطبيق وما الجديد</button>
           <a class="btn" href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a><a class="btn" href="terms.html" target="_blank" rel="noopener">الشروط</a></div>
         ${OS.installPrompt ? '<div class="panel"><h4>📲 التثبيت</h4><button class="btn btn-primary" data-act="install">تثبيت التطبيق على جهازك</button></div>' : ''}`;

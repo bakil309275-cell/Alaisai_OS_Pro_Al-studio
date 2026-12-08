@@ -529,6 +529,16 @@ await t('حزمة المشروع في الخادم تُولَّد كاملة ب�
   const unpacked = await c2.window.Unzip.read(new Blob([zipBuf]));
   assert.equal(unpacked.length, files.length);
   assert.ok(unpacked.some((u) => u.path === '.github/workflows/android-apk.yml'));
+
+  const ghFiles = collectFiles(path.join(process.cwd(), '.github'), '.github');
+  assert.deepEqual(ghFiles.map((f) => f.rel).sort(), [
+    '.github/workflows/android-apk.yml',
+    '.github/workflows/channel-prune.yml',
+    '.github/workflows/ci.yml',
+    '.github/workflows/pages.yml',
+  ]);
+  const ghUnpacked = await c2.window.Unzip.read(new Blob([buildZip(ghFiles)]));
+  assert.equal(ghUnpacked.length, 4);
 });
 
 await t('GitFlash.commit يهيّئ المستودع الفارغ تلقائياً قبل رفع الـ blobs وإنشاء الـ commit', async () => {
