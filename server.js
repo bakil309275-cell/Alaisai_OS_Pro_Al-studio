@@ -10,7 +10,12 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const ZIP_PATH = '/__alaisai_project.zip';
 const GITHUB_ZIP_PATH = '/__alaisai_github.zip';
-const GITHUB_WF_FILES = new Set(['android-apk.yml', 'pages.yml', 'ci.yml', 'channel-prune.yml']);
+const GITHUB_WF_ENTRIES = Object.freeze([
+  ['android-apk.yml', path.join(__dirname, '.github', 'workflows', 'android-apk.yml')],
+  ['pages.yml', path.join(__dirname, '.github', 'workflows', 'pages.yml')],
+  ['ci.yml', path.join(__dirname, '.github', 'workflows', 'ci.yml')],
+  ['channel-prune.yml', path.join(__dirname, '.github', 'workflows', 'channel-prune.yml')],
+]);
 
 app.disable('x-powered-by');
 
@@ -40,12 +45,14 @@ app.get(GITHUB_ZIP_PATH, (req, res) => {
 });
 
 app.get('/__github_workflows/:name', (req, res) => {
-  const name = String(req.params.name || '');
-  if (!GITHUB_WF_FILES.has(name)) return res.status(404).end();
+  const raw = String(req.params.name || '');
+  const match = GITHUB_WF_ENTRIES.find(([key]) => key === raw);
+  if (!match) return res.status(404).end();
+  const [safeName, filePath] = match;
   res.setHeader('Content-Type', 'text/yaml; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   res.setHeader('Cache-Control', 'no-store');
-  res.send(fs.readFileSync(path.join(__dirname, '.github', 'workflows', name)));
+  res.send(fs.readFileSync(filePath));
 });
 
 app.use('/.well-known', express.static(path.join(__dirname, '.well-known')));

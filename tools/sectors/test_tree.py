@@ -19,9 +19,8 @@ with sync_playwright() as p:
     pb=fr.locator('.pickb').first; pb.click(); page.wait_for_timeout(150)
     n0=fr.locator('.pk .pl li').count()
     for lv in range(1,5):
-        fr.locator('.pk [data-a]').nth(0 if lv==1 else 0).click(); page.wait_for_timeout(80)
+        fr.locator('.pk [data-a]').nth(0).click(); page.wait_for_timeout(80)
         fr.locator('.pk [data-nv]').fill(f'م{lv+1}'); fr.locator('.pk [data-add]').click(); page.wait_for_timeout(120)
-        if lv<4: pass
     # الأول (مستوى 1) → م2 → ...: نضيف تحت أحدث عقدة
     frame.evaluate("""()=>{const k=Object.keys(DB.opts)[0];}""")
     tree=frame.evaluate("JSON.stringify(Object.values(DB.opts)[0])")
