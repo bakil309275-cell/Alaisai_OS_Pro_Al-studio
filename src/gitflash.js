@@ -252,7 +252,8 @@ ${L('🆕 الجديد', c.nw)}${L('✏️ المختلف', c.ch)}${L('➖ ال�
       this.log('info', 'جاري جلب حزمة المشروع المحدّثة من الخادم…');
       try {
         if (!window.Unzip) await UI.loadScript('src/unzip.js');
-        const res = await fetch(zipUrl, { cache: 'no-store' });
+        const freshUrl = zipUrl + (zipUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+        const res = await fetch(freshUrl, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const blob = await res.blob();
         const files = await Unzip.read(blob, (k, n) => { if (k % 25 === 0 || k === n) this.set('📂 فك الحزمة ' + k + '/' + n + '…'); });

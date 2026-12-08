@@ -515,7 +515,7 @@ await t('android-prepare يعزل OTA ومعرّف التثبيت الجانبي
 });
 
 await t('حزمة المشروع في الخادم تُولَّد كاملة بصيغة ZIP وتُفك عبر Unzip.read دون فقدان أو تضمين node_modules', async () => {
-  const { collectFiles, buildZip } = await import('../server.js');
+  const { collectFiles, buildZip } = await import('../tools/project-zip.mjs');
   const files = collectFiles(process.cwd());
   const rels = new Set(files.map((f) => f.rel));
   assert.ok(rels.has('index.html') && rels.has('src/native-update.js') && rels.has('.nojekyll'));

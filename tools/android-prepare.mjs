@@ -180,7 +180,7 @@ if (mode === 'www') {
   const remoteUrl = deriveRemote();
   if (remoteUrl) {
     const safeUrl = remoteUrl.replace(/["<>]/g, '');
-    let html = fs.readFileSync(idx, 'utf8').replace(/\s*<meta\s+name="alaisai-native-remote"[^>]*>/gi, '');
+    let html = fs.readFileSync(idx, 'utf8').replace(/<meta name="alaisai-native-remote"[^>]*>/gi, '');
     html = html.replace(/<\/head>/i, `    <meta name="alaisai-native-remote" content="${safeUrl}">\n</head>`);
     fs.writeFileSync(idx, html);
     const swp = path.join(www, 'sw.js');

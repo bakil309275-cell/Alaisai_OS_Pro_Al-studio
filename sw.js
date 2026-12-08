@@ -121,6 +121,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== location.origin) return; // باقي الطلبات الخارجية (المتصفح المدمج...) لا نتدخل فيها
+  if (url.pathname.startsWith('/__')) return; // حزم التصدير الحيّة من خادم المعاينة لا تُخزَّن في الكاش
 
   // التنقل: الشبكة أولاً ثم الكاش (لتصل التحديثات)، ومنه صفحة index دون اتصال
   if (req.mode === 'navigate') {
