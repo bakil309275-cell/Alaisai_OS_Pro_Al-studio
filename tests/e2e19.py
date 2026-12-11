@@ -1,5 +1,5 @@
 # 2.15: كلود (مساعد + حارس)، تحقق الجهاز الجديد بموافقة جهاز موثوق، لوحة الحارس، فلتر الفيديو، إغلاق الفيديو السابق
-import sys, os, json, subprocess, time
+import sys, os, json, subprocess, time, pathlib, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
 from seed import seeded
@@ -8,8 +8,13 @@ def check(n,c,x=''):
     print(('✓ ' if c else '✗ ')+n, '' if c else x)
     if not c: fails.append(n)
 subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','testsrc=size=270x480:rate=10:duration=3','-c:v','libvpx','-b:v','200k','/tmp/t_e2e19.webm'],check=True)
-s1=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=dict(os.environ,KB_URL='http://localhost:8765/claude/knowledge/kb.json')); time.sleep(1.5)
-chan=json.dumps({'format':'alaisai-channel','version':1,'seq':5,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'http://localhost:8788','plans':[],'pay':[],'channels':[]})
+s1=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=dict(os.environ,KB_URL='http://localhost:8765/claude/knowledge/kb.json'))
+for _ in range(40):
+    try:
+        with urllib.request.urlopen('http://localhost:8788/v1/health', timeout=1) as r:
+            if r.status==200: break
+    except Exception: time.sleep(0.15)
+chan=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'http://localhost:8788','plans':[],'pay':[],'channels':[]})
 def newctx(br):
     ctx=br.new_context(viewport={'width':390,'height':820},service_workers='block'); ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan)); return ctx
 def opencomm(page):
@@ -32,7 +37,7 @@ try:
     a.on('requestfinished',lambda r: print('REQ',r.url[-30:], r.response().status if r.response() else '') if 'claude' in r.url else None); a.on('requestfailed',lambda r: print('REQFAIL',r.url[-30:], r.failure))
     try: a.wait_for_function("document.querySelectorAll('.cl-m.u').length>=3 && document.querySelectorAll('.cl-m.a:not(:has(.cl-dots))').length>=4", timeout=15000)
     except Exception: print('DBG', a.inner_text('.cl-body')[-200:]); raise
-    a.fill('.cl-in','لم أفهم كيف أشترك'); a.set_input_files('.cl-win input[type=file]', files=[{'name':'s.png','mimeType':'image/png','buffer':open('/home/claude/work/repo/assets/images/icon-512.png','rb').read()}]); a.wait_for_selector('.cl-att img')
+    a.fill('.cl-in','لم أفهم كيف أشترك'); a.set_input_files('.cl-win input[type=file]', files=[{'name':'s.png','mimeType':'image/png','buffer':(pathlib.Path(__file__).resolve().parents[1]/'assets/images/icon-512.png').read_bytes()}]); a.wait_for_selector('.cl-att img')
     a.click('.cl-foot > .cl-btn'); 
     try: a.wait_for_function("document.querySelectorAll('.cl-m.a:not(:has(.cl-dots))').length>=5", timeout=10000)
     except Exception: print('DBG2', a.inner_text('.cl-win')); raise
