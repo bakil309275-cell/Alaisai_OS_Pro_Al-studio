@@ -1,0 +1,78 @@
+name: Generate Lockfiles
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: generate-lockfiles
+  cancel-in-progress: false
+
+jobs:
+  lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - name: سحب الفرع main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: إعداد Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: توليد package-lock.json في الجذر
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: توليد native/package-lock.json
+        working-directory: native
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: توليد native/legacy/package-lock.json
+        working-directory: native/legacy
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: التحقق من وجود الملفات وحصر التعديلات فيها فقط
+        run: |
+          test -s package-lock.json
+          test -s native/package-lock.json
+          test -s native/legacy/package-lock.json
+          MODIFIED=$(git diff --name-only | grep -vE '^(package-lock\.json|native/package-lock\.json|native/legacy/package-lock\.json)$' || true)
+          if [ -n "$MODIFIED" ]; then
+            echo "تم رصد تعديلات غير متوقعة:"
+            echo "$MODIFIED"
+            exit 1
+          fi
+          UNTRACKED=$(git ls-files --others --exclude-standard | grep -vE '^(package-lock\.json|native/package-lock\.json|native/legacy/package-lock\.json)$' || true)
+          if [ -n "$UNTRACKED" ]; then
+            echo "تم رصد ملفات جديدة غير متوقعة:"
+            echo "$UNTRACKED"
+            exit 1
+          fi
+          git add -f -- package-lock.json native/package-lock.json native/legacy/package-lock.json
+          git status --short
+
+      - name: رفع الملفات إلى main أو إنشاء Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --cached --quiet; then
+            echo "ملفات القفل الثلاثة محدّثة بالفعل ولا توجد تغييرات للرفع."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: generate package-lock.json files"
+          if git push origin HEAD:main; then
+            echo "تم رفع ملفات القفل الثلاثة مباشرة إلى main."
+          else
+            BR="chore/lockfiles-${{ github.run_id }}"
+            git push origin "HEAD:refs/heads/$BR"
+            if ! gh pr create --base main --head "$BR" --title "chore: add package-lock.json files" --body "توليد تلقائي لملفات package-lock.json الثلاثة لتشغيل npm ci في مسار Android APK."; then
+              echo "تم دفع الفرع $BR. أنشئ Pull Request يدوياً عبر: https://github.com/${{ github.repository }}/pull/new/$BR"
+            fi
+          fi
