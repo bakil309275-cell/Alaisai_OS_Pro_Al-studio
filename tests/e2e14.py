@@ -1,24 +1,20 @@
 # 2.11: شريط الموجز الثابت، تعديل الملف الشخصي، وجهات النشر المتعددة، نافذة الإضافة، صفحات الحسابات
 # python3 tests/e2e14.py (خادم الموقع على 8765؛ يشغّل خادم الـ Worker المحلي على 8788)
-import sys, os, json, subprocess, time, base64, struct, zlib
+import sys, os, struct, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
-BASE='http://localhost:8765/index.html'; API='http://localhost:8788'; fails=[]
-def check(n,c,x=''):
-    print(('✓ ' if c else '✗ ')+n, '' if c else x)
-    if not c: fails.append(n)
+from seed import BASE, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+API='http://localhost:8788'; fails, check = make_check()
 def png(path):  # صورة PNG صالحة 40×40 بلا مكتبات
     raw=b''.join(b'\x00'+b'\x20\x90\x70'*40 for _ in range(40)); ch=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
     open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',40,40,8,2,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b''))
 png('/tmp/av.png')
-srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
+srv=start_worker(8788)
 try:
   with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ch={'format':'alaisai-channel','version':1,'seq':5,'updated':1,'contact':{'whatsapp':'','telegram':'','email':'','facebook':'','note':''},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':API,'plans':[],'pay':[],'channels':[]}
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(ch)))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800)
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api=API)))
+    page.goto(BASE); wait_channel(page, API)
     page.evaluate("""()=>{Addons.put({name:'الخدمات الزراعية',files:[{name:'manifest.json',content:'{"name":"الخدمات الزراعية","icon":"🌱","version":"1.0.0"}'},{name:'index.html',content:'<main>مرحبا</main>'},{name:'main.js',content:'//'}]},'local');Addons.install('الخدمات الزراعية');OS.renderDesktop()}""")
     # حساب أول: تاجر
     page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
@@ -94,6 +90,6 @@ try:
     page.click('[data-c=logout]'); page.wait_for_selector('form[data-f=auth]'); page.click('.comm-tab[data-v=feed]'); page.wait_for_selector('.comm-fbar')
     check('بعد الخروج: دائرة زائر وحقل الدعوة للتسجيل', 'سجّل دخولك' in page.inner_text('.comm-say') and page.locator('[data-k=following]').count()==0)
 finally:
-  srv.terminate()
+  stop_worker(srv)
 print('\nفشل:',fails) if fails else print('\nكل الفحوص نجحت')
 sys.exit(1 if fails else 0)

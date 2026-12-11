@@ -1,23 +1,22 @@
 # البداية الفارغة، ومكتب المحامي (أنواع هرمية)، ونافذة الرفع الموحدة: python3 tests/e2e10.py (خادم على 8765)
-import sys, os, pathlib
+import sys, os, pathlib, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-BASE='http://localhost:8765/index.html'; fails=[]
-def check(n, c, x=''):
-    print(('✓ ' if c else '✗ ')+n, x if not c else '')
-    if not c: fails.append(n)
+from seed import BASE, chan_json, make_check, wait_channel
+fails, check = make_check()
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox']); ctx=b.new_context(viewport={'width':390,'height':800},service_workers='block')
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=chan_json()))
     page=ctx.new_page(); errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
-    page.goto(BASE); page.wait_for_selector('.start-card')
+    page.goto(BASE); page.wait_for_selector('.start-card'); wait_channel(page)
     check('سطح مكتب جديد بلا تطبيقات افتراضية', page.locator('.app-card').count()==0 and page.evaluate("Store.db.registry.length")==0)
     page.wait_for_selector('.start-item'); n=page.locator('.start-item').count()
     check('البطاقة تعرض إضافات المتجر (%d)'%n, n>=8)
     check('زر المتجر ينبض', page.evaluate("document.getElementById('store-btn').classList.contains('pulse')"))
     page.locator('.start-item',has_text='مكتب المحامي').click(); page.wait_for_selector('.app-card')
     check('التثبيت بنقرة يضع الإضافة على السطح وتختفي البطاقة', page.locator('.app-card').count()==1 and page.locator('.start-card').count()==0 and not page.evaluate("document.getElementById('store-btn').classList.contains('pulse')"))
-    page.locator('.app-card',has_text='مكتب المحامي').click(); page.wait_for_timeout(1800)
-    fr=[f for f in page.frames if f!=page.main_frame][0]
+    page.locator('.app-card',has_text='مكتب المحامي').click(); page.wait_for_selector('#stage-viewport iframe')
+    fr=[f for f in page.frames if f!=page.main_frame][0]; fr.wait_for_function("typeof S !== 'undefined' && typeof kFlat === 'function' && typeof kinds === 'function'")
     fr.evaluate("S.tab='cases';render()"); fr.wait_for_selector('.krow')
     check('شريط الأنواع الهرمي يظهر بجذوره', fr.locator('.krow .chip[data-k=\"مدنية\"]').count()==1)
     fr.evaluate("setTimeout(()=>editCase(),0)"); fr.wait_for_selector('.tpick')
@@ -42,14 +41,15 @@ with sync_playwright() as p:
     check('إعادة التسمية تحدّث قيمة القضية', fr.evaluate("DB.cases[0].kind")=='مدنية › مصادرة')
     fr.locator('#kp .kr:has-text(\"مصادرة\") [data-k=del]').click(); fr.locator('#kp .kr:has-text(\"مصادرة\") [data-k=del]').click()
     check('الحذف بخطوتين', not fr.evaluate("kFlat(kinds()).some(r=>r.n.name==='مصادرة')"))
-    fr.evaluate("persist()"); page.wait_for_timeout(600); page.reload(); page.wait_for_selector('.app-card')
-    page.locator('.app-card',has_text='مكتب المحامي').click(); page.wait_for_timeout(1800)
-    fr=[f for f in page.frames if f!=page.main_frame][0]
+    fr.evaluate("persist()"); page.wait_for_timeout(600); page.reload(); page.wait_for_selector('.app-card'); wait_channel(page)
+    page.locator('.app-card',has_text='مكتب المحامي').click(); page.wait_for_selector('#stage-viewport iframe')
+    fr=[f for f in page.frames if f!=page.main_frame][0]; fr.wait_for_function("typeof S !== 'undefined' && typeof kFlat === 'function' && typeof kinds === 'function'")
     check('أنواعك المعدّلة تبقى بعد إعادة التحميل', fr.evaluate("kFlat(kinds()).every(r=>r.n.name!=='مصادرة') && kFlat(kinds()).some(r=>r.n.name==='مدنية')"))
     # ===== نافذة الإضافة الموحدة =====
+    shutil.rmtree('/tmp/up_t', ignore_errors=True)
     d=pathlib.Path('/tmp/up_t/proj'); (d/'src').mkdir(parents=True,exist_ok=True); (d/'.git').mkdir(exist_ok=True)
     (d/'a.txt').write_text('a'); (d/'src'/'b.js').write_text('b'); (d/'.git'/'x').write_text('x'); (d/'.DS_Store').write_text('x')
-    page.goto(BASE); page.wait_for_selector('.app-card')
+    page.goto(BASE); page.wait_for_selector('.app-card'); wait_channel(page); page.wait_for_function("window.Uploader")
     page.evaluate("setTimeout(()=>{window.__r=undefined;Uploader.choose().then(r=>window.__r=r)},0)"); page.wait_for_selector('.up-dlg')
     check('زر واحد لملفات ومجلد', page.locator('.up-btns [data-u=files]').count()==1 and page.locator('.up-btns [data-u=dir]').count()==1)
     page.set_input_files('#up-d', str(d)); page.wait_for_timeout(200)

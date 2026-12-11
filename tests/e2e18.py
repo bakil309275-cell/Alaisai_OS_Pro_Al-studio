@@ -1,21 +1,17 @@
 # 2.14: عرض الفيديو بغلاف + تشغيل تلقائي صامت + نقرة لرفع الصوت + مالك: زر تفعيل R2
-import sys, os, json, subprocess, time
+import sys, os, json, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
-BASE='http://localhost:8765/index.html'; fails=[]; OWN='dev-owner-key-0123456789'
-def check(n,c,x=''):
-    print(('✓ ' if c else '✗ ')+n, '' if c else x)
-    if not c: fails.append(n)
+from seed import BASE, OWN, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+fails, check = make_check()
 subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','testsrc=size=270x480:rate=10:duration=2','-c:v','libvpx','-b:v','200k','/tmp/t_e2e18.webm'],check=True)
-s1=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=dict(os.environ,R2='1')); time.sleep(1.5)
-chan=json.dumps({'format':'alaisai-channel','version':1,'seq':5,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'http://localhost:8788','plans':[],'pay':[],'channels':[]})
+s1=start_worker(8788, env=dict(os.environ,R2='1'))
 try:
   with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']))
     ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api='http://localhost:8788')))
+    page.goto(BASE); wait_channel(page, 'http://localhost:8788'); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
     page.fill('input[name=name]','صانع'); page.fill('input[name=ident]','vid1@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
     page.click('.comm-fbar [data-c=compose]'); page.wait_for_selector('form[data-f=post]'); page.click('[data-ddt=dest]'); page.check('input[data-dk=platform]'); page.click('[data-ddt=dest]')
     page.set_input_files('input[name=file]', '/tmp/t_e2e18.webm'); page.wait_for_selector('#dialog-root button[type=submit]'); page.click('#dialog-root button[type=submit]'); page.wait_for_selector('.comm-th img', timeout=25000)
@@ -39,5 +35,5 @@ try:
     check('زر واحد يفعّل R2', True)
     br.close()
 finally:
-  s1.kill()
+  stop_worker(s1)
 print('e2e18: fails=%d'%len(fails)); sys.exit(1 if fails else 0)

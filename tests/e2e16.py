@@ -1,25 +1,17 @@
 # 2.13: رفع أي ملف/فيديو (D1 قطعاً + R2)، حذف الحساب، صلاحيات المالك، حماية إضافات المالك
 # python3 tests/e2e16.py (خادم الموقع 8765؛ يشغّل خادمي Worker محليين 8788 (D1) و8789 (R2))
-import sys, os, json, subprocess, time
+import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
-BASE='http://localhost:8765/index.html'; fails=[]; OWN='dev-owner-key-0123456789'
-def check(n,c,x=''):
-    print(('✓ ' if c else '✗ ')+n, '' if c else x)
-    if not c: fails.append(n)
-s1=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-s2=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8789'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=dict(os.environ,R2='1')); time.sleep(1.5)
-import urllib.request
-def r2on():
-    rq=urllib.request.Request('http://localhost:8789/v1/admin/storage',data=json.dumps({'on':True}).encode(),headers={'authorization':'Bearer '+OWN,'content-type':'application/json'},method='POST'); urllib.request.urlopen(rq).read()
-r2on()
-def chan(api):
-    return json.dumps({'format':'alaisai-channel','version':1,'seq':5,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':api,'plans':[],'pay':[],'channels':[]})
+from seed import BASE, OWN, api_req, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+fails, check = make_check()
+s1=start_worker(8788)
+s2=start_worker(8789, env=dict(os.environ,R2='1'))
+api_req('http://localhost:8789','/v1/admin/storage','POST',{'on':True},OWN)
 def opensheet(br, api, ident):
     ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block',accept_downloads=True); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan(api)))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api=api)))
+    page.goto(BASE); wait_channel(page, api); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
     page.fill('input[name=name]','مصور'); page.fill('input[name=ident]',ident); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
     return ctx,page
 def compose(page):
@@ -62,7 +54,7 @@ try:
     n=page.evaluate("async()=>(await (await fetch('http://localhost:8789/v1/posts')).json()).posts.length"); check('المالك حذف المنشور نهائياً', n==0, str(n))
     page.close(); ctx.close()
     # --- حماية إضافات المالك
-    ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page(); page.goto(BASE); page.wait_for_function("window.Addons&&window.Store&&Store.db"); page.wait_for_timeout(500)
+    ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json())); page=ctx.new_page(); page.goto(BASE); wait_channel(page)
     r=page.evaluate("""async()=>{Addons.put({name:'إضافة المالك',files:Addons.template('إضافة المالك')},'catalog');Addons.put({name:'إضافتي',files:Addons.template('إضافتي')},'local');
       return [await Addons.canDelete('إضافة المالك'), await Addons.canDelete('إضافتي'), Addons.isOwnerAddon('إضافة المالك')]}""")
     check('العميل: لا حذف لإضافة المالك ويحذف إضافته', r==[False,True,True], str(r))
@@ -71,5 +63,5 @@ try:
     check('purge يرفض إضافة المالك للعميل', ok and page.evaluate("!!Addons.get('إضافة المالك')"))
     page.close(); ctx.close(); br.close()
 finally:
-  s1.kill(); s2.kill()
+  stop_worker(s1); stop_worker(s2)
 print('e2e16: fails=%d'%len(fails)); sys.exit(1 if fails else 0)

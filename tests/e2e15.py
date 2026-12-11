@@ -1,38 +1,32 @@
 # 2.12: تجاوز الروابط المحجوبة + تشخيص الاتصال + المجموعات الخاصة (واجهة) + مطابقة الإصدار
 # python3 tests/e2e15.py (خادم الموقع 8765؛ يشغّل خادم Worker المحلي 8788)
-import sys, os, json, subprocess, time
+import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
-BASE='http://localhost:8765/index.html'; API='http://localhost:8788'; fails=[]
-def check(n,c,x=''):
-    print(('✓ ' if c else '✗ ')+n, '' if c else x)
-    if not c: fails.append(n)
-srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
-def chan(api, apis=None):
-    c={'format':'alaisai-channel','version':1,'seq':5,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':api,'plans':[],'pay':[],'channels':[]}
-    if apis: c['apis']=apis
-    return json.dumps(c)
+from seed import BASE, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+API='http://localhost:8788'; fails, check = make_check()
+srv=start_worker(8788)
+chan=lambda api, apis=None: chan_json(api=api, **({'apis': apis} if apis else {}))
 try:
   with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox']))
     # 1) الرابط الأساسي محجوب والبديل يعمل: يتصل تلقائياً
     ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page(); body={'v':chan('http://localhost:9',[API])}
     ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=body['v']))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_function("document.querySelector('#comm-chip')&&document.querySelector('#comm-chip').textContent.includes('متصل')", timeout=20000)
+    page.goto(BASE); wait_channel(page); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_function("document.querySelector('#comm-chip')&&document.querySelector('#comm-chip').textContent.includes('متصل')", timeout=20000)
     check('الرابط الأساسي محجوب فيتصل بالبديل تلقائياً', 'غير' not in page.inner_text('#comm-chip') and page.evaluate("Control.api()")==API)
     page.close(); ctx.close()
     # 2) كل الروابط محجوبة: رسالة وتشخيص
     ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan('http://localhost:9')))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('[data-c=diag]', timeout=45000)
+    page.goto(BASE); wait_channel(page, 'http://localhost:9'); page.click('#comm-btn'); page.wait_for_selector('[data-c=diag]', timeout=45000)
     page.click('[data-c=diag]'); page.wait_for_selector('.dialog-overlay'); page.wait_for_function("document.querySelector('.dialog-msg')&&document.querySelector('.dialog-msg').textContent.includes('🔴')", timeout=20000)
     t=page.inner_text('.dialog-msg'); check('التشخيص يذكر الرابط المحجوب وسببه المحتمل', 'localhost:9' in t and 'محجوب' in t, t)
     page.click('.dialog-overlay [data-cancel], .dialog-overlay button'); page.close(); ctx.close()
     # 3) المجموعات
     ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan(API)))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
+    page.goto(BASE); wait_channel(page, API); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
     page.fill('input[name=name]','علي'); page.fill('input[name=ident]','ali@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
     me=page.evaluate("Community.st.user.id")
     bt=page.evaluate("""async()=>{const r=await fetch('http://localhost:8788/v1/auth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'سعيد',ident:'saeed@x.com',password:'secret-pass-2',did:'did-saeed-test-0001'})});return await r.json()}""")
@@ -63,6 +57,6 @@ try:
     out=page.evaluate("async(g)=>{const r=await fetch('http://localhost:8788/v1/posts?scope=group:'+g);return r.status}",gid); check('الغريب يُرفض', out==403)
     page.click('[data-c=close]'); page.close(); ctx.close()
 finally:
-  srv.terminate()
+  stop_worker(srv)
 print('\nفشل:',fails) if fails else print('\nكل الفحوص نجحت')
 sys.exit(1 if fails else 0)

@@ -39,8 +39,8 @@ def api_req(api_base, path, method='GET', body=None, tok=None):
         with urllib.request.urlopen(rq) as r: return json.loads(r.read() or b'{}')
     except urllib.error.HTTPError as e: return {'_s':e.code, **json.loads(e.read() or b'{}')}
 
-def start_worker(port):
-    srv = subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs',str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def start_worker(port, env=None):
+    srv = subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs',str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     for _ in range(40):
         try:
             with urllib.request.urlopen(f'http://localhost:{port}/v1/health', timeout=1) as r:
@@ -57,15 +57,21 @@ def stop_worker(srv):
         try: srv.wait(timeout=5)
         except Exception: pass
 
+def wait_channel(page, api_url=None, seq=99999):
+    cond = f"window.UI && window.Addons && window.Store && Store.db && window.Control && Control.ch && Control.ch.seq === {int(seq)}"
+    if api_url is not None:
+        cond += f" && Control.api() === {json.dumps(api_url)}"
+    page.wait_for_function(cond, timeout=15000)
+
 def setup_signed_channel(ctx, page, api_url, **extra):
     ch_box = {'v': chan_json(seq=1, api='')}
     ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=ch_box['v']))
     page.goto(BASE); page.wait_for_function("window.Control && window.Store && Store.db && Control.ch", timeout=15000)
     kp = page.evaluate("""async()=>{const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
-      const pub=await crypto.subtle.exportKey('jwk',k.publicKey);delete pub.key_ops;delete pub.ext;return {pub}}""")
+      const pub=await crypto.subtle.exportKey('jwk',k.publicKey);delete pub.key_ops;delete pub.ext;
+      return {pub,priv:await crypto.subtle.exportKey('jwk',k.privateKey)}}""")
     ch_box['v'] = chan_json(seq=99999, api=api_url, pub=kp['pub'], **extra)
     page.evaluate("sessionStorage.removeItem('alaisai_good_base')")
-    page.reload(); page.wait_for_function("window.Control && Control.ch && Control.ch.seq === 99999 && Control.api() === %s"%json.dumps(api_url), timeout=15000)
+    page.reload(); wait_channel(page, api_url)
     page.wait_for_timeout(400)
     return kp
-

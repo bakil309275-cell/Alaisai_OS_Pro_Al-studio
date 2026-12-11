@@ -1,33 +1,17 @@
 # المنصة والاشتراكات: python3 tests/e2e12.py (خادم الموقع على 8765؛ يشغّل خادم الـ Worker المحلي على 8788)
-import sys, os, json, subprocess, time, urllib.request
+import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
-BASE='http://localhost:8765/index.html'; API='http://localhost:8788'; fails=[]
-def check(n,c,x=''):
-    print(('✓ ' if c else '✗ ')+n, '' if c else x)
-    if not c: fails.append(n)
-srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-for _ in range(40):
-    try:
-        with urllib.request.urlopen(API+'/v1/health', timeout=1) as r:
-            if r.status==200: break
-    except Exception: time.sleep(0.15)
+from seed import BASE, chan_json, make_check, seeded, setup_signed_channel, start_worker, stop_worker, wait_channel
+API='http://localhost:8788'; fails, check = make_check()
+srv=start_worker(8788)
 SIGN="""async (o)=>{const E=new TextEncoder(),b=(u)=>btoa(String.fromCharCode(...u)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
  const k=await crypto.subtle.importKey('jwk',o.priv,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);const p=b(E.encode(JSON.stringify(o.pl)));
  return p+'.'+b(new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},k,E.encode(p))));}"""
 try:
   with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ch_box={'v':None}
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=ch_box['v']) if ch_box['v'] else r.abort())
-    page.goto(BASE); page.wait_for_selector('#comm-btn')
-    kp=page.evaluate("""async()=>{const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
-      const pub=await crypto.subtle.exportKey('jwk',k.publicKey);delete pub.key_ops;delete pub.ext;return {pub,priv:await crypto.subtle.exportKey('jwk',k.privateKey)}}""")
-    ch={'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{'whatsapp':'967777000111','telegram':'','email':'','facebook':'','note':''},'pub':kp['pub'],'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},
-        'addons':{'*':{'state':'on','msg':'','account':False,'sub':True}},'items':[],'api':API,'plans':[{'id':'week','label':'أسبوع','days':7}],'pay':[{'name':'بنك','details':'123456'}],'channels':[{'name':'صفحتي','url':'https://example.com/page'}]}
-    ch_box['v']=json.dumps(ch)
-    page.reload(); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800)
+    kp=setup_signed_channel(ctx, page, API, contact={'whatsapp':'967777000111','telegram':'','email':'','facebook':'','note':''}, addons={'*':{'state':'on','msg':'','account':False,'sub':True}}, plans=[{'id':'week','label':'أسبوع','days':7}], pay=[{'name':'بنك','details':'123456'}], channels=[{'name':'صفحتي','url':'https://example.com/page'}])
     # --- المنصة ---
     page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_timeout(500)
     check('النافذة السفلية تفتح بحجم افتراضي', page.evaluate("document.querySelector('.comm-sheet').getBoundingClientRect().height")>300)
@@ -64,7 +48,7 @@ try:
     check('الإخفاء يزيل المنشور الرسمي', page.locator('.comm-post.official').count()==0)
     page.click('[data-c=close]')
     # الشريط العلوي لا يتجاوز الشاشة حتى مع تكبير خط النظام وعرض 320
-    p2=br.new_context(viewport={'width':320,'height':700},service_workers='block').new_page(); p2.goto(BASE); p2.wait_for_selector('#comm-btn'); p2.add_style_tag(content='html{font-size:135%}'); p2.wait_for_timeout(300)
+    c2=br.new_context(viewport={'width':320,'height':700},service_workers='block'); c2.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json())); p2=c2.new_page(); p2.goto(BASE); wait_channel(p2); p2.add_style_tag(content='html{font-size:135%}'); p2.wait_for_timeout(300)
     ov=p2.evaluate("({sw:document.documentElement.scrollWidth,iw:innerWidth,out:[...document.querySelectorAll('.bar-actions .icon-btn')].filter(b=>b.offsetParent).filter(b=>{const r=b.getBoundingClientRect();return r.left<-0.5||r.right>innerWidth+0.5}).length})")
     check('لا تجاوز أفقي للشريط (320px وخط 135%)', ov['sw']<=ov['iw'] and ov['out']==0, str(ov))
     # --- الاشتراكات ---
@@ -89,5 +73,5 @@ try:
     check('البوابة تسمح بعد التفعيل', page.evaluate("Control.gate('إضافة جديدة')"))
     check('إضافة غير مسجّلة بلا رمز تُحجب بالقاعدة الافتراضية', page.evaluate("!!Control.policy('إضافة مستقبلية').sub"))
     page.evaluate("void Control.gate('إضافة مستقبلية')"); page.wait_for_selector('form.dialog'); check('نافذة اشتراك مطلوب تظهر', 'اشتراك مطلوب' in page.inner_text('form.dialog'))
-finally: srv.terminate()
+finally: stop_worker(srv)
 print('\nفشل: %d'%len(fails)); sys.exit(1 if fails else 0)
