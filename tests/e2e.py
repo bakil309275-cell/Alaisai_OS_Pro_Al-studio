@@ -21,7 +21,7 @@ with sync_playwright() as p:
     page=ctx.new_page(); errors=[]
     page.on('pageerror', lambda e: errors.append(str(e)))
     # زرع بيانات الإصدار القديم في localStorage (مرة واحدة فقط)
-    page.goto('http://localhost:8765/favicon.ico')
+    page.goto('http://localhost:8765/robots.txt')
     page.evaluate("""([db])=>{localStorage.setItem('alaisai_ultra_db',JSON.stringify(db));localStorage.setItem('saved_note','ملاحظتي القديمة');
       localStorage.setItem('alaisai_auto_backup',JSON.stringify({timestamp:'x',data:db}))}""",[legacy])
     page.goto(BASE); page.wait_for_selector('.app-card'); page.wait_for_timeout(800)
