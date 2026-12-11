@@ -470,6 +470,81 @@ await t('NativeUpdate يحترم وسم alaisai-native-remote ويعزل تحد�
   assert.equal(mk('https://bakil309275-cell.github.io/Custom_Fork'), 'https://bakil309275-cell.github.io/Custom_Fork/');
 });
 
+await t('NativeUpdate يتحقق من بصمة SHA-1 لكل ملف OTA ويرفض الملفات التالفة أو الخبيثة ذرياً', async () => {
+  const gitSha = (txt) => {
+    const b = Buffer.from(txt, 'utf8');
+    return nodeCrypto.createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex');
+  };
+  const validJs = "window.APP_VERSION='9.9.9';";
+  const goodSha = gitSha(validJs);
+  let remoteManifest = { version: '9.9.9', files: { 'src/version.js': goodSha, 'src/../evil.js': goodSha } };
+  let servePayload = validJs;
+  const otaCache = new Map();
+  const c = {
+    console, setTimeout: () => 0, Promise, Date, String, Array, Number, Object, Uint8Array, TextEncoder, Blob, Request, Response, URL,
+    crypto: globalThis.crypto,
+    navigator: { onLine: true },
+    APP_VERSION: '2.21.9',
+    window: { NATIVE_FORCE: true, APP_VERSION: '2.21.9', addEventListener() {} },
+    document: { addEventListener() {}, readyState: 'loading', visibilityState: 'visible', querySelector: () => null },
+    location: { hostname: 'localhost', protocol: 'https:', origin: 'https://localhost', reload() {} },
+    localStorage: { _m: new Map(), getItem(k) { return this._m.get(k) ?? null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
+    caches: {
+      delete: async () => true,
+      open: async () => ({
+        match: async (k) => {
+          const hit = otaCache.get(typeof k === 'string' ? k : k.url);
+          return hit ? { json: async () => JSON.parse(hit) } : null;
+        },
+        put: async (k, res) => {
+          const key = typeof k === 'string' ? k : k.url;
+          otaCache.set(key, await res.text());
+        },
+      }),
+    },
+    fetch: async (u) => {
+      const s = String(u);
+      if (s.includes('release-manifest.json?t=')) return { ok: true, json: async () => remoteManifest };
+      if (s === 'release-manifest.json') return { ok: true, json: async () => ({ version: '2.21.9', files: {} }) };
+      if (s.endsWith('/src/version.js')) {
+        const b = Buffer.from(servePayload, 'utf8');
+        return { ok: true, headers: { get: () => 'application/javascript' }, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
+      }
+      return { ok: false };
+    },
+  };
+  c.window.crypto = globalThis.crypto;
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync('src/native-update.js', 'utf8'), c, { filename: 'src/native-update.js' });
+
+  // 1) حمولة معدّلة لا تطابق SHA-1 تُرفض دون تلويث الكاش
+  servePayload = "alert('tampered');";
+  const rTamper = await c.window.NativeUpdate.check();
+  assert.equal(rTamper.state, 'error');
+  assert.equal(otaCache.size, 0);
+
+  // 2) بصمة غير صالحة في manifest تُرفض فوراً
+  remoteManifest = { version: '9.9.9', files: { 'src/version.js': 'not-a-sha1' } };
+  const rBadHex = await c.window.NativeUpdate.check();
+  assert.equal(rBadHex.state, 'error');
+  assert.equal(otaCache.size, 0);
+
+  // 3) إصدار أقدم من الحزمة المضمّنة لا يُنزّل (منع التراجع)
+  remoteManifest = { version: '2.20.0', files: { 'src/version.js': goodSha } };
+  const rDown = await c.window.NativeUpdate.check();
+  assert.equal(rDown.state, 'current');
+  assert.equal(otaCache.size, 0);
+
+  // 4) بصمة SHA-1 مطابقة تمرّ وتتجاهل المسار المتجاوز (..)
+  servePayload = validJs;
+  remoteManifest = { version: '9.9.9', files: { 'src/version.js': goodSha, 'src/../evil.js': goodSha } };
+  const rOk = await c.window.NativeUpdate.check();
+  assert.equal(rOk.state, 'updated');
+  assert.equal(rOk.n, 1);
+  assert.equal(otaCache.has('https://localhost/src/version.js'), true);
+  assert.equal(otaCache.has('release-manifest.json'), true);
+});
+
 await t('android-prepare يعزل OTA ومعرّف التثبيت الجانبي تلقائياً لأي مستودع جديد دون المساس بالأصلي', () => {
   const mkRoot = () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'alaisai-prep-'));

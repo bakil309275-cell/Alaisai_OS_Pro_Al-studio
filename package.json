@@ -7,9 +7,10 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node tools/build-catalog.mjs --check",
+    "build": "node tools/build-catalog.mjs --check && node tools/build-index.mjs --check",
     "lint": "node --check server.js && node tests/run.mjs",
-    "test": "node tests/run.mjs && node tools/build-catalog.mjs --check",
+    "test": "node tests/run.mjs && node tools/worker/test.mjs && node tools/build-catalog.mjs --check && node tools/build-index.mjs --check",
+    "check:manifest": "node tools/build-manifest.mjs --check",
     "catalog": "node tools/build-catalog.mjs",
     "serve": "python3 -m http.server 8765"
   },
