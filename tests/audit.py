@@ -54,6 +54,8 @@ NAMES_JS = r'''
 '''
 with sync_playwright() as p:
     b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=b.new_context(viewport={'width':412,'height':823},device_scale_factor=2,is_mobile=True,has_touch=True)
+    ctx.route('https://*.workers.dev/**', lambda r: r.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body='{"ok":true}'))
+    ctx.route('https://*.vercel.app/**', lambda r: r.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body='{"ok":true}'))
     page=ctx.new_page(); logs=[]
     page.on('console',lambda m: logs.append((m.type,m.text)) if m.type in ('error','warning') else None)
     cdp=ctx.new_cdp_session(page); cdp.send('Page.enable')
@@ -112,7 +114,10 @@ with sync_playwright() as p:
     page.goto(BASE+'index.html'); page.wait_for_selector('.app-card'); page.keyboard.press('Tab'); ok('أول Tab يركّز رابط التخطّي', page.evaluate("document.activeElement.className")=='skip-link')
 
     # ----- الأداء (محاكاة جوال متوسط: CPU×4، شبكة 4G بطيئة) -----
-    ctx2=b.new_context(viewport={'width':412,'height':823},device_scale_factor=2,is_mobile=True); pg=ctx2.new_page(); c2=ctx2.new_cdp_session(pg)
+    ctx2=b.new_context(viewport={'width':412,'height':823},device_scale_factor=2,is_mobile=True)
+    ctx2.route('https://*.workers.dev/**', lambda r: r.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body='{"ok":true}'))
+    ctx2.route('https://*.vercel.app/**', lambda r: r.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body='{"ok":true}'))
+    pg=ctx2.new_page(); c2=ctx2.new_cdp_session(pg)
     c2.send('Network.enable'); c2.send('Network.emulateNetworkConditions',{'offline':False,'latency':150,'downloadThroughput':1.6*1024*1024/8,'uploadThroughput':750*1024/8})
     c2.send('Emulation.setCPUThrottlingRate',{'rate':4})
     pg.add_init_script("""window.__m={cls:0,lcp:0,long:0};new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput)__m.cls+=e.value}).observe({type:'layout-shift',buffered:true});

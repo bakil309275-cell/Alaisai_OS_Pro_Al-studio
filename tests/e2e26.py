@@ -10,6 +10,7 @@ def check(n,c,x=''):
 with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block',has_touch=True,is_mobile=True); page=ctx.new_page()
     errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'','plans':[],'pay':[],'channels':[]})))
     page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(500)
     page.evaluate("UI.loadScript('src/community.js').then(()=>UI.loadScript('src/vplayer.js'))"); page.wait_for_function("window.Vid && window.Community")
     # مقطع حقيقي قصير يُسجَّل من canvas

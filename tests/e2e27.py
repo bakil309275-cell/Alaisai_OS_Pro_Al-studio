@@ -18,6 +18,7 @@ with sync_playwright() as p:
         if '/v1/inbox' in u: posts.append({'inbox':json.loads(r.post_data or '{}')}); return route.fulfill(status=200,content_type='application/json',body='{"ok":true}')
         if '/v1/health' in u: return route.fulfill(status=200,content_type='application/json',body='{"ok":true}')
         return route.fulfill(status=200,content_type='application/json',body='{}')
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'https://api.test','plans':[],'pay':[],'channels':[]})))
     ctx.route('https://api.test/**', api)
     page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(600)
     page.evaluate("Control.api=()=>'https://api.test'; Control.bases=()=>['https://api.test']; Control.ownerKeyApi=async()=>'k'.repeat(24)")

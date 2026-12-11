@@ -10,6 +10,7 @@ def check(n,c,x=''):
 with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     errs=[]; page.on('pageerror', lambda e: errs.append(str(e)))
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'','plans':[],'pay':[],'channels':[]})))
     page.goto(BASE); page.wait_for_selector('#claude-btn'); page.wait_for_timeout(800)
     # مزوّد وهمي في الذاكرة يمثّل مصدراً سحابياً
     r=page.evaluate("""async()=>{

@@ -10,6 +10,7 @@ def check(n,c,x=''):
 with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'','plans':[],'pay':[],'channels':[]})))
     page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(500)
     page.evaluate("UI.loadScript('src/community.js').then(()=>UI.loadScript('src/vplayer.js'))"); page.wait_for_function("window.Vid && window.Community")
     # الصوت المستمر
@@ -30,7 +31,7 @@ with sync_playwright() as p:
     check('المثبّت لا يُحذف ولا يُحسب', r['ok'] and r['kept'] and r['pinned']==1 and r['n']==51, json.dumps(r))
     check('الفيديو المحفوظ يُجلب كـ Blob', page.evaluate("Vid.get(String(75).padStart(32,'0')).then(b=>!!b&&b.size===1000)"))
     # التحميل المسبق: الأخف أولاً
-    r=page.evaluate("""async()=>{await Vid.clear();Community.sheet=document.body;const order=[];Community.fetchFile=async(id,m)=>{order.push(id.slice(-2));return new Blob([new Uint8Array(500)],{type:'video/mp4'})};
+    r=page.evaluate("""async()=>{await Vid.clear();Community.sheet=document.body;const order=[];Community.fetchFile=async(id,m)=>{order.push(id.slice(-2));return new Blob([new Uint8Array(m.size||500)],{type:'video/mp4'})};
       const sizes=[900000,100000,500000,300000];document.body.insertAdjacentHTML('beforeend',sizes.map((s,i)=>`<div class="comm-vp" data-id="${'0'.repeat(30)+'0'+i}" data-size="${s}" data-mode="d1" data-type="video/mp4"><small class="comm-vsz"></small></div>`).join(''));
       Vid.prefs.q='auto';Vid.prefs.batch=20;Vid.tier=()=>({auto:3e6,pre:true,batch:20,conc:1,cap:6e7,each:2.5e7});Vid.plan();for(let i=0;i<40&&Vid.queue.length+Vid.busy.size>0;i++)await new Promise(r=>setTimeout(r,50));await new Promise(r=>setTimeout(r,100));return order}""")
     check('ترتيب الدفعة من الأصغر: 1 ثم 3 ثم 2 ثم 0', r==['01','03','02','00'], json.dumps(r))
