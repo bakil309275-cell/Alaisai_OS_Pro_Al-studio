@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '_site', 'relay-out', '__pycache__']);
-const SKIP_PREFIXES = ['native/www', 'native/android', 'native/out', 'tools/sectors/out'];
+const SKIP_DIRS = new Set(['node_modules', '.git', '_site', 'relay-out', '__pycache__', '.playwright-cli', '.pytest_cache']);
+const SKIP_PREFIXES = ['native/www', 'native/android', 'native/out', 'tools/sectors/out', 'public/assets/aistudio'];
 
 export function collectFiles(dir, relBase = '', rootReal = fs.realpathSync(dir), out = []) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
-    if (ent.name === '.DS_Store' || ent.name.endsWith('.log') || ent.name.endsWith('.pyc')) continue;
+    if (ent.name === '.DS_Store' || ent.name === 'bun.lock' || ent.name.endsWith('.log') || ent.name.endsWith('.pyc')) continue;
     if (SKIP_PREFIXES.some((p) => rel === p || rel.startsWith(p + '/'))) continue;
     const full = path.join(dir, ent.name);
     const st = fs.lstatSync(full);

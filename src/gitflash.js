@@ -247,20 +247,70 @@ ${L('🆕 الجديد', c.nw)}${L('✏️ المختلف', c.ch)}${L('➖ ال�
       this.st.selMode = false; this.st.sel.clear();
       await this.run('حذف ' + paths.length + ' عنصر', () => this.commit(del, 'حذف ' + paths.length + ' عنصر عبر العيسائي برو'));
     },
+    async fetchZip(url) {
+      const CHUNK = 1048576;
+      const getPart = async (headers) => {
+        let lastErr;
+        for (let t = 0; t < 3; t++) {
+          const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
+          try {
+            const res = await fetch(url, { cache: 'no-store', headers, signal: ac.signal });
+            if (res.status >= 500 && t < 2) throw new Error('HTTP ' + res.status);
+            if (!res.ok && res.status !== 416) throw new Error('HTTP ' + res.status);
+            const buf = res.status === 416 ? null : await res.arrayBuffer();
+            clearTimeout(tm);
+            return { res, buf };
+          } catch (e) {
+            clearTimeout(tm);
+            lastErr = e;
+            if (t < 2) await new Promise((r) => setTimeout(r, 1500 * (t + 1)));
+          }
+        }
+        throw lastErr;
+      };
+      const first = await getPart({ Range: 'bytes=0-' + (CHUNK - 1) });
+      if (first.res.status === 416) {
+        const full = await getPart({});
+        return new Blob([full.buf], { type: 'application/zip' });
+      }
+      if (first.res.status !== 206) return new Blob([first.buf], { type: 'application/zip' });
+      const m = /\/(\d+)$/.exec(first.res.headers.get('content-range') || '');
+      const total = m ? Number(m[1]) : 0;
+      if (!total || first.buf.byteLength >= total) return new Blob([first.buf], { type: 'application/zip' });
+      const parts = [first.buf];
+      let offset = first.buf.byteLength;
+      while (offset < total) {
+        this.set('📥 جلب الحزمة ' + Math.round(offset / total * 100) + '%…');
+        this.bar(Math.round(offset / total * 20));
+        const end = Math.min(total - 1, offset + CHUNK - 1);
+        const part = await getPart({ Range: `bytes=${offset}-${end}` });
+        if (part.res.status !== 206 || !part.buf.byteLength) throw new Error('تعذّر إكمال تنزيل الحزمة');
+        parts.push(part.buf);
+        offset += part.buf.byteLength;
+      }
+      return new Blob(parts, { type: 'application/zip' });
+    },
     async pushProject(zipUrl) {
       if (this.st.busy) return UI.toast('انتظر انتهاء العملية الجارية', 'warn');
+      this.st.busy = true;
+      this.el.classList.add('busy');
       this.log('info', 'جاري جلب حزمة المشروع المحدّثة من الخادم…');
+      let files;
       try {
         if (!window.Unzip) await UI.loadScript('src/unzip.js');
         const freshUrl = zipUrl + (zipUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
-        const res = await fetch(freshUrl, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const blob = await res.blob();
-        const files = await Unzip.read(blob, (k, n) => { if (k % 25 === 0 || k === n) this.set('📂 فك الحزمة ' + k + '/' + n + '…'); });
-        await this.upload(files);
+        const blob = await this.fetchZip(freshUrl);
+        files = await Unzip.read(blob, (k, n) => { if (k % 25 === 0 || k === n) this.set('📂 فك الحزمة ' + k + '/' + n + '…'); });
       } catch (e) {
+        this.st.busy = false;
+        this.el.classList.remove('busy');
+        this.bar(0);
         this.log('err', '❌ ' + (e && e.message ? e.message : 'تعذّر جلب حزمة المشروع'));
+        return;
       }
+      this.st.busy = false;
+      this.el.classList.remove('busy');
+      await this.upload(files);
     },
     async open() {
       const cfg = (await this.loadCfg()) || {}, sc = (window.Sync && Sync.cfg) || {};

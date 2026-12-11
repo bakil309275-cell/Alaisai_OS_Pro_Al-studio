@@ -656,6 +656,57 @@ await t('GitFlash.commit يهيّئ المستودع الفارغ تلقائيا
   assert.ok(calls.some((c) => c === 'PATCH /repos/bakil309275-cell/Alaisai_OS_Pro_Al-studio/git/refs/heads/main'));
 });
 
+await t('GitFlash.pushProject يجلب الحزمة مجزّأة (Range) ويعيد المحاولة تلقائياً عند Failed to fetch', async () => {
+  const { buildZip } = await import('../tools/project-zip.mjs');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gfzip-'));
+  try {
+    const f1 = path.join(tmpDir, 'index.html');
+    fs.writeFileSync(f1, '<h1>ok</h1>');
+    const zipBuf = buildZip([{ rel: 'index.html', full: f1 }]);
+    let failsLeft = 1, chunkCalls = 0, uploaded = null;
+    const gctx = {
+      console, setTimeout, clearTimeout, Date, Math, Object, Array, String, Number, Boolean, RegExp, Error, TypeError, Promise, Set, Map, Blob, Uint8Array, ArrayBuffer, DataView, TextEncoder, TextDecoder, URL, AbortController, Response, DecompressionStream,
+      File: class { constructor(parts, name) { this.parts = parts; this.name = name; this.size = parts.reduce((a, b) => a + (b.size ?? b.byteLength ?? 0), 0); } },
+      navigator: { onLine: true },
+      document: { getElementById: () => null, createElement: () => ({ className: '', textContent: '', style: {} }) },
+      UI: { esc: (s) => String(s), toast() {}, confirm: async () => true, dialog: async () => false, prompt: async () => null, loadScript: async () => {} },
+      Store: { get: async () => null, set: async () => {} },
+      Sync: { deviceKey: async () => null },
+      Sec,
+      fetch: async (url, opt = {}) => {
+        const rg = opt.headers && (opt.headers.Range || opt.headers.range);
+        if (failsLeft > 0) { failsLeft--; throw new TypeError('Failed to fetch'); }
+        chunkCalls++;
+        const m = /^bytes=(\d+)-(\d+)$/.exec(String(rg || ''));
+        if (!m) return { ok: true, status: 200, headers: { get: () => null }, arrayBuffer: async () => zipBuf.buffer.slice(zipBuf.byteOffset, zipBuf.byteOffset + zipBuf.byteLength) };
+        const start = Number(m[1]), end = Math.min(zipBuf.length - 1, start + 31, Number(m[2]));
+        const slice = zipBuf.subarray(start, end + 1);
+        return {
+          ok: true, status: 206,
+          headers: { get: (k) => (String(k).toLowerCase() === 'content-range' ? `bytes ${start}-${end}/${zipBuf.length}` : null) },
+          arrayBuffer: async () => slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength),
+        };
+      },
+    };
+    gctx.window = gctx; gctx.globalThis = gctx;
+    vm.createContext(gctx);
+    vm.runInContext(fs.readFileSync('src/unzip.js', 'utf8'), gctx, { filename: 'src/unzip.js' });
+    vm.runInContext(fs.readFileSync('src/gitflash.js', 'utf8'), gctx, { filename: 'src/gitflash.js' });
+    const GF = gctx.window.GitFlash;
+    const noop = { textContent: '', className: '', style: {}, appendChild() {}, querySelector() { return noop; } };
+    GF.el = { classList: { add() {}, remove() {} }, querySelector: () => noop };
+    GF.upload = async (files) => { uploaded = files; };
+    await GF.pushProject('/__alaisai_project.zip?v=1');
+    assert.equal(failsLeft, 0);
+    assert.ok(chunkCalls >= 2);
+    assert.equal(uploaded.length, 1);
+    assert.equal(uploaded[0].path, 'index.html');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 console.log(`\n${n} اختبار ناجح`);
+
 
 

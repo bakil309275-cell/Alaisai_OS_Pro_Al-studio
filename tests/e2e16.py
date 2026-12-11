@@ -3,7 +3,7 @@
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, OWN, api_req, make_check, open_comm, reg_user, route_channel, seeded, start_worker, stop_worker, wait_channel
+from seed import BASE, OWN, api_req, chan_json, make_check, open_comm, reg_user, route_channel, seeded, start_worker, stop_worker, wait_channel
 fails, check = make_check()
 s1=start_worker(8788)
 s2=start_worker(8789, env=dict(os.environ,R2='1'))

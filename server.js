@@ -28,20 +28,47 @@ app.get(['/', '/index.html'], (req, res) => {
   res.send(html);
 });
 
-app.get(ZIP_PATH, (req, res) => {
-  const zip = buildZip(collectFiles(__dirname));
+let zipCache = { key: '', buf: null, at: 0 };
+
+function getProjectZip(v) {
+  const key = String(v || '');
+  const now = Date.now();
+  if (zipCache.buf && key && zipCache.key === key && now - zipCache.at < 60000) return zipCache.buf;
+  const buf = buildZip(collectFiles(__dirname));
+  zipCache = { key, buf, at: now };
+  return buf;
+}
+
+function sendZip(req, res, zip, filename) {
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="Alaisai_OS_Pro_Al-studio.zip"');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.setHeader('Cache-Control', 'no-store');
-  res.send(zip);
+  res.setHeader('Accept-Ranges', 'bytes');
+  const total = zip.length;
+  const range = req.headers.range;
+  if (range) {
+    const m = /^bytes=(\d+)-(\d*)$/.exec(String(range));
+    const start = m ? Number(m[1]) : -1;
+    const end = m && m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+    if (!m || start < 0 || start >= total || end < start) {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      return res.status(416).end();
+    }
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+    res.setHeader('Content-Length', String(end - start + 1));
+    return req.method === 'HEAD' ? res.end() : res.send(zip.subarray(start, end + 1));
+  }
+  res.setHeader('Content-Length', String(total));
+  return req.method === 'HEAD' ? res.end() : res.send(zip);
+}
+
+app.get(ZIP_PATH, (req, res) => {
+  sendZip(req, res, getProjectZip(req.query.v), 'Alaisai_OS_Pro_Al-studio.zip');
 });
 
 app.get(GITHUB_ZIP_PATH, (req, res) => {
-  const zip = buildZip(collectFiles(path.join(__dirname, '.github'), '.github'));
-  res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="alaisai-github-folder.zip"');
-  res.setHeader('Cache-Control', 'no-store');
-  res.send(zip);
+  sendZip(req, res, buildZip(collectFiles(path.join(__dirname, '.github'), '.github')), 'alaisai-github-folder.zip');
 });
 
 app.get('/__github_workflows/:name', (req, res) => {
