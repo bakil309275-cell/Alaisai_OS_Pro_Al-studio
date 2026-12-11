@@ -22,12 +22,14 @@ jobs:
         with: { node-version: 22 }
       - name: اختبارات الوحدة والكتالوج
         run: |
+          node tools/build-index.mjs --check
           node tools/build-catalog.mjs
           node tests/run.mjs
       - name: تحديث بيان الإصدار من ملفات المصدر والكتالوج المبني
         run: |
           git add -A -- catalog
           node tools/build-manifest.mjs
+          node tools/build-manifest.mjs --check
       - name: ختم رقم البناء في Service Worker (ليصل التحديث لكل المستخدمين)
         run: sed -i "s/const BUILD = 'dev'/const BUILD = '${GITHUB_SHA::7}'/" sw.js
       - name: تجهيز الموقع
