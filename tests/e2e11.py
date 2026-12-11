@@ -3,6 +3,7 @@ import sys, os, json, pathlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
 from gh_mock import GH, TOKEN
+from seed import route_channel
 BASE='http://localhost:8765/index.html'; PW='Alaisai#2026'; fails=[]
 def check(n,c,x=''):
     print(('✓ ' if c else '✗ ')+n, '' if c else x)
@@ -11,7 +12,7 @@ gh=GH(); gh.files={'README.md':b'# hi','addons/a/manifest.json':b'{"name":"a"}',
 # المستودع الوهمي يدعم me/vault فقط
 d=pathlib.Path('/tmp/gf_t/pack'); (d/'js').mkdir(parents=True,exist_ok=True); (d/'index.html').write_text('<b>x</b>'); (d/'js'/'m.js').write_text('1')
 with sync_playwright() as p:
-    b=p.chromium.launch(args=['--no-sandbox']); ctx=b.new_context(viewport={'width':390,'height':800},service_workers='block')
+    b=p.chromium.launch(args=['--no-sandbox']); ctx=route_channel(b.new_context(viewport={'width':390,'height':800},service_workers='block'))
     ctx.route('https://api.github.com/**', gh.handle); page=ctx.new_page(); errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     page.goto(BASE); page.wait_for_selector('.start-card'); page.click('#admin-gate'); page.wait_for_timeout(500)
     page.fill('input[name=p1]',PW); page.fill('input[name=p2]',PW); page.keyboard.press('Enter'); page.wait_for_selector('.tabs')

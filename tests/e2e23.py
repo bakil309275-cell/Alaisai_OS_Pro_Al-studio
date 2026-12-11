@@ -2,7 +2,7 @@
 import sys, os, json, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, api_req, make_check, seeded, setup_signed_channel, start_worker, stop_worker
+from seed import BASE, api_req, make_check, reg_user, seeded, setup_signed_channel, start_worker, stop_worker
 API='http://localhost:8789'; fails, check = make_check()
 api=lambda path, method='GET', body=None, tok=None: api_req(API, path, method, body, tok)
 srv=start_worker(8789)
@@ -12,8 +12,7 @@ try:
     errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     setup_signed_channel(ctx, page, API, contact={'whatsapp':'967777000111','telegram':'','email':'','facebook':'','note':''}, addons={'*':{'state':'on','msg':'','account':False,'sub':True}}, plans=[{'id':'week','label':'أسبوع','days':7}])
     page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_timeout(400)
-    page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
-    page.fill('input[name=name]','علي'); page.fill('input[name=ident]','ali@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('[data-c=compose]')
+    reg_user(page,'علي','ali@x.com',wait_sel='[data-c=compose]')
     A=page.evaluate("({t:Community.st.token,id:Community.st.user.id})")
     # صديق وجروب عبر الـ API
     B=api('/v1/auth/register','POST',{'name':'بسام','ident':'bas@x.com','password':'secret-pass-2','did':'tbasx00000000000000000000000000'}); tb=B['token']; bid=B['user']['id']

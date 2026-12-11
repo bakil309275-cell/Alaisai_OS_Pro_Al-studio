@@ -2,7 +2,7 @@
 import json, sys, time, pathlib
 from playwright.sync_api import sync_playwright
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from seed import seeded, _patch
+from seed import _patch, route_channel
 BASE='http://localhost:8765/index.html'; OUT=pathlib.Path('/tmp/claude-0/shots'); OUT.mkdir(exist_ok=True,parents=True)
 legacy=json.load(open('tests/fixtures/legacy-backup-v1.json'))
 fails=[]
@@ -17,7 +17,7 @@ def check(name, cond, extra=''):
     if not cond: fails.append(name)
 
 with sync_playwright() as p:
-    b=p.chromium.launch(args=['--no-sandbox']); ctx=b.new_context(viewport={'width':1100,'height':760}, accept_downloads=True, service_workers='allow')
+    b=p.chromium.launch(args=['--no-sandbox']); ctx=route_channel(b.new_context(viewport={'width':1100,'height':760}, accept_downloads=True, service_workers='allow'))
     page=ctx.new_page(); errors=[]
     page.on('pageerror', lambda e: errors.append(str(e)))
     # زرع بيانات الإصدار القديم في localStorage (مرة واحدة فقط)
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     check('يعمل دون إنترنت', page.locator('.app-card').count()==4)
     ctx.set_offline(False)
     # --- جوال
-    m=b.new_context(viewport={'width':390,'height':780}, device_scale_factor=2); m.route('**/src/storage.js*', _patch); mp=m.new_page(); mp.goto(BASE); mp.wait_for_selector('.app-card'); mp.screenshot(path=str(OUT/'mobile.png'))
+    m=route_channel(b.new_context(viewport={'width':390,'height':780}, device_scale_factor=2)); m.route('**/src/storage.js*', _patch); mp=m.new_page(); mp.goto(BASE); mp.wait_for_selector('.app-card'); mp.screenshot(path=str(OUT/'mobile.png'))
     mp.get_by_text('الملاحظات').first.click(); mp.wait_for_selector('.notes'); mp.screenshot(path=str(OUT/'mobile-notes.png'))
     check('لا تمرير أفقي في الجوال', mp.evaluate("document.documentElement.scrollWidth<=innerWidth"))
     mp.close(); m.close()

@@ -2,7 +2,7 @@
 import json, hashlib, base64, sys, re, urllib.parse
 from playwright.sync_api import sync_playwright
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from seed import seeded
+from seed import route_channel, seeded
 import fixture_catalog
 BASE='http://localhost:8765/index.html'; PW='Alaisai#2026'; TOKEN='github_pat_testtoken1234567890abcdef'
 fails=[]
@@ -23,7 +23,7 @@ def open_admin(page):
     page.wait_for_selector('.tabs',timeout=8000)
 
 with sync_playwright() as p:
-    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=b.new_context(viewport={'width':1100,'height':800},accept_downloads=True,service_workers='block')
+    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=route_channel(b.new_context(viewport={'width':1100,'height':800},accept_downloads=True,service_workers='block'))
     gh=GH(); ctx.route('https://api.github.com/**',gh.handle); fixture_catalog.install(ctx)
     page=ctx.new_page(); errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     page.goto(BASE); page.wait_for_selector('.app-card'); page.wait_for_timeout(600)

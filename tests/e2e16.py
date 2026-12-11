@@ -3,16 +3,14 @@
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, OWN, api_req, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+from seed import BASE, OWN, api_req, make_check, open_comm, reg_user, route_channel, seeded, start_worker, stop_worker, wait_channel
 fails, check = make_check()
 s1=start_worker(8788)
 s2=start_worker(8789, env=dict(os.environ,R2='1'))
 api_req('http://localhost:8789','/v1/admin/storage','POST',{'on':True},OWN)
 def opensheet(br, api, ident):
-    ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block',accept_downloads=True); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api=api)))
-    page.goto(BASE); wait_channel(page, api); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
-    page.fill('input[name=name]','مصور'); page.fill('input[name=ident]',ident); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
+    ctx=route_channel(br.new_context(viewport={'width':390,'height':800},service_workers='block',accept_downloads=True), api); page=ctx.new_page()
+    open_comm(page, api); reg_user(page,'مصور',ident)
     return ctx,page
 def compose(page):
     page.click('.comm-fbar [data-c=compose]'); page.wait_for_selector('form[data-f=post]'); page.click('[data-ddt=dest]'); page.check('input[data-dk=platform]'); page.click('[data-ddt=dest]')

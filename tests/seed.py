@@ -63,6 +63,27 @@ def wait_channel(page, api_url=None, seq=99999):
         cond += f" && Control.api() === {json.dumps(api_url)}"
     page.wait_for_function(cond, timeout=15000)
 
+def route_channel(ctx, api='', seq=99999, **extra):
+    body = chan_json(seq=seq, api=api, **extra)
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=body))
+    return ctx
+
+def open_comm(page, api_url=None, seq=99999):
+    page.goto(BASE)
+    wait_channel(page, api_url, seq)
+    page.click('#comm-btn')
+    page.wait_for_selector('.comm-sheet')
+
+def reg_user(page, name, ident, pw='secret-pass-1', wait_sel='.comm-fbar'):
+    page.click('.comm-tab[data-v=me]')
+    page.click('[data-c=regtoggle]')
+    page.fill('input[name=name]', name)
+    page.fill('input[name=ident]', ident)
+    page.fill('input[name=password]', pw)
+    page.click('.comm-form button[type=submit]')
+    if wait_sel:
+        page.wait_for_selector(wait_sel)
+
 def setup_signed_channel(ctx, page, api_url, **extra):
     ch_box = {'v': chan_json(seq=1, api='')}
     ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=ch_box['v']))

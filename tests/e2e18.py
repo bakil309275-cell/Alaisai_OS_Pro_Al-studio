@@ -2,17 +2,15 @@
 import sys, os, json, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, OWN, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+from seed import OWN, make_check, open_comm, reg_user, route_channel, seeded, start_worker, stop_worker
 fails, check = make_check()
 subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','testsrc=size=270x480:rate=10:duration=2','-c:v','libvpx','-b:v','200k','/tmp/t_e2e18.webm'],check=True)
 s1=start_worker(8788, env=dict(os.environ,R2='1'))
 try:
   with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']))
-    ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api='http://localhost:8788')))
-    page.goto(BASE); wait_channel(page, 'http://localhost:8788'); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
-    page.fill('input[name=name]','صانع'); page.fill('input[name=ident]','vid1@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
+    ctx=route_channel(br.new_context(viewport={'width':390,'height':800},service_workers='block'), 'http://localhost:8788'); page=ctx.new_page()
+    open_comm(page, 'http://localhost:8788'); reg_user(page,'صانع','vid1@x.com')
     page.click('.comm-fbar [data-c=compose]'); page.wait_for_selector('form[data-f=post]'); page.click('[data-ddt=dest]'); page.check('input[data-dk=platform]'); page.click('[data-ddt=dest]')
     page.set_input_files('input[name=file]', '/tmp/t_e2e18.webm'); page.wait_for_selector('#dialog-root button[type=submit]'); page.click('#dialog-root button[type=submit]'); page.wait_for_selector('.comm-th img', timeout=25000)
     check('غلاف الفيديو يُولَّد ويظهر في المعاينة', True)

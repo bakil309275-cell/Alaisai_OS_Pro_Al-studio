@@ -3,7 +3,7 @@
 import sys, os, struct, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+from seed import BASE, make_check, reg_user, route_channel, seeded, start_worker, stop_worker, wait_channel
 API='http://localhost:8788'; fails, check = make_check()
 def png(path):  # صورة PNG صالحة 40×40 بلا مكتبات
     raw=b''.join(b'\x00'+b'\x20\x90\x70'*40 for _ in range(40)); ch=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
@@ -12,13 +12,11 @@ png('/tmp/av.png')
 srv=start_worker(8788)
 try:
   with sync_playwright() as p:
-    br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api=API)))
+    br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=route_channel(br.new_context(viewport={'width':390,'height':800},service_workers='block'), API); page=ctx.new_page()
     page.goto(BASE); wait_channel(page, API)
     page.evaluate("""()=>{Addons.put({name:'الخدمات الزراعية',files:[{name:'manifest.json',content:'{"name":"الخدمات الزراعية","icon":"🌱","version":"1.0.0"}'},{name:'index.html',content:'<main>مرحبا</main>'},{name:'main.js',content:'//'}]},'local');Addons.install('الخدمات الزراعية');OS.renderDesktop()}""")
     # حساب أول: تاجر
-    page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
-    page.fill('input[name=name]','علي'); page.fill('input[name=ident]','ali@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
+    page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); reg_user(page,'علي','ali@x.com')
     check('الشريط الثابت: دائرة بالحرف الأول', page.inner_text('.comm-fbar .comm-avb')=='ع')
     check('الشريط يضم الحقل والبحث والمرشحات', all(x in page.inner_text('.comm-fbar') for x in ['بماذا تفكر يا علي','بحث','الكل','الرسمي','الصور']))
     # تعديل الملف الشخصي

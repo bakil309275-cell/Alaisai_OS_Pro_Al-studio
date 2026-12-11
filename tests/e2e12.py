@@ -2,7 +2,7 @@
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, chan_json, make_check, seeded, setup_signed_channel, start_worker, stop_worker, wait_channel
+from seed import BASE, make_check, reg_user, route_channel, seeded, setup_signed_channel, start_worker, stop_worker, wait_channel
 API='http://localhost:8788'; fails, check = make_check()
 srv=start_worker(8788)
 SIGN="""async (o)=>{const E=new TextEncoder(),b=(u)=>btoa(String.fromCharCode(...u)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
@@ -18,8 +18,7 @@ try:
     g=page.locator('.comm-grab'); g.focus(); h0=page.evaluate("Community.h"); page.keyboard.press('ArrowUp'); check('تكبير النافذة بلوحة المفاتيح/السحب', page.evaluate("Community.h")>h0)
     check('بلا منشورات: رسالة فارغة', 'لا منشورات' in page.inner_text('.comm-body'))
     check('المستخدم العادي لا يرى تبويب المالك', page.locator('.comm-tab[data-v=owner]').count()==0)
-    page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
-    page.fill('input[name=name]','علي'); page.fill('input[name=ident]','ali@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('[data-c=compose]')
+    reg_user(page,'علي','ali@x.com',wait_sel='[data-c=compose]')
     check('إنشاء حساب ودخول', 'علي' in page.inner_text('.comm-say'))
     check('الرمز غير محفوظ بنص كلمة المرور', 'secret-pass-1' not in json.dumps(page.evaluate("Store.get('comm')")))
     page.click('[data-c=compose]'); page.fill('textarea[name=text]','<img src=x onerror=window.__x=1> أهلاً بالجميع')
@@ -48,7 +47,7 @@ try:
     check('الإخفاء يزيل المنشور الرسمي', page.locator('.comm-post.official').count()==0)
     page.click('[data-c=close]')
     # الشريط العلوي لا يتجاوز الشاشة حتى مع تكبير خط النظام وعرض 320
-    c2=br.new_context(viewport={'width':320,'height':700},service_workers='block'); c2.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json())); p2=c2.new_page(); p2.goto(BASE); wait_channel(p2); p2.add_style_tag(content='html{font-size:135%}'); p2.wait_for_timeout(300)
+    c2=route_channel(br.new_context(viewport={'width':320,'height':700},service_workers='block')); p2=c2.new_page(); p2.goto(BASE); wait_channel(p2); p2.add_style_tag(content='html{font-size:135%}'); p2.wait_for_timeout(300)
     ov=p2.evaluate("({sw:document.documentElement.scrollWidth,iw:innerWidth,out:[...document.querySelectorAll('.bar-actions .icon-btn')].filter(b=>b.offsetParent).filter(b=>{const r=b.getBoundingClientRect();return r.left<-0.5||r.right>innerWidth+0.5}).length})")
     check('لا تجاوز أفقي للشريط (320px وخط 135%)', ov['sw']<=ov['iw'] and ov['out']==0, str(ov))
     # --- الاشتراكات ---

@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
+from seed import route_channel, seeded
 BASE='http://localhost:8765/index.html'; PW='Alaisai#2026'; fails=[]
 def check(n,c,x=''):
     print(('✓ ' if c else '✗ ')+n, '' if c else x)
@@ -11,7 +11,7 @@ STAGE="!document.getElementById('stage-overlay').classList.contains('hidden')"
 ADDON_MAIN='''let n=0;Alaisai.onBack(()=>{ if(n>0){n--;document.getElementById("d").textContent=n;return true}return false});
 document.getElementById("go").onclick=()=>{n++;document.getElementById("d").textContent=n};'''
 with sync_playwright() as p:
-    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=b.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page(); errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
+    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=route_channel(b.new_context(viewport={'width':390,'height':800},service_workers='block')); page=ctx.new_page(); errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     back=lambda: (page.go_back(), page.wait_for_timeout(450))
     page.goto('about:blank'); page.goto(BASE); page.wait_for_selector('.app-card'); page.wait_for_timeout(500)
     check('مدير الرجوع جاهز', page.evaluate("Nav.ready && Nav.stack.length===0"))

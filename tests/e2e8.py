@@ -2,7 +2,7 @@
 import sys,json,re,subprocess,time
 from playwright.sync_api import sync_playwright
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from seed import seeded
+from seed import route_channel, seeded, stop_worker
 BASE='http://localhost:8765/index.html'; fails=[]
 def check(n,c,x=''):
     print(('✓ ' if c else '✗ ')+n,'' if c else x)
@@ -32,7 +32,7 @@ def gdrive(route):
     return route.fulfill(status=404,headers=CORS,body='{}')
 try:
   with sync_playwright() as p:
-    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=b.new_context(viewport={'width':390,'height':800},service_workers='block'); ctx.route('https://www.googleapis.com/**',gdrive); ctx.route('https://accounts.google.com/**',gdrive); pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
+    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=route_channel(b.new_context(viewport={'width':390,'height':800},service_workers='block')); ctx.route('https://www.googleapis.com/**',gdrive); ctx.route('https://accounts.google.com/**',gdrive); pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(BASE); pg.wait_for_selector('.app-card'); pg.wait_for_timeout(800)
     R=lambda js,*a: pg.evaluate(js,*a)
     check('زر المساحات يفتح المركز', True); pg.locator('#hub-btn').click(); pg.wait_for_selector('.hub-src'); check('المصدر المحلي موجود', pg.locator('.hub-src').count()==1)
@@ -84,5 +84,5 @@ try:
     check('صفر أخطاء JS', not [e for e in errs if 'serviceWorker' not in e], str(errs))
     b.close()
 finally:
-    srv.terminate()
+    stop_worker(srv)
 print('FAILED',fails) if fails else print('ALL OK'); sys.exit(1 if fails else 0)

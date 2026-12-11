@@ -3,7 +3,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, chan_json, make_check, seeded, start_worker, stop_worker, wait_channel
+from seed import BASE, chan_json, make_check, open_comm, reg_user, route_channel, seeded, start_worker, stop_worker, wait_channel
 API='http://localhost:8788'; fails, check = make_check()
 srv=start_worker(8788)
 chan=lambda api, apis=None: chan_json(api=api, **({'apis': apis} if apis else {}))
@@ -17,17 +17,14 @@ try:
     check('الرابط الأساسي محجوب فيتصل بالبديل تلقائياً', 'غير' not in page.inner_text('#comm-chip') and page.evaluate("Control.api()")==API)
     page.close(); ctx.close()
     # 2) كل الروابط محجوبة: رسالة وتشخيص
-    ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan('http://localhost:9')))
+    ctx=route_channel(br.new_context(viewport={'width':390,'height':800},service_workers='block'), 'http://localhost:9'); page=ctx.new_page()
     page.goto(BASE); wait_channel(page, 'http://localhost:9'); page.click('#comm-btn'); page.wait_for_selector('[data-c=diag]', timeout=45000)
     page.click('[data-c=diag]'); page.wait_for_selector('.dialog-overlay'); page.wait_for_function("document.querySelector('.dialog-msg')&&document.querySelector('.dialog-msg').textContent.includes('🔴')", timeout=20000)
     t=page.inner_text('.dialog-msg'); check('التشخيص يذكر الرابط المحجوب وسببه المحتمل', 'localhost:9' in t and 'محجوب' in t, t)
     page.click('.dialog-overlay [data-cancel], .dialog-overlay button'); page.close(); ctx.close()
     # 3) المجموعات
-    ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan(API)))
-    page.goto(BASE); wait_channel(page, API); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.click('.comm-tab[data-v=me]'); page.click('[data-c=regtoggle]')
-    page.fill('input[name=name]','علي'); page.fill('input[name=ident]','ali@x.com'); page.fill('input[name=password]','secret-pass-1'); page.click('.comm-form button[type=submit]'); page.wait_for_selector('.comm-fbar')
+    ctx=route_channel(br.new_context(viewport={'width':390,'height':800},service_workers='block'), API); page=ctx.new_page()
+    open_comm(page, API); reg_user(page,'علي','ali@x.com')
     me=page.evaluate("Community.st.user.id")
     bt=page.evaluate("""async()=>{const r=await fetch('http://localhost:8788/v1/auth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'سعيد',ident:'saeed@x.com',password:'secret-pass-2',did:'did-saeed-test-0001'})});return await r.json()}""")
     H=lambda t:{'content-type':'application/json','authorization':'Bearer '+t}

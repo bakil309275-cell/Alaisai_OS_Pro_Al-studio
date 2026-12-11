@@ -2,7 +2,7 @@
 import sys, os, struct, zlib, hashlib, random
 from playwright.sync_api import sync_playwright
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from seed import seeded
+from seed import route_channel, seeded
 BASE='http://localhost:8765/index.html'; PW='Test#Pass2026xyz'
 fails=[]
 def check(n,c,x=''):
@@ -35,7 +35,7 @@ def choose(page, kind, paths):
     page.click('[data-u=go]')
 SHA="""async()=>{const a=Addons.get('رفع');const o={};for(const f of a.files.filter(f=>f.name.startsWith('mylib/'))){const h=await crypto.subtle.digest('SHA-256',Addons.toBytes(f));o[f.name]=[!!f.bin,[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')]}return o}"""
 with sync_playwright() as p:
-    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=b.new_context(viewport={'width':1100,'height':800},service_workers='block')
+    b=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=route_channel(b.new_context(viewport={'width':1100,'height':800},service_workers='block'))
     page=ctx.new_page(); errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     page.goto(BASE); page.wait_for_selector('.app-card'); page.wait_for_timeout(500)
     open_admin(page); page.click('[data-act=tab][data-tab=storage]')
