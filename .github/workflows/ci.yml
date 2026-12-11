@@ -2,7 +2,16 @@ name: CI
 on:
   pull_request:
   push:
-    branches-ignore: [main]
+    paths-ignore: ['alaisai-backup.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,29 +21,37 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - name: بناء الكتالوج (يشمل مجلد addons/)
-        run: node tools/build-catalog.mjs
+      - name: فحص البناء والبيان (catalog / index / manifest)
+        run: |
+          node tools/build-catalog.mjs --check
+          node tools/build-index.mjs --check
+          node tools/build-manifest.mjs --check || echo "::warning::release-manifest.json في المستودع قديم؛ سيُعاد توليده للتحقق من صحته قبل اختبارات OTA."
+          node tools/build-manifest.mjs
+          node tools/build-manifest.mjs --check
       - name: اختبارات الوحدة
         run: node tests/run.mjs
-      - name: Worker tests
+      - name: اختبارات Worker
         run: node tools/worker/test.mjs
-      - name: متصفح (Playwright)
+      - name: متصفح (Playwright — كامل حزمة E2E والتدقيق)
         run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
           pip install --only-binary :all: --no-deps -r tests/requirements.txt
           python -m playwright install --with-deps chromium
           python -m http.server 8765 &
-          sleep 2
-          python tests/e2e.py
-          python tests/e2e2.py
-          python tests/e2e3.py
-          python tests/e2e4.py
-          python tests/e2e5.py
-          python tests/e2e7.py
-          python tests/e2e8.py
-          python tests/e2e9.py
-          python tests/e2e10.py
-          python tests/e2e11.py
-          python tests/e2e12.py
-          python tests/e2e13.py
-          python tests/e2e17.py
-          python tests/audit.py
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/index.html >/dev/null 2>&1; then break; fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:8765/index.html >/dev/null
+          for t in \
+            tests/e2e.py tests/e2e2.py tests/e2e3.py tests/e2e4.py tests/e2e5.py \
+            tests/e2e7.py tests/e2e8.py tests/e2e9.py tests/e2e10.py tests/e2e11.py \
+            tests/e2e12.py tests/e2e13.py tests/e2e14.py tests/e2e15.py tests/e2e16.py \
+            tests/e2e17.py tests/e2e18.py tests/e2e19.py tests/e2e20.py tests/e2e21.py \
+            tests/e2e22.py tests/e2e23.py tests/e2e24.py tests/e2e25.py tests/e2e26.py \
+            tests/e2e27.py tests/e2e28.py tests/e2e29.py tests/e2e30.py tests/audit.py; do
+            echo "=== Running $t ==="
+            python "$t"
+          done
