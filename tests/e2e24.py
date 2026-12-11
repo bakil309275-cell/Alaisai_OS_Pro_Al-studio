@@ -13,22 +13,25 @@ def api(path, method='GET', body=None, tok=None):
         with urllib.request.urlopen(rq) as r: return json.loads(r.read() or b'{}')
     except urllib.error.HTTPError as e: return {'_s':e.code, **json.loads(e.read() or b'{}')}
 srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8790'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-for _ in range(40):
-    try:
-        with urllib.request.urlopen(API+'/v1/health', timeout=1) as r:
-            if r.status==200: break
-    except Exception: time.sleep(0.15)
 try:
+  ready=False
+  for _ in range(40):
+      try:
+          with urllib.request.urlopen(API+'/v1/health', timeout=1) as r:
+              if r.status==200: ready=True; break
+      except Exception: time.sleep(0.15)
+  if not ready: raise RuntimeError('worker 8790 did not become ready')
   with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
-    ch_box={'v':None}
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=ch_box['v']) if ch_box['v'] else r.abort())
-    page.goto(BASE); page.wait_for_selector('#comm-btn')
+    ch_box={'v':json.dumps({'format':'alaisai-channel','version':1,'seq':1,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'','plans':[],'pay':[],'channels':[]})}
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=ch_box['v']))
+    page.goto(BASE); page.wait_for_function("window.Control && window.Store && Store.db && Control.ch", timeout=15000)
     kp=page.evaluate("""async()=>{const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);const pub=await crypto.subtle.exportKey('jwk',k.publicKey);delete pub.key_ops;delete pub.ext;return {pub}}""")
     ch={'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{'whatsapp':'','telegram':'','email':'','facebook':'','note':''},'pub':kp['pub'],'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{'*':{'state':'on','msg':'','account':False,'sub':True}},'items':[],'api':API,'plans':[],'pay':[],'channels':[]}
     ch_box['v']=json.dumps(ch)
-    page.reload(); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800)
+    page.evaluate("sessionStorage.removeItem('alaisai_good_base')")
+    page.reload(); page.wait_for_function("window.Control && Control.ch && Control.ch.seq === 99999 && Control.api() === %s"%json.dumps(API), timeout=15000); page.wait_for_timeout(400)
     for i,(n,e) in enumerate([('سالم الباحث','sal@x.com'),('ماجد','maj@x.com')]):
         r=api('/v1/auth/register','POST',{'name':n,'ident':e,'password':'secret-pass-%d'%i,'did':'tsrch%dxx00000000000000000000000'%i})
         if i==0: tA=r['token']; idA=r['user']['id']

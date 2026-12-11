@@ -36,12 +36,14 @@ with sync_playwright() as p:
     page.close(); ctx.close()
     # شبكة متذبذبة: أول طلبي منشورات يفشلان ثم ينجح؛ المنصة تعيد المحاولة تلقائياً ولا تُظهر الخطأ، وأول طلب بحدّ صغير
     srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    for _ in range(40):
-        try:
-            with urllib.request.urlopen('http://localhost:8788/v1/health', timeout=1) as r:
-                if r.status==200: break
-        except Exception: time.sleep(0.15)
     try:
+        ready=False
+        for _ in range(40):
+            try:
+                with urllib.request.urlopen('http://localhost:8788/v1/health', timeout=1) as r:
+                    if r.status==200: ready=True; break
+            except Exception: time.sleep(0.15)
+        if not ready: raise RuntimeError('worker 8788 did not become ready')
         ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page(); n={'c':0}; urls=[]
         ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'http://localhost:8788','plans':[],'pay':[],'channels':[]})))
         def posts(r):
@@ -49,7 +51,7 @@ with sync_playwright() as p:
             if n['c']<=8: r.abort()
             else: r.continue_()
         ctx.route('http://localhost:8788/v1/posts*', posts)
-        page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_timeout(1500)
+        page.goto(BASE); page.wait_for_function("window.Control && Control.ch && Control.ch.seq === 99999 && Control.api() === 'http://localhost:8788'", timeout=15000); page.wait_for_timeout(300); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_timeout(1500)
         chip=page.inner_text('#comm-chip'); check('أثناء إعادة المحاولة تظهر «جارٍ الاتصال» لا الخطأ', 'جارٍ' in chip, chip)
         page.wait_for_function("document.querySelector('#comm-chip').textContent.includes('متصل')&&!document.querySelector('#comm-chip').textContent.includes('غير')", timeout=40000)
         check('نجح الاتصال تلقائياً بعد إخفاقات متتالية', True); check('الطلب الأول بحدّ 8 منشورات', any('limit=8' in u for u in urls), str(urls[:2]))
