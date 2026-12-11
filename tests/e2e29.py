@@ -1,17 +1,14 @@
 # النافذة العائمة للفيديو (أندرويد) + ثبات رأس المنصة + إعادة المحاولة التلقائية: python3 tests/e2e29.py
-import sys, os, json, subprocess, time, urllib.request
+import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import seeded
-BASE='http://localhost:8765/index.html'; fails=[]
-def check(n,c,x=''):
-    print(('✓ ' if c else '✗ ')+n, '' if c else x)
-    if not c: fails.append(n)
+from seed import BASE, chan_json, make_check, seeded, start_worker, stop_worker
+fails, check = make_check()
 with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     page.add_init_script("window.__pip=[];window.AlaisaiPip={set:(on,w,h)=>window.__pip.push([on,w,h])};")
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'','plans':[],'pay':[],'channels':[]})))
+    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=chan_json()))
     page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(500)
     page.evaluate("UI.loadScript('src/community.js').then(()=>UI.loadScript('src/vplayer.js'))"); page.wait_for_function("window.Vid && window.Community")
     page.evaluate("""()=>{const v=document.createElement('video');v.id='tv';v.muted=false;v.dataset.id='a'.repeat(32);const w=Vid.wrap(v,v,false);document.body.append(w);
@@ -35,17 +32,10 @@ with sync_playwright() as p:
     check('لا أخطاء صفحة', not errs, str(errs))
     page.close(); ctx.close()
     # شبكة متذبذبة: أول طلبي منشورات يفشلان ثم ينجح؛ المنصة تعيد المحاولة تلقائياً ولا تُظهر الخطأ، وأول طلب بحدّ صغير
-    srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    srv=start_worker(8788)
     try:
-        ready=False
-        for _ in range(40):
-            try:
-                with urllib.request.urlopen('http://localhost:8788/v1/health', timeout=1) as r:
-                    if r.status==200: ready=True; break
-            except Exception: time.sleep(0.15)
-        if not ready: raise RuntimeError('worker 8788 did not become ready')
         ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page(); n={'c':0}; urls=[]
-        ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'format':'alaisai-channel','version':1,'seq':99999,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'http://localhost:8788','plans':[],'pay':[],'channels':[]})))
+        ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api='http://localhost:8788')))
         def posts(r):
             n['c']+=1; urls.append(r.request.url)
             if n['c']<=8: r.abort()
@@ -56,8 +46,6 @@ with sync_playwright() as p:
         page.wait_for_function("document.querySelector('#comm-chip').textContent.includes('متصل')&&!document.querySelector('#comm-chip').textContent.includes('غير')", timeout=40000)
         check('نجح الاتصال تلقائياً بعد إخفاقات متتالية', True); check('الطلب الأول بحدّ 8 منشورات', any('limit=8' in u for u in urls), str(urls[:2]))
     finally:
-        srv.kill()
-        try: srv.wait(timeout=5)
-        except Exception: pass
+        stop_worker(srv)
     br.close()
 print('\nالنتيجة:', 'نجح' if not fails else 'فشل: '+str(fails)); sys.exit(1 if fails else 0)
