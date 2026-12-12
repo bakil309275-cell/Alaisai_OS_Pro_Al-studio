@@ -1548,8 +1548,8 @@ const DID = /^[A-Za-z0-9_-]{16,64}$/, ITEM = /^[\w-]{1,40}$/;
 const H = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'content-type,authorization', 'access-control-max-age': '86400' };
 /** تصنيف عطل قاعدة البيانات لتشخيص آمن (لا نعيد نص الخطأ للعميل): حدّ الاستخدام، جدول/عمود ناقص، انشغال، أو غير ذلك */
 const errKind = (e) => { const m = String((e && e.message) || e || '').toLowerCase(); return /limit|quota|exceed|too many|rate/.test(m) ? 'quota' : /no such table/.test(m) ? 'table' : /no such column|has no column/.test(m) ? 'column' : /busy|locked|overloaded|timeout|timed out|network/.test(m) ? 'busy' : /datatype|mismatch|bind/.test(m) ? 'bind' : 'other'; };
-/** وصف قصير لأعطال منصة D1 فقط (تبدأ بـD1_ ولا تحوي SQL) ليُميَّز العطل العابر من غيره دون كشف أي تفاصيل داخلية */
-const errMsg = (e) => { const m = String((e && e.message) || e || '').replace(/[`'"\s]+/g, ' ').trim(); return /^D1_[A-Z_]*:/.test(m) ? m.slice(0, 70) : ''; };
+/** وصف قصير (≤70 حرفاً) لسبب العطل لتشخيصه؛ يُحجب كلياً إن احتوى كلمة SQL فلا تتسرّب نصوص الاستعلامات */
+const errMsg = (e) => { const m = String((e && e.message) || e || '').replace(/[`'"\s]+/g, ' ').trim(); return m && !/\b(select|insert|update|delete|create|alter|drop)\b/i.test(m) ? m.slice(0, 70) : ''; };
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...H, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 let ready = null;
