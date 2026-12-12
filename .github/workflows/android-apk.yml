@@ -13,11 +13,6 @@ on:
         type: choice
         default: '8'
         options: ['8', '6']
-      side_by_side:
-        description: 'تثبيت بجانب النسخة الأصلية: auto = تلقائي لأي مستودع جديد · yes = تطبيق منفصل · no = بنفس معرّف الأصلي'
-        type: choice
-        default: 'auto'
-        options: ['auto', 'yes', 'no']
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -32,14 +27,7 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '${{ inputs.cap == ''6'' && ''17'' || ''21'' }}' }
-      - name: تحديث الكتالوج وبيان الإصدار
-        run: |
-          node tools/build-catalog.mjs
-          git add -A -- catalog
-          node tools/build-manifest.mjs
       - name: تجهيز ملفات الويب داخل الغلاف
-        env:
-          SIDE_BY_SIDE: ${{ inputs.side_by_side || 'auto' }}
         run: node tools/android-prepare.mjs www
       - name: إنشاء مشروع أندرويد
         working-directory: native

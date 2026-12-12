@@ -4,7 +4,7 @@
  * الأسرار (رمز GitHub، مفتاح توقيع الاشتراكات) تُحفظ مشفّرة بمفتاح الجهاز وخارج النسخ الاحتياطية. */
 (function () {
   const E = UI.esc, Sec = window.Sec;
-  const CH_URL = 'control/channel.json', CH_MIRRORS = ['https://cdn.jsdelivr.net/gh/bakil309275-cell/Alaisai_OS_Pro_Al-studio@main/control/channel.json', 'https://raw.githubusercontent.com/bakil309275-cell/Alaisai_OS_Pro_Al-studio/main/control/channel.json'], K_CH = 'channel', K_CTRL = 'ctrl', K_DRAFT = 'chdraft', K_OWN = 'ownerkey', K_TOK = 'ctrlsec', K_APIK = 'ctrlapi', K_PROV = 'provcfg';
+  const CH_URL = 'control/channel.json', CH_MIRRORS = ['https://cdn.jsdelivr.net/gh/bakil309275-cell/Alaisai_OS_Pro@main/control/channel.json', 'https://raw.githubusercontent.com/bakil309275-cell/Alaisai_OS_Pro/main/control/channel.json'], K_CH = 'channel', K_CTRL = 'ctrl', K_DRAFT = 'chdraft', K_OWN = 'ownerkey', K_TOK = 'ctrlsec', K_APIK = 'ctrlapi', K_PROV = 'provcfg';
   const RX = [['like', '👍', 'أعجبني'], ['love', '❤️', 'أحببته'], ['clap', '👏', 'تصفيق'], ['wow', '😮', 'مدهش'], ['pray', '🙏', 'شكراً']];
   const DAY = 864e5, b64u = (u8) => Sec.b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64u = (s) => Sec.unb64(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4));
@@ -385,7 +385,7 @@
         if (!f.name.value.trim() || !f.phone.value.trim()) return UI.toast('اكتب اسمك ورقم هاتفك', 'warn');
         this.st.acct = Object.assign({}, this.st.acct, { name: f.name.value.trim(), phone: f.phone.value.trim(), t: Date.now() }); await this.saveSt();
         if (s === 'direct') {
-          let img = ''; if (f.img.files[0]) { try { if (!window.Community) await UI.loadScript('src/community.js'); if (!window.Community) throw 0; img = await window.Community.compress(f.img.files[0]); } catch (_) { return UI.toast('تعذّرت معالجة الصورة', 'error'); } }
+          let img = ''; if (f.img.files[0]) { try { img = await (await UI.loadScript('src/community.js'), window.Community).compress(f.img.files[0]); } catch (_) { return UI.toast('تعذّرت معالجة الصورة', 'error'); } }
           const r = await this.call('/v1/sub/request', { method: 'POST', body: { did: this.st.did, aid, addon: o.addon || '*', plan: f.plan.value, name: f.name.value, phone: f.phone.value, email: f.email.value, proof: f.proof.value, proofimg: img } });
           if (!r || !r.ok) return UI.toast('تعذّر الإرسال (لا اتصال أو تجاوزت الحد). جرّب واتساب أو بريد', 'error');
           this.st.rq = (this.st.rq || []).concat({ id: r.id, rk: r.rk, addon: o.addon || '*' }).slice(-10); await this.saveSt();
@@ -524,7 +524,7 @@
     sub: 'items', draft: null, fopen: new Set(),
     async panel(v) {
       this.pv = v;
-      if (!this.draft) { try { this.draft = await Store.get(K_DRAFT); } catch (_) { /* لا شيء */ } if (!this.draft) this.draft = this.ch ? clone(this.ch) : emptyCh(); this.draft.pubset = this.draft.pubset || { owner: 'bakil309275-cell', repo: 'Alaisai_OS_Pro_Al-studio', branch: 'main', path: 'control/channel.json' }; }
+      if (!this.draft) { try { this.draft = await Store.get(K_DRAFT); } catch (_) { /* لا شيء */ } if (!this.draft) this.draft = this.ch ? clone(this.ch) : emptyCh(); this.draft.pubset = this.draft.pubset || { owner: 'bakil309275-cell', repo: 'Alaisai_OS_Pro', branch: 'main', path: 'control/channel.json' }; }
       const tabs = [['items', '📣 الإعلانات والمنشورات'], ['addons', '🧩 الإضافات'], ['subs', '🔑 الاشتراكات'], ['contact', '💬 التواصل'], ['inbox', '📥 الرسائل والإحصاءات'], ['dev', '🖥️ أجهزتي الشخصية'], ['pub', '🚀 النشر والتنظيف']];
       v.innerHTML = `<div class="ctl-owner"><p class="muted">كل تعديل هنا مسودة على جهازك حتى تضغط «نشر»؛ عندها يصل لجميع المستخدمين خلال دقائق.</p>
         <div class="tabs sub" role="tablist">${tabs.map(([k, l]) => `<button class="btn" role="tab" aria-selected="${k === this.sub}" data-c="sub" data-k="${k}">${l}</button>`).join('')}</div><div id="ctl-body"></div>
@@ -537,7 +537,7 @@
       const h = document.getElementById('ctl-body'); if (!h) return; const d = this.draft;
       if (this.sub === 'items') {
         d.folders = Tree.clean(d.folders);
-        const row = (i) => `<div class="admin-row"><span class="ico">${(LV[i.level] || LV.info)[0]}</span><span class="grow">${E(i.title)} <span class="badge">${KIND[i.kind] || 'إعلان'}</span> <span class="badge">${E(i.aud === 'all' ? 'للجميع' : i.aud)}</span>${i.arch ? ' <span class="badge">مؤرشف</span>' : ''}</span><button class="btn btn-sm" data-c="edititem" data-id="${E(i.id)}">✏️</button><button class="btn btn-sm btn-danger" data-c="delitem" data-id="${E(i.id)}" aria-label="حذف">🗑</button></div>`;
+        const row = (i) => `<div class="admin-row"><span class="ico">${(LV[i.level] || LV.info)[0]}</span><span class="grow">${E(i.title)} <span class="badge">${KIND[i.kind] || 'إعلان'}</span> <span class="badge">${E(i.aud === 'all' ? 'للجميع' : i.aud)}</span>${i.arch ? ' <span class="badge">مؤرشف</span>' : ''}</span><button class="btn btn-sm" aria-label="تعديل" title="تعديل" data-c="edititem" data-id="${E(i.id)}">✏️</button><button class="btn btn-sm btn-danger" data-c="delitem" data-id="${E(i.id)}" aria-label="حذف">🗑</button></div>`;
         const mine = (fid) => d.items.filter((i) => (i.folder || '') === fid).sort((a, b) => b.created - a.created);
         const grp = (arr, depth) => arr.map((n) => { const ids = Tree.ids(n), tot = d.items.filter((i) => ids.includes(i.folder)).length, op = this.fopen.has(n.id);
           return `<div class="ctl-fold" style="--lv:${depth}"><button class="ctl-fh" data-c="ftg" data-id="${E(n.id)}" aria-expanded="${op}"><span class="tg${op ? ' o' : ''}">◂</span> 📁 ${E(n.name)} <span class="badge">${tot}</span></button>${op ? mine(n.id).map(row).join('') + grp(n.c, depth + 1) : ''}</div>`; }).join('');
@@ -589,43 +589,18 @@
         if (!v) return; if (!v.k.trim()) { await Store.del(K_APIK); return UI.toast('حُذف المفتاح', 'success'); }
         try { const k = await Sync.deviceKey(true); if (!k) return UI.toast('التخزين المشفّر غير متاح في هذا المتصفح', 'error'); await Store.set(K_APIK, await Sec.seal(k, v.k.trim())); UI.toast('تم الحفظ مشفّراً', 'success'); } catch (_) { UI.toast('تعذّر الحفظ', 'error'); } return;
       }
-      if (a === 'delmsg') {
+      if (a === 'loadinbox' || a === 'delmsg') {
         const box = document.getElementById('ctl-inbox'); if (!box) return;
         let key = null; try { const k = await Sync.deviceKey(false), sv = await Store.get(K_APIK); if (k && sv) key = await Sec.open(k, sv); } catch (_) { /* لا شيء */ }
         const base = d.api || this.api(); if (!base || !key) return UI.toast('اضبط رابط الواجهة ومفتاح المالك أولاً', 'warn');
-        const card = [...box.querySelectorAll('.ctl-card[data-mid]')].find((c) => c.dataset.mid === String(ds.id));
-        const list = box.querySelector('#ctl-inbox-list'), cntEl = box.querySelector('[data-st="inbox"]');
-        const prevCnt = cntEl ? (parseInt(cntEl.textContent, 10) || 0) : 0;
-        let snap = null;
-        if (card && card.parentNode) {
-          snap = { parent: card.parentNode, next: card.nextSibling };
-          card.remove();
-          if (cntEl) cntEl.textContent = String(Math.max(0, prevCnt - 1));
-          if (list && !list.querySelector('[data-mid]')) list.innerHTML = '<p class="muted" id="ctl-inbox-empty">لا توجد رسائل أو بلاغات.</p>';
-        }
-        const r = await this.call('/v1/inbox/' + encodeURIComponent(ds.id), { method: 'DELETE', base, key });
-        if (!r || !r.ok) {
-          if (snap && snap.parent.isConnected) {
-            snap.parent.querySelector('#ctl-inbox-empty')?.remove();
-            if (snap.next && snap.next.parentNode === snap.parent) snap.parent.insertBefore(card, snap.next);
-            else snap.parent.appendChild(card);
-            if (cntEl) cntEl.textContent = String(prevCnt);
-          }
-          return UI.toast('تعذّر حذف الرسالة', 'error');
-        }
-        return UI.toast('🗑 تم حذف الرسالة', 'success');
-      }
-      if (a === 'loadinbox') {
-        const box = document.getElementById('ctl-inbox'); if (!box) return;
-        let key = null; try { const k = await Sync.deviceKey(false), sv = await Store.get(K_APIK); if (k && sv) key = await Sec.open(k, sv); } catch (_) { /* لا شيء */ }
-        const base = d.api || this.api(); if (!base || !key) return UI.toast('اضبط رابط الواجهة ومفتاح المالك أولاً', 'warn');
+        if (a === 'delmsg') { await this.call('/v1/inbox/' + encodeURIComponent(ds.id), { method: 'DELETE', base, key }); }
         const [st, ib] = await Promise.all([this.call('/v1/admin/stats', { base, key }), this.call('/v1/inbox', { base, key })]);
         if (!st || !ib) { box.innerHTML = '<p class="muted">تعذّر الاتصال أو المفتاح غير صحيح.</p>'; return; }
         const days = Object.entries(st.newByDay || {}).sort().slice(-7);
         const kindLabel = (k) => k === 'bug' ? '🚩 بلاغ' : k === 'inq' ? '💬 استفسار' : k === 'req' ? '📋 طلب' : k === 'post' ? '📝 نشر' : k === 'sub' ? '🔑 اشتراك' : k;
-        box.innerHTML = `<div class="ctl-stats"><div><b data-st="users">${st.users}</b><span>مستخدم</span></div><div><b data-st="online">${st.online}</b><span>متصل الآن</span></div><div><b data-st="reactions">${st.reactions}</b><span>تفاعل</span></div><div><b data-st="inbox">${st.inbox}</b><span>رسالة وبلاغ</span></div></div>` +
+        box.innerHTML = `<div class="ctl-stats"><div><b>${st.users}</b><span>مستخدم</span></div><div><b>${st.online}</b><span>متصل الآن</span></div><div><b>${st.reactions}</b><span>تفاعل</span></div><div><b>${st.inbox}</b><span>رسالة وبلاغ</span></div></div>` +
           (days.length ? `<p class="muted sm">جدد آخر أيام: ${days.map(([dd, n]) => dd.slice(5) + '=' + n).join('، ')}</p>` : '') +
-          '<h4>البلاغات والرسائل الواردة</h4><div id="ctl-inbox-list">' + (ib.items.length ? ib.items.map((m) => `<div class="ctl-card${m.kind === 'bug' ? ' lv-warn' : ''}" data-mid="${E(m.id)}"><header><strong>${E(m.name || 'بلا اسم')}</strong> <span class="badge">${E(kindLabel(m.kind))}</span>${m.addon ? ` <span class="badge">${E(m.addon)}</span>` : ''}<small>${fmt(m.ts)}</small></header><p><b>${E(m.subject || '')}</b>\n${E(m.text)}</p><footer>${m.phone ? `<a class="btn btn-sm" href="https://wa.me/${E(String(m.phone).replace(/[^\d]/g, ''))}" target="_blank" rel="noopener noreferrer">رد واتساب ${E(m.phone)}</a>` : ''}<button class="btn btn-sm btn-danger" data-c="delmsg" data-id="${m.id}" aria-label="حذف الرسالة" title="حذف الرسالة">🗑</button></footer></div>`).join('') : '<p class="muted" id="ctl-inbox-empty">لا توجد رسائل أو بلاغات.</p>') + '</div>';
+          '<h4>البلاغات والرسائل الواردة</h4>' + (ib.items.length ? ib.items.map((m) => `<div class="ctl-card${m.kind === 'bug' ? ' lv-warn' : ''}"><header><strong>${E(m.name || 'بلا اسم')}</strong> <span class="badge">${E(kindLabel(m.kind))}</span>${m.addon ? ` <span class="badge">${E(m.addon)}</span>` : ''}<small>${fmt(m.ts)}</small></header><p><b>${E(m.subject || '')}</b>\n${E(m.text)}</p><footer>${m.phone ? `<a class="btn btn-sm" href="https://wa.me/${E(String(m.phone).replace(/[^\d]/g, ''))}" target="_blank" rel="noopener noreferrer">رد واتساب ${E(m.phone)}</a>` : ''}<button class="btn btn-sm btn-danger" data-c="delmsg" data-id="${m.id}" aria-label="حذف الرسالة" title="حذف الرسالة">🗑</button></footer></div>`).join('') : '<p class="muted">لا توجد رسائل أو بلاغات.</p>');
         return;
       }
       if (a === 'publish') return this.publish();
@@ -697,28 +672,11 @@
       if (a === 'reqview') { this.reqview = ds.v === 'done' ? 'done' : 'new'; return this.body(); }
       if (a === 'reqdel') {
         if (!(await UI.confirm('حذف هذا الطلب نهائياً؟' + (ds.st === 'approved' ? ' (إن لم يفتح المشترك التطبيق بعد فلن يصله الرمز تلقائياً)' : ''), { okText: 'حذف', danger: true }))) return;
-        const key = await this.ownerKeyApi(), box = document.getElementById('ctl-req');
-        const card = box && [...box.querySelectorAll('.ctl-card[data-reqid]')].find((c) => c.dataset.reqid === String(ds.id));
-        const snap = card && card.parentNode ? { parent: card.parentNode, next: card.nextSibling } : null;
-        if (card) { card.remove(); this._req = (this._req || []).filter((q) => String(q.id) !== String(ds.id)); }
-        const r = await this.call('/v1/admin/subreq/' + ds.id, { method: 'POST', base: this.draft.api, key, body: { del: true } });
-        if (!r || !r.ok) {
-          if (snap && snap.parent.isConnected) {
-            if (snap.next && snap.next.parentNode === snap.parent) snap.parent.insertBefore(card, snap.next);
-            else snap.parent.appendChild(card);
-          }
-          return UI.toast('تعذّر حذف الطلب', 'error');
-        }
-        if (box && !box.querySelector('.ctl-card[data-reqid]')) box.innerHTML = `<p class="muted">${this.reqview === 'done' ? 'لا طلبات معالَجة.' : 'لا طلبات جديدة ✅'}</p>`;
-        return UI.toast('🗑 تم حذف الطلب', 'success');
+        const key = await this.ownerKeyApi(); await this.call('/v1/admin/subreq/' + ds.id, { method: 'POST', base: this.draft.api, key, body: { del: true } }); return this.loadReq();
       }
       if (a === 'reqclear') {
         if (!(await UI.confirm('حذف كل الطلبات المعالَجة (المقبولة والمرفوضة) نهائياً؟', { okText: 'حذف الكل', danger: true }))) return;
-        const key = await this.ownerKeyApi(), r = await this.call('/v1/admin/subreq/clear', { method: 'POST', base: this.draft.api, key, body: {} });
-        if (!r || !r.ok) return UI.toast('تعذّر الحذف', 'error');
-        const box = document.getElementById('ctl-req'); this._req = [];
-        if (box) box.innerHTML = '<p class="muted">لا طلبات معالَجة.</p>';
-        return UI.toast('✅ حُذفت الطلبات المعالَجة', 'success');
+        const key = await this.ownerKeyApi(); await this.call('/v1/admin/subreq/clear', { method: 'POST', base: this.draft.api, key, body: {} }); return this.loadReq();
       }
       if (a === 'editpay') {
         const v = await UI.dialog({ title: 'طرق الدفع', message: 'سطر لكل طريقة بالشكل: الاسم|رقم الحساب أو التفاصيل (مثال: بنك الكريمي|رقم الحساب 123456 باسم فلان)', okText: 'حفظ', fields: [{ id: 't', type: 'textarea', rows: 8, value: (d.pay || []).map((p) => p.name + '|' + p.details).join('\n') }] }); if (!v) return;
@@ -815,7 +773,7 @@
       const r = await this.call('/v1/admin/subreq?view=' + (done ? 'done' : 'new'), { base, key }); if (!r) { box.innerHTML = '<p class="muted">تعذّر الاتصال.</p>'; return; }
       this._req = r.items;
       const clear = done && r.items.length ? '<div class="ctl-bar"><button class="btn btn-sm btn-danger" data-c="reqclear">🧹 حذف كل المعالَج</button></div>' : '';
-      box.innerHTML = clear + (r.items.length ? r.items.map((x) => { const pl = this.plans().find((p) => p.id === x.plan) || {}; return `<div class="ctl-card" data-reqid="${E(x.id)}"><header><strong>${E(x.name)}</strong> <span class="badge">${E(x.addon === '*' ? 'كل الإضافات' : x.addon)}</span> <span class="badge">${E((pl.label || x.plan || '') + (pl.price ? ' — ' + pl.price : ''))}</span> <span class="badge">${x.status === 'new' ? 'جديد' : x.status === 'approved' ? 'مقبول' : 'مرفوض'}</span><small>${fmt(x.ts)}</small></header><p dir="auto">📞 ${E(x.phone)} ${x.email ? '✉️ ' + E(x.email) : ''}\nمعرّف الحساب: ${E(x.aid)}\n${E(x.proof || '')}</p>${/^data:image\/(jpeg|png|webp);base64,/.test(x.proofimg || '') ? `<img class="comm-img" alt="إيصال" src="${E(x.proofimg)}">` : ''}${x.status === 'new' ? `<footer><button class="btn btn-sm btn-primary" data-c="approve" data-id="${x.id}">✅ قبول وإصدار رمز</button><button class="btn btn-sm" data-c="reject" data-id="${x.id}">رفض</button></footer>` : `<footer><button class="btn btn-sm btn-danger" data-c="reqdel" data-id="${x.id}" data-st="${x.status}">🗑 حذف الطلب</button></footer>`}</div>`; }).join('') : `<p class="muted">${done ? 'لا طلبات معالَجة.' : 'لا طلبات جديدة ✅'}</p>`);
+      box.innerHTML = clear + (r.items.length ? r.items.map((x) => { const pl = this.plans().find((p) => p.id === x.plan) || {}; return `<div class="ctl-card"><header><strong>${E(x.name)}</strong> <span class="badge">${E(x.addon === '*' ? 'كل الإضافات' : x.addon)}</span> <span class="badge">${E((pl.label || x.plan || '') + (pl.price ? ' — ' + pl.price : ''))}</span> <span class="badge">${x.status === 'new' ? 'جديد' : x.status === 'approved' ? 'مقبول' : 'مرفوض'}</span><small>${fmt(x.ts)}</small></header><p dir="auto">📞 ${E(x.phone)} ${x.email ? '✉️ ' + E(x.email) : ''}\nمعرّف الحساب: ${E(x.aid)}\n${E(x.proof || '')}</p>${/^data:image\/(jpeg|png|webp);base64,/.test(x.proofimg || '') ? `<img class="comm-img" alt="إيصال" src="${E(x.proofimg)}">` : ''}${x.status === 'new' ? `<footer><button class="btn btn-sm btn-primary" data-c="approve" data-id="${x.id}">✅ قبول وإصدار رمز</button><button class="btn btn-sm" data-c="reject" data-id="${x.id}">رفض</button></footer>` : `<footer><button class="btn btn-sm btn-danger" data-c="reqdel" data-id="${x.id}" data-st="${x.status}">🗑 حذف الطلب</button></footer>`}</div>`; }).join('') : `<p class="muted">${done ? 'لا طلبات معالَجة.' : 'لا طلبات جديدة ✅'}</p>`);
     },
     async decide(id, ok) {
       const x = (this._req || []).find((q) => String(q.id) === String(id)); if (!x) return; const key = await this.ownerKeyApi(), base = this.draft.api; if (!base || !key) return;
@@ -825,18 +783,12 @@
       } else { const v = await UI.prompt('سبب الرفض (يصل للمشترك)', { label: 'السبب' }); if (v === null) return; note = v; }
       const r = await this.call('/v1/admin/subreq/' + x.id, { method: 'POST', base, key, body: { status: ok ? 'approved' : 'rejected', code, note } });
       if (!r || !r.ok) return UI.toast('تعذّر الحفظ على الخادم', 'error');
-      const box = document.getElementById('ctl-req'), card = box && [...box.querySelectorAll('.ctl-card[data-reqid]')].find((c) => c.dataset.reqid === String(x.id));
-      if (card) card.remove();
-      this._req = (this._req || []).filter((q) => String(q.id) !== String(x.id));
-      if (box && !box.querySelector('.ctl-card[data-reqid]')) box.innerHTML = `<p class="muted">${this.reqview === 'done' ? 'لا طلبات معالَجة.' : 'لا طلبات جديدة ✅'}</p>`;
       UI.toast(ok ? '✅ قُبل؛ سيُفعَّل عند المشترك تلقائياً. وانشر القناة ليصل الإيقاف/التجديد' : 'رُفض', 'success');
-      if (ok) {
-        const shareRes = await UI.dialog({ title: 'أرسله أيضاً بطريقتك', message: 'وصل الرمز للمشترك عبر التطبيق تلقائياً. يمكنك إرساله بوسيلة أخرى:', okText: 'مشاركة', cancelText: 'إغلاق', fields: [{ id: 'c', type: 'textarea', rows: 4, mono: true, value: code }] });
-        if (shareRes) { const t = 'رمز اشتراكك في العيسائي برو:\n' + code, ph = String(x.phone).replace(/[^\d]/g, ''); window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(t), '_blank', 'noopener'); }
-      }
+      if (ok) UI.dialog({ title: 'أرسله أيضاً بطريقتك', message: 'وصل الرمز للمشترك عبر التطبيق تلقائياً. يمكنك إرساله بوسيلة أخرى:', okText: 'مشاركة', cancelText: 'إغلاق', fields: [{ id: 'c', type: 'textarea', rows: 4, mono: true, value: code }] }).then((v) => { if (v) { const t = 'رمز اشتراكك في العيسائي برو:\n' + code, ph = String(x.phone).replace(/[^\d]/g, ''); window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(t), '_blank', 'noopener'); } });
       // بعد القرار ينتقل الطلب تلقائياً إلى «المعالَجة»؛ نسأل إن كان يريد حذفه نهائياً حتى لا تزدحم القائمة
       const del = await UI.dialog({ title: ok ? 'تم القبول ✅' : 'تم الرفض', message: 'هل تريد حذف هذا الطلب نهائياً؟' + (ok ? '\nتنبيه: المشترك يستلم الرمز تلقائياً عند فتح التطبيق؛ فاحذفه بعد التأكد من وصوله أو بعد إرسال الرمز له بنفسك.' : '') + '\nإن اخترت «لا» يبقى في 📦 المعالَجة.', okText: '🗑 نعم، احذفه', cancelText: '📦 لا، أرشفه' });
       if (del) await this.call('/v1/admin/subreq/' + x.id, { method: 'POST', base, key, body: { del: true } });
+      this.loadReq();
     },
     showCode(x) {
       UI.dialog({ title: 'رمز ' + x.u, message: 'معرّف الرمز: ' + x.i + '\nأرسل الرمز للمشترك ليلصقه عند فتح الإضافة.', okText: 'نسخ ومشاركة', cancelText: 'إغلاق', fields: [{ id: 'c', type: 'textarea', rows: 5, mono: true, value: x.code }] }).then((r) => { if (r) this.share('رمز اشتراكك في العيسائي برو:\n' + x.code); });

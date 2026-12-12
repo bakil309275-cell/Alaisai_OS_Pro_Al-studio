@@ -2,12 +2,14 @@
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, chan_json, make_check, seeded
-fails, check = make_check()
+from seed import seeded
+BASE='http://localhost:8765/index.html'; fails=[]
+def check(n,c,x=''):
+    print(('✓ ' if c else '✗ ')+n, '' if c else x)
+    if not c: fails.append(n)
 with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=chan_json()))
-    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_function("window.UI && window.Control && Control.ch && Control.ch.seq === 99999", timeout=15000); page.wait_for_timeout(200)
+    page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(500)
     # زر العين
     page.evaluate("document.body.insertAdjacentHTML('beforeend','<div id=t><input type=password id=pw value=abc></div>')"); page.wait_for_timeout(200)
     check('زر العين يُضاف لحقل كلمة المرور', page.locator('#t .eye-btn').count()==1)

@@ -45,7 +45,6 @@
 .vwrap:fullscreen .vhud-bot,.vwrap:-webkit-full-screen .vhud-bot,.vwrap.vwrap-fs .vhud-bot{padding:18px 14px max(76px,calc(var(--sab,env(safe-area-inset-bottom,0px)) + 60px));gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.88))}
 .vwrap:fullscreen .vhud-btn,.vwrap:-webkit-full-screen .vhud-btn,.vwrap.vwrap-fs .vhud-btn{min-width:38px;height:36px}
 @media(min-width:900px) and (pointer:fine){.vwrap:fullscreen .vhud-bot,.vwrap:-webkit-full-screen .vhud-bot,.vwrap.vwrap-fs .vhud-bot{padding-bottom:20px}}
-.vhud-err{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:rgba(0,0,0,.78);color:#fff;z-index:4;pointer-events:auto}.vhud-err[hidden]{display:none}.vhud-err p{margin:0;font-size:.88rem;line-height:1.5}.vhud-err-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .vs-row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:10px 0}.vs-row label{flex:1}`;
 
   const Vid = {
@@ -67,33 +66,16 @@
     idx() { try { return JSON.parse(ls(IK) || '{}'); } catch (_) { return {}; } },
     setIdx(o) { ls(IK, JSON.stringify(o)); },
     has(id) { return !!this.idx()[id]; },
-    async evict(id) {
-      this.drop(id);
-      const x = this.idx(); if (x[id]) { delete x[id]; this.setIdx(x); }
-      if ('caches' in window) { try { const c = await caches.open(CN); await c.delete('vid/' + id); } catch (_) { /* لا شيء */ } }
-      this.mark(id, 'size');
-    },
-    async get(id, expectSize) {
+    async get(id) {
       if (!('caches' in window)) return null;
-      try {
-        const c = await caches.open(CN), r = await c.match('vid/' + id);
-        if (!r) { const x = this.idx(); if (x[id]) { delete x[id]; this.setIdx(x); } return null; }
-        const bl = await r.blob();
-        const bad = !bl || !bl.size || /^text\/html|^application\/json/i.test(bl.type || '') || (+expectSize > 0 && bl.size !== +expectSize);
-        if (bad) { await this.evict(id); return null; }
-        const x = this.idx(); if (x[id]) { x[id].t = Date.now(); this.setIdx(x); }
-        return bl;
-      } catch (_) { return null; }
+      try { const c = await caches.open(CN), r = await c.match('vid/' + id); if (!r) { const x = this.idx(); if (x[id]) { delete x[id]; this.setIdx(x); } return null; } const x = this.idx(); if (x[id]) { x[id].t = Date.now(); this.setIdx(x); } return await r.blob(); } catch (_) { return null; }
     },
     async put(id, blob, meta) {
-      if (!('caches' in window) || !blob || !blob.size) return false;
-      if (/^text\/html|^application\/json/i.test(blob.type || '')) return false;
-      if (meta && +meta.size > 0 && blob.size !== +meta.size) return false;
+      if (!('caches' in window) || !blob || !blob.size) return;
       try {
-        const c = await caches.open(CN); await c.put('vid/' + id, new Response(blob, { headers: { 'content-type': blob.type || (meta && meta.type) || 'video/mp4' } }));
+        const c = await caches.open(CN); await c.put('vid/' + id, new Response(blob, { headers: { 'content-type': blob.type || 'video/mp4' } }));
         const x = this.idx(); x[id] = { t: Date.now(), s: blob.size, pin: (x[id] && x[id].pin) || 0, n: (meta && meta.name) || '' }; this.setIdx(x); await this.trim(); this.mark(id, 'ok');
-        return true;
-      } catch (_) { return false; /* الذاكرة ممتلئة أو غير متاحة */ }
+      } catch (_) { /* الذاكرة ممتلئة أو غير متاحة */ }
     },
     async trim() {
       const x = this.idx(), un = Object.keys(x).filter((k) => !x[k].pin).sort((a, b) => x[a].t - x[b].t); let n = un.length, bytes = un.reduce((s, k) => s + x[k].s, 0); const dead = [];
@@ -111,25 +93,9 @@
 
     async blobUrl(id, meta, fetchIt) {
       if (this.urls.has(id)) return this.urls.get(id);
-      const exp = meta && +meta.size ? +meta.size : 0;
-      let bl = await this.get(id, exp);
-      if (!bl && fetchIt && window.Community) {
-        this._inflight = this._inflight || new Map();
-        let job = this._inflight.get(id);
-        if (!job) {
-          job = (async () => {
-            const downloaded = await Community.fetchFile(id, { mode: meta.mode, size: exp, chunks: Math.ceil((exp || 0) / 262144), type: meta.type });
-            if (!downloaded || !downloaded.size) return null;
-            await this.put(id, downloaded, meta);
-            return downloaded;
-          })().finally(() => this._inflight.delete(id));
-          this._inflight.set(id, job);
-        }
-        bl = await job;
-      }
-      if (!bl) return null;
-      if (this.urls.has(id)) return this.urls.get(id);
-      const u = URL.createObjectURL(bl); this.urls.set(id, u); return u;
+      let bl = await this.get(id);
+      if (!bl && fetchIt && window.Community) { bl = await Community.fetchFile(id, { mode: meta.mode, chunks: Math.ceil((+meta.size || 0) / 262144), type: meta.type }); this.put(id, bl, meta); }
+      if (!bl) return null; const u = URL.createObjectURL(bl); this.urls.set(id, u); return u;
     },
 
     // ---------- التحميل المسبق ----------
@@ -148,12 +114,7 @@
           for (;;) {
             if (this.stopped || navigator.onLine === false || document.hidden) return; const it = this.queue.shift(); if (!it) return;
             this.busy.add(it.id); this.mark(it.id, 'load');
-            try {
-              const u = await this.blobUrl(it.id, it, true);
-              if (u) this.drop(it.id);
-              if (u && this.has(it.id)) this.mark(it.id, 'ok');
-              else throw new Error('not-cached');
-            }
+            try { await this.blobUrl(it.id, it, true).then((u) => { if (u) this.drop(it.id); }); this.mark(it.id, 'ok'); }
             catch (_) { it.fail = (it.fail || 0) + 1; if (it.fail < 2) this.queue.push(it); this.mark(it.id, 'size'); }
             this.busy.delete(it.id);
           }
@@ -162,10 +123,8 @@
     },
     stop() { this.stopped = true; this.queue = []; },
     mark(id, s) {
-      document.querySelectorAll('.comm-vp[data-id]').forEach((card) => {
-        if (card.dataset.id !== String(id)) return;
-        const l = card.querySelector('.comm-vsz'); if (!l) return;
-        if (s === 'ok') { l.textContent = '⚡ جاهز'; l.classList.add('ready'); } else if (s === 'load') l.textContent = '⏬'; else { l.classList.remove('ready'); l.textContent = Community.fsize(+card.dataset.size || 0); }
+      document.querySelectorAll('.comm-vp[data-id="' + id + '"] .comm-vsz').forEach((l) => {
+        if (s === 'ok') { l.textContent = '⚡ جاهز'; l.classList.add('ready'); } else if (s === 'load') l.textContent = '⏬'; else { l.classList.remove('ready'); l.textContent = Community.fsize(+l.closest('.comm-vp').dataset.size || 0); }
       });
     },
     refresh() { const x = this.idx(); document.querySelectorAll('.comm-vp[data-id]').forEach((c) => { if (x[c.dataset.id]) this.mark(c.dataset.id, 'ok'); }); },
@@ -221,7 +180,7 @@
         if (b && b.set) { try { b.set(!!v, v && v.videoWidth ? v.videoWidth : 16, v && v.videoHeight ? v.videoHeight : 9); } catch (_) { /* لا شيء */ } }
       };
       ['play', 'playing'].forEach((n) => document.addEventListener(n, (e) => { if (e.target && e.target.tagName === 'VIDEO') { this._pv = e.target; sync(); } }, true));
-      ['pause', 'ended', 'emptied', 'volumechange', 'loadedmetadata', 'resize'].forEach((n) => document.addEventListener(n, (e) => { if (e.target === this._pv) sync(); }, true));
+      ['pause', 'ended', 'emptied', 'volumechange'].forEach((n) => document.addEventListener(n, (e) => { if (e.target === this._pv) sync(); }, true));
       // زرّا السابق/التالي في النافذة العائمة (يرسلهما التطبيق الأصلي)
       window.addEventListener('alaisai-pip-act', (e) => this.pipGo(e && e.detail === 'next' ? 1 : -1));
       window.addEventListener('alaisai-pip', (e) => {
@@ -245,14 +204,12 @@
       v.addEventListener('pause', () => { if (!document.hidden && !v.ended && !this._p && !v._auto) v.dataset.up = '1'; });
       v.addEventListener('play', () => { v.dataset.up = ''; });
 
-      const webPip = !window.AlaisaiPip && typeof document !== 'undefined' && document.pictureInPictureEnabled && typeof v.requestPictureInPicture === 'function';
       const hud = document.createElement('div'); hud.className = 'vhud';
       hud.innerHTML = `<div class="vhud-top"><button type="button" class="vhud-exit" aria-label="خروج من ملء الشاشة" title="خروج من ملء الشاشة">${EXIT_SVG}<span>خروج</span></button></div>`
-        + `<div class="vhud-err" hidden><p class="vhud-emsg">⚠️ تعذّر تشغيل الفيديو</p><div class="vhud-err-acts"><button type="button" class="btn btn-sm btn-primary" data-vm="retry">🔄 إعادة المحاولة</button><button type="button" class="btn btn-sm" data-vm="dl">⬇️ تنزيل</button></div></div>`
-        + `<div class="vhud-bot"><div class="vhud-menu" hidden>${webPip ? '<button type="button" class="vhud-mi" data-vm="pip"><span>🪟 نافذة عائمة</span></button>' : ''}<button type="button" class="vhud-mi" data-vm="spd"><span>⚡ سرعة التشغيل</span><b data-vms>${v.playbackRate || 1}×</b></button><button type="button" class="vhud-mi" data-vm="pin"><span>📌 حفظ دون اتصال</span><b data-vmp></b></button><button type="button" class="vhud-mi" data-vm="dl"><span>⬇️ تنزيل الفيديو</span></button><button type="button" class="vhud-mi" data-vm="set"><span>🎚 إعدادات الفيديو</span></button></div><div class="vhud-row"><button type="button" class="vhud-btn vh-play" aria-label="تشغيل أو إيقاف">▶</button><button type="button" class="vhud-btn vb-snd" aria-label="تبديل الصوت">${this.prefs.sound ? '🔊' : '🔇'}</button><span class="vhud-time">0:00 / 0:00</span><button type="button" class="vhud-btn vh-fs" aria-label="ملء الشاشة" title="ملء الشاشة">⛶</button><button type="button" class="vhud-btn vh-more" aria-label="خيارات الفيديو" title="خيارات الفيديو">⋮</button></div><input type="range" class="vhud-seek" min="0" max="1000" value="0" aria-label="شريط تقدم الفيديو"></div>`;
+        + `<div class="vhud-bot"><div class="vhud-menu" hidden><button type="button" class="vhud-mi" data-vm="spd"><span>⚡ سرعة التشغيل</span><b data-vms>${v.playbackRate || 1}×</b></button><button type="button" class="vhud-mi" data-vm="pin"><span>📌 حفظ دون اتصال</span><b data-vmp></b></button><button type="button" class="vhud-mi" data-vm="dl"><span>⬇️ تنزيل الفيديو</span></button><button type="button" class="vhud-mi" data-vm="set"><span>🎚 إعدادات الفيديو</span></button></div><div class="vhud-row"><button type="button" class="vhud-btn vh-play" aria-label="تشغيل أو إيقاف">▶</button><button type="button" class="vhud-btn vb-snd" aria-label="تبديل الصوت">${this.prefs.sound ? '🔊' : '🔇'}</button><span class="vhud-time">0:00 / 0:00</span><button type="button" class="vhud-btn vh-fs" aria-label="ملء الشاشة" title="ملء الشاشة">⛶</button><button type="button" class="vhud-btn vh-more" aria-label="خيارات الفيديو" title="خيارات الفيديو">⋮</button></div><input type="range" class="vhud-seek" min="0" max="1000" value="0" aria-label="شريط تقدم الفيديو"></div>`;
       w.append(v, hud);
 
-      const btnPlay = hud.querySelector('.vh-play'), btnSnd = hud.querySelector('.vb-snd'), btnFs = hud.querySelector('.vh-fs'), btnMore = hud.querySelector('.vh-more'), menu = hud.querySelector('.vhud-menu'), btnExit = hud.querySelector('.vhud-exit'), tm = hud.querySelector('.vhud-time'), seek = hud.querySelector('.vhud-seek'), errBox = hud.querySelector('.vhud-err'), errMsg = hud.querySelector('.vhud-emsg');
+      const btnPlay = hud.querySelector('.vh-play'), btnSnd = hud.querySelector('.vb-snd'), btnFs = hud.querySelector('.vh-fs'), btnMore = hud.querySelector('.vh-more'), menu = hud.querySelector('.vhud-menu'), btnExit = hud.querySelector('.vhud-exit'), tm = hud.querySelector('.vhud-time'), seek = hud.querySelector('.vhud-seek');
       let ht = 0, seeking = false;
       const showHud = () => {
         w.classList.remove('hud-hide');
@@ -270,8 +227,8 @@
       const syncUi = () => {
         btnPlay.textContent = v.paused ? '▶' : '⏸';
         btnSnd.textContent = !v.muted && this.prefs.sound ? '🔊' : '🔇';
-        const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0, c = Number.isFinite(v.currentTime) && v.currentTime > 0 ? v.currentTime : 0;
-        tm.textContent = fmtT(c) + ' / ' + (v.duration === Infinity ? 'مباشر' : fmtT(d));
+        const d = v.duration || 0, c = v.currentTime || 0;
+        tm.textContent = fmtT(c) + ' / ' + fmtT(d);
         const pct = d > 0 ? Math.min(100, Math.max(0, (c / d) * 100)) : 0;
         if (!seeking && d > 0) seek.value = String(Math.round((c / d) * 1000));
         seek.style.setProperty('--pct', (seeking ? (+seek.value / 10) : pct).toFixed(1) + '%');
@@ -281,57 +238,18 @@
         syncMenu();
       };
 
-      const recover = async (manual) => {
-        const id = v.dataset.id, meta = v._meta;
-        if (!id || !meta) return false;
-        errBox.hidden = true;
-        if (v._cached && !v._cr) {
-          v._cr = 1; v._cached = false;
-          await this.evict(id);
-          if (window.Community && Community.vcache) Community.vcache.delete(id);
-          try {
-            const u = meta.mode === 'r2' && Community.base() ? Community.base() + '/v1/files/' + id : await this.blobUrl(id, meta, true);
-            if (u) { v.src = u; v.load(); await this.play(v); return true; }
-          } catch (_) { /* نتابع للمسار التالي */ }
-        }
-        if ((meta.mode === 'r2' || manual) && !v._r2fb && window.Community) {
-          v._r2fb = 1;
-          try {
-            const u = await this.blobUrl(id, meta, true);
-            if (u) { v.src = u; v.load(); await this.play(v); return true; }
-          } catch (_) { /* فشل نهائي */ }
-        }
-        return false;
-      };
-
-      v.addEventListener('play', () => { errBox.hidden = true; syncUi(); showHud(); });
+      v.addEventListener('play', () => { syncUi(); showHud(); });
       v.addEventListener('pause', () => { syncUi(); w.classList.remove('hud-hide'); clearTimeout(ht); });
       v.addEventListener('timeupdate', syncUi);
       v.addEventListener('loadedmetadata', syncUi);
-      v.addEventListener('loadeddata', () => { errBox.hidden = true; syncUi(); });
-      v.addEventListener('durationchange', syncUi);
-      v.addEventListener('canplay', () => { errBox.hidden = true; syncUi(); });
       v.addEventListener('volumechange', syncUi);
-      v.addEventListener('error', async () => {
-        if (await recover(false)) return;
-        const code = v.error && v.error.code;
-        errMsg.textContent = code === 4 ? '⚠️ تعذّر تشغيل الفيديو (صيغة غير مدعومة أو ملف تالف)' : '⚠️ تعذّر تحميل الفيديو — تحقق من الاتصال أو أعد المحاولة';
-        errBox.hidden = false;
-        syncUi();
-      });
 
       w.addEventListener('click', (e) => {
-        if (e.target.closest('.vhud-bot,.vhud-top,.vhud-err')) return;
+        if (e.target.closest('.vhud-bot,.vhud-top')) return;
         if (!menu.hidden) { menu.hidden = true; showHud(); return; }
         if (w.classList.contains('hud-hide')) { showHud(); return; }
         if (v.paused) this.play(v); else v.pause();
         showHud();
-      });
-      errBox.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const b = e.target.closest('[data-vm]'); if (!b) return;
-        if (b.dataset.vm === 'retry') { v._r2fb = 0; v._cr = 0; if (!(await recover(true))) errBox.hidden = false; return; }
-        if (b.dataset.vm === 'dl') { const a = document.createElement('a'); a.href = v.currentSrc || v.src; a.download = (v._meta && v._meta.name) || 'video.mp4'; document.body.appendChild(a); a.click(); a.remove(); }
       });
       btnPlay.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = true; if (v.paused) this.play(v); else v.pause(); showHud(); });
       btnSnd.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = true; this.setSound(!this.prefs.sound); syncUi(); showHud(); });
@@ -350,17 +268,12 @@
           return;
         }
         menu.hidden = true;
-        if (cmd === 'pip') {
-          try { if (document.pictureInPictureElement === v) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); }
-          catch (_) { UI.toast('النافذة العائمة غير متاحة في هذه النافذة (تعمل في تطبيق أندرويد المثبّت أو المتصفح الرئيسي)', 'warn', 4500); }
-          return;
-        }
         if (cmd === 'set') { if (this.isFsWrap(w)) await this.exitFs(w); return this.settings(); }
         if (cmd === 'pin') {
           const id = v.dataset.id; if (!id) return UI.toast('غير متاح لهذا الرابط الخارجي', 'warn');
           const rec = this.idx()[id];
           if (rec) { const ok = await this.pin(id, !rec.pin); if (ok) UI.toast(!rec.pin ? '📌 تم التثبيت دون اتصال' : 'تم إلغاء التثبيت', 'success'); }
-          else if (v._meta && window.Community) { UI.toast('⏬ جارٍ الحفظ دون اتصال…', 'info', 2500); const u = await this.blobUrl(id, v._meta, true); if (u) { await this.pin(id, true); UI.toast('📌 تم الحفظ والتثبيت دون اتصال', 'success'); } else UI.toast('تعذّر الحفظ دون اتصال', 'error'); }
+          else if (v._meta && window.Community) { UI.toast('⏬ جارٍ الحفظ دون اتصال…', 'info', 2500); await this.blobUrl(id, v._meta, true); await this.pin(id, true); UI.toast('📌 تم الحفظ والتثبيت دون اتصال', 'success'); }
           syncMenu(); return;
         }
         if (cmd === 'dl') {

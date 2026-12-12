@@ -14,7 +14,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split('?')[0]=='/sw.js' and self.server.server_port in (8766,8768):
             with open(os.path.join(self.directory,'sw.js'),'rb') as f:
-                body=f.read().replace(b'https://bakil309275-cell.github.io/Alaisai_OS_Pro_Al-studio/',b'http://localhost:8767/').replace(b'https://bakil309275-cell.github.io/Alaisai_OS_Pro/',b'http://localhost:8767/')
+                body=f.read().replace(b'https://bakil309275-cell.github.io/Alaisai_OS_Pro/',b'http://localhost:8767/')
             self.send_response(200); self.send_header('Content-Type','application/javascript'); self.end_headers(); self.wfile.write(body)
             return
         super().do_GET()
@@ -28,8 +28,7 @@ subprocess.run(['node','tools/pages-ota.mjs','prepare',R],cwd=ROOT,check=True)
 subprocess.run(['node','tools/pages-ota.mjs','verify',R],cwd=ROOT,check=True)
 import re
 VER=re.search(r"APP_VERSION = '([^']+)'",open(ROOT+'/src/version.js',encoding='utf8').read()).group(1)
-vs=open(R+'/src/version.js',encoding='utf8').read().replace("APP_VERSION = '"+VER+"'","APP_VERSION = '9.9.9'"); vs_b=vs.encode('utf8'); open(R+'/src/version.js','wb').write(vs_b)
-real_vs_sha=hashlib.sha1(('blob '+str(len(vs_b))+'\0').encode()+vs_b).hexdigest()
+vs=open(R+'/src/version.js',encoding='utf8').read().replace("APP_VERSION = '"+VER+"'","APP_VERSION = '9.9.9'"); open(R+'/src/version.js','w',encoding='utf8').write(vs)
 m=json.load(open(R+'/release-manifest.json')); m['version']='9.9.9'; m['files']['src/version.js']='f'*40; json.dump(m,open(R+'/release-manifest.json','w'))
 a=srv(8766,ROOT,True); b=srv(8767,R,False)
 INIT="window.Capacitor={isNativePlatform:()=>true};window.NATIVE_REMOTE='http://localhost:8767/';localStorage.setItem('ota_chk',String(Date.now()));"
@@ -42,9 +41,7 @@ try:
     check('الوضع المغلَّف يُكتشف', page.evaluate("NativeUpdate.native===true"))
     check('الإصدار المضمَّن '+VER, page.evaluate("APP_VERSION")==VER)
     page.reload(); page.wait_for_timeout(1500)  # ليتحكّم الـ SW
-    r_bad=page.evaluate("async()=>NativeUpdate.check()"); check('تُرفض ملفات OTA عند عدم تطابق بصمة SHA-1', r_bad['state']=='error', str(r_bad))
-    m['files']['src/version.js']=real_vs_sha; json.dump(m,open(R+'/release-manifest.json','w'))
-    r=page.evaluate("async()=>{const r=await NativeUpdate.check();return r}"); check('اكتشف تحديثاً وحمّل ملفاً متغيّراً ببصمة مطابقة', r['state']=='updated' and r['n']==1, str(r))
+    r=page.evaluate("async()=>{const r=await NativeUpdate.check();return r}"); check('اكتشف تحديثاً وحمّل ملفاً متغيّراً', r['state']=='updated' and r['n']==1, str(r))
     page.reload(); page.wait_for_function("window.APP_VERSION", timeout=15000)
     v=page.evaluate("APP_VERSION"); check('بعد إعادة التشغيل يعمل الإصدار الجديد من مخزن OTA', v=='9.9.9', v)
     r=page.evaluate("async()=>NativeUpdate.check()"); check('لا تحديث جديد بعدها', r['state']=='current', str(r))

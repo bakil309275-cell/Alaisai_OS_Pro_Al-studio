@@ -74,15 +74,6 @@
     /** commit واحد لعدة تغييرات. entries: [{path, sha|null, content?(base64)}]. يعيد false إن لم يتغير شيء */
     async commit(entries, message, prog) {
       const base = this.repo(), br = this.st.cfg.branch;
-      if (!(await this.head())) {
-        const seed = entries.find((e) => e.content != null && e.path === '.nojekyll')
-          || entries.find((e) => e.content != null && !e.path.startsWith('.github/'))
-          || entries.find((e) => e.content != null);
-        if (seed) {
-          this.log('info', 'تهيئة المستودع الفارغ بالملف الأول (' + seed.path + ')…');
-          await this.api(`${base}/contents/${enc(seed.path)}`, { method: 'PUT', body: { message: 'تهيئة المستودع', content: seed.content, branch: br } });
-        }
-      }
       const blobs = entries.filter((e) => e.content != null); let done = 0;
       const q = blobs.slice(); const conc = Math.max(1, Math.min(30, +this.el.querySelector('[name=conc]').value || 10));
       await Promise.all(Array.from({ length: Math.min(conc, q.length) }, async () => {
@@ -247,82 +238,29 @@ ${L('🆕 الجديد', c.nw)}${L('✏️ المختلف', c.ch)}${L('➖ ال�
       this.st.selMode = false; this.st.sel.clear();
       await this.run('حذف ' + paths.length + ' عنصر', () => this.commit(del, 'حذف ' + paths.length + ' عنصر عبر العيسائي برو'));
     },
-    async fetchZip(url) {
-      const CHUNK = 1048576;
-      const getPart = async (headers) => {
-        let lastErr;
-        for (let t = 0; t < 3; t++) {
-          const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
-          try {
-            const res = await fetch(url, { cache: 'no-store', headers, signal: ac.signal });
-            if (res.status >= 500 && t < 2) throw new Error('HTTP ' + res.status);
-            if (!res.ok && res.status !== 416) throw new Error('HTTP ' + res.status);
-            const buf = res.status === 416 ? null : await res.arrayBuffer();
-            clearTimeout(tm);
-            return { res, buf };
-          } catch (e) {
-            clearTimeout(tm);
-            lastErr = e;
-            if (t < 2) await new Promise((r) => setTimeout(r, 1500 * (t + 1)));
-          }
-        }
-        throw lastErr;
-      };
-      const first = await getPart({ Range: 'bytes=0-' + (CHUNK - 1) });
-      if (first.res.status === 416) {
-        const full = await getPart({});
-        return new Blob([full.buf], { type: 'application/zip' });
-      }
-      if (first.res.status !== 206) return new Blob([first.buf], { type: 'application/zip' });
-      const m = /\/(\d+)$/.exec(first.res.headers.get('content-range') || '');
-      const total = m ? Number(m[1]) : 0;
-      if (!total || first.buf.byteLength >= total) return new Blob([first.buf], { type: 'application/zip' });
-      const parts = [first.buf];
-      let offset = first.buf.byteLength;
-      while (offset < total) {
-        this.set('📥 جلب الحزمة ' + Math.round(offset / total * 100) + '%…');
-        this.bar(Math.round(offset / total * 20));
-        const end = Math.min(total - 1, offset + CHUNK - 1);
-        const part = await getPart({ Range: `bytes=${offset}-${end}` });
-        if (part.res.status !== 206 || !part.buf.byteLength) throw new Error('تعذّر إكمال تنزيل الحزمة');
-        parts.push(part.buf);
-        offset += part.buf.byteLength;
-      }
-      return new Blob(parts, { type: 'application/zip' });
-    },
     async pushProject(zipUrl) {
       if (this.st.busy) return UI.toast('انتظر انتهاء العملية الجارية', 'warn');
-      this.st.busy = true;
-      this.el.classList.add('busy');
       this.log('info', 'جاري جلب حزمة المشروع المحدّثة من الخادم…');
-      let files;
       try {
         if (!window.Unzip) await UI.loadScript('src/unzip.js');
-        const freshUrl = zipUrl + (zipUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
-        const blob = await this.fetchZip(freshUrl);
-        files = await Unzip.read(blob, (k, n) => { if (k % 25 === 0 || k === n) this.set('📂 فك الحزمة ' + k + '/' + n + '…'); });
+        const res = await fetch(zipUrl, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        const files = await Unzip.read(blob, (k, n) => { if (k % 25 === 0 || k === n) this.set('📂 فك الحزمة ' + k + '/' + n + '…'); });
+        await this.upload(files);
       } catch (e) {
-        this.st.busy = false;
-        this.el.classList.remove('busy');
-        this.bar(0);
         this.log('err', '❌ ' + (e && e.message ? e.message : 'تعذّر جلب حزمة المشروع'));
-        return;
       }
-      this.st.busy = false;
-      this.el.classList.remove('busy');
-      await this.upload(files);
     },
     async open() {
       const cfg = (await this.loadCfg()) || {}, sc = (window.Sync && Sync.cfg) || {};
       const zipMeta = document.querySelector('meta[name="alaisai-project-zip"]');
       const zipUrl = zipMeta ? zipMeta.content : '';
-      const ghZipMeta = document.querySelector('meta[name="alaisai-github-zip"]');
-      const ghZipUrl = ghZipMeta ? ghZipMeta.content : '';
       const ov = document.createElement('div'); ov.className = 'dialog-overlay'; this.el = ov; this.st.cfg = null; this.st.tree = []; this.st.q = '';
       ov.innerHTML = `<div class="dialog gf-dlg" role="dialog" aria-modal="true" aria-label="GitFlash"><h3>⚡ GitFlash</h3>
-        <form class="gf-conn" autocomplete="off"><div class="gf-g"><label>المالك<input name="owner" dir="ltr" value="${E(cfg.owner || sc.owner || 'bakil309275-cell')}" placeholder="username"></label><label>المستودع<input name="repo" dir="ltr" value="${E(cfg.repo || sc.repo || 'Alaisai_OS_Pro_Al-studio')}" placeholder="repo-name"></label>
+        <form class="gf-conn" autocomplete="off"><div class="gf-g"><label>المالك<input name="owner" dir="ltr" value="${E(cfg.owner || sc.owner || 'bakil309275-cell')}" placeholder="username"></label><label>المستودع<input name="repo" dir="ltr" value="${E(cfg.repo || sc.repo || 'Alaisai_OS_Pro')}" placeholder="repo-name"></label>
           <label>الفرع<input name="branch" dir="ltr" value="${E(cfg.branch || sc.branch || 'main')}"></label><label>الرمز (Token)<input name="token" type="password" dir="ltr" value="${E(cfg.token || '')}" placeholder="github_pat_…"></label></div>
-          <div class="gf-btns"><button class="btn btn-primary" type="submit">🔗 اتصال</button><button class="btn" type="button" data-g="mk">➕ إنشاء مستودع</button>${zipUrl ? `<a class="btn" href="${E(zipUrl)}" download="Alaisai_OS_Pro_Al-studio-v${E(window.APP_VERSION || window.ALAISAI_VERSION || '2.21.9')}.zip">📦 تنزيل المشروع (.zip)</a>` : ''}${ghZipUrl ? `<a class="btn" href="${E(ghZipUrl)}" download="alaisai-github-folder.zip">⚙️ تحميل مجلد .github (.zip)</a>` : ''}</div><p class="gf-status muted">غير متصل. الرمز يُحفظ مشفّراً على جهازك فقط.</p></form>
+          <div class="gf-btns"><button class="btn btn-primary" type="submit">🔗 اتصال</button><button class="btn" type="button" data-g="mk">➕ إنشاء مستودع</button>${zipUrl ? `<a class="btn" href="${E(zipUrl)}" download="Alaisai_OS_Pro-v${E(window.ALAISAI_VERSION || '2.20.0')}.zip">📦 تنزيل المشروع (.zip)</a>` : ''}</div><p class="gf-status muted">غير متصل. الرمز يُحفظ مشفّراً على جهازك فقط.</p></form>
         <section class="gf-up"><h4>⬆ رفع إلى المستودع</h4><div class="gf-g"><label>مسار الجذر (اختياري)<input name="root" dir="ltr" placeholder="مثال: addons"></label><label>ملفات بالتوازي<input name="conc" type="number" min="1" max="30" value="10"></label></div>
           <label>رسالة الـ commit<input name="msg" value="رفع عبر العيسائي برو"></label><div class="gf-btns" style="margin-top:8px">${zipUrl ? '<button class="btn btn-primary" type="button" data-g="pushproj">🚀 دفع المشروع الحالي لـ GitHub</button>' : ''}<button class="btn btn-success" type="button" data-g="add">➕ إضافة ملفات أو مجلد</button></div><div class="gf-bar"><i></i></div><div class="gf-log" dir="ltr" aria-live="polite"></div></section>
         <section><h4>📂 ملفات المستودع</h4><div class="gf-btns"><button class="btn btn-sm" data-g="rf">🔄 تحديث</button><button class="btn btn-sm" data-g="vf">🔍 مطابقة الإصدار</button><button class="btn btn-sm" data-g="xa">فتح الكل</button><button class="btn btn-sm" data-g="ca">طيّ الكل</button><button class="btn btn-sm" data-g="nf">＋ ملف</button><button class="btn btn-sm" data-g="nd">＋ مجلد</button><button class="btn btn-sm" data-g="zip">⬇ ZIP</button></div>
@@ -358,7 +296,7 @@ ${L('🆕 الجديد', c.nw)}${L('✏️ المختلف', c.ch)}${L('➖ ال�
         else if (g === 'seldel') this.removeMany();
         else if (g === 'tg') { this.st.open.has(p) ? this.st.open.delete(p) : this.st.open.add(p); this.drawTree(); }
         else if (!ready()) return;
-        else if (g === 'add') { const ch = await Uploader.choose({ title: '➕ إضافة إلى المستودع' }); if (!ch) return; if (ch.create) return this.create('', ch.create === 'dir'); this.upload(ch.files); }
+        else if (g === 'add') { if (!window.Uploader) await UI.loadScript('src/uploader.js'); const ch = await Uploader.choose({ title: '➕ إضافة إلى المستودع' }); if (!ch) return; if (ch.create) return this.create('', ch.create === 'dir'); this.upload(ch.files); }
         else if (g === 'pushproj') { if (zipUrl) this.pushProject(zipUrl); }
         else if (g === 'rf') this.loadTree();
         else if (g === 'vf') this.verify();

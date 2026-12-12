@@ -194,9 +194,8 @@
       $('[data-count]').textContent = `${n.body.length} حرف`;
       state.textContent = '⏳ جارٍ الحفظ…';
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => { saveTimer = null; Store.save().then(() => { if (!el.isConnected) return; state.textContent = '✅ تم الحفظ'; renderList(); }); }, 500);
+      saveTimer = setTimeout(() => Store.save().then(() => { state.textContent = '✅ تم الحفظ'; renderList(); }), 500);
     }
-    Viewer.cleanups.push(() => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; Store.flush(); } });
     title.addEventListener('input', touch); body.addEventListener('input', touch);
     $('[data-q]').addEventListener('input', (e) => { q = e.target.value; renderList(); });
     $('[data-new]').addEventListener('click', () => {

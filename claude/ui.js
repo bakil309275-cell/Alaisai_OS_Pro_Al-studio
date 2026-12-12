@@ -40,45 +40,28 @@
     b.appendChild(w); b.scrollTop = b.scrollHeight;
   }
   async function ask(q) {
-    q = q.trim(); if (!q || st.busy || !st.win) return;
+    q = q.trim(); if (!q || st.busy) return;
     if (navigator.onLine === false) { add('u', q); add('a', '📡 لا يوجد اتصال بالإنترنت الآن. النافذة تعمل، لكن الإجابة تحتاج الاتصال: تأكد من الإنترنت (الواي فاي أو بيانات الجوال) ثم أرسل سؤالك مرة أخرى.'); st.lastQ = q; return; }
-    st.busy = true; st.lastQ = q; const sendBtn = st.win.querySelector('.cl-send'); if (sendBtn) sendBtn.disabled = true;
+    st.busy = true; st.lastQ = q; const sendBtn = st.win.querySelector('.cl-send'); sendBtn.disabled = true;
     st.win.querySelectorAll('.cl-chips').forEach((x) => x.remove());
     add('u', q, { shot: st.shot }); const dots = add('a', ''); dots.innerHTML = '<span class="cl-dots" aria-label="كلود يكتب"><i></i><i></i><i></i></span>';
-    try {
-      const r = await call('/v1/claude/ask', { q, h: st.hist.slice(-4) });
-      dots.remove();
-      if (!st.win) return;
-      if (!r || r._s >= 500 || r.error) add('a', r && r.error ? r.error : 'تعذّر الاتصال بخادم المنصة الآن. تأكد من الإنترنت ثم أعد المحاولة، أو حوّل سؤالك للمالك.'), actions([['👤 تحويل للمالك', escalate]]);
-      else {
-        st.hist.push({ r: 'u', t: q }, { r: 'a', t: r.a.slice(0, 300) }); add('a', r.a);
-        if (r.gap || r.limited) actions([['👤 تحويل للمالك', escalate]]); else if (r.refused) actions(CHIPS.slice(0, 3).map((c) => [c, () => ask(c)]));
-      }
-    } catch (_) {
-      dots.remove();
-      if (st.win) { add('a', 'تعذّر الاتصال بخادم المنصة الآن. تأكد من الإنترنت ثم أعد المحاولة، أو حوّل سؤالك للمالك.'); actions([['👤 تحويل للمالك', escalate]]); }
-    } finally {
-      st.busy = false;
-      if (sendBtn && sendBtn.isConnected) sendBtn.disabled = false;
-      const inp = st.win && st.win.querySelector('.cl-in'); if (inp) inp.focus();
+    const r = await call('/v1/claude/ask', { q, h: st.hist.slice(-4) });
+    dots.remove();
+    if (!r || r._s >= 500 || r.error) add('a', r && r.error ? r.error : 'تعذّر الاتصال بخادم المنصة الآن. تأكد من الإنترنت ثم أعد المحاولة، أو حوّل سؤالك للمالك.'), actions([['👤 تحويل للمالك', escalate]]);
+    else {
+      st.hist.push({ r: 'u', t: q }, { r: 'a', t: r.a.slice(0, 300) }); add('a', r.a);
+      if (r.gap || r.limited) actions([['👤 تحويل للمالك', escalate]]); else if (r.refused) actions(CHIPS.slice(0, 3).map((c) => [c, () => ask(c)]));
     }
+    st.busy = false; sendBtn.disabled = false; st.win.querySelector('.cl-in').focus();
   }
   async function escalate() {
-    if (st.busy || !st.win) return; if (navigator.onLine === false) return add('a', '📡 لا يوجد اتصال بالإنترنت، ولا يمكن تحويل الطلب للمالك الآن. اتصل بالإنترنت ثم اضغط «تحويل للمالك» (سؤالك محفوظ في الخانة).');
-    const inp = st.win.querySelector('.cl-in'), note = (inp ? inp.value.trim() : '') || st.lastQ;
+    if (st.busy) return; if (navigator.onLine === false) return add('a', '📡 لا يوجد اتصال بالإنترنت، ولا يمكن تحويل الطلب للمالك الآن. اتصل بالإنترنت ثم اضغط «تحويل للمالك» (سؤالك محفوظ في الخانة).'); const note = (st.win.querySelector('.cl-in').value.trim() || st.lastQ);
     if (!note && !st.shot) return add('a', 'اكتب مشكلتك أو سؤالك أولاً ثم اضغط «تحويل للمالك».');
     const convo = st.hist.map((m) => (m.r === 'u' ? 'المستخدم: ' : 'كلود: ') + m.t).join('\n').slice(-1200);
-    st.busy = true;
-    try {
-      const r = await call('/v1/claude/escalate', { text: (note + (convo ? '\n\n— المحادثة —\n' + convo : '')).slice(0, 2000), shot: st.shot || undefined });
-      if (!st.win) return;
-      if (r && r.ok) { add('a', 'تم إرسال طلبك إلى المالك مع المحادثة' + (st.shot ? ' ولقطة الشاشة' : '') + ' 💚 سيصلك رد عبر «القناة» أو وسيلة التواصل المسجّلة.'); st.shot = ''; refreshAtt(); const i2 = st.win.querySelector('.cl-in'); if (i2) i2.value = ''; }
-      else add('a', r && r._s === 429 ? 'أرسلتَ عدة طلبات مؤخراً، انتظر قليلاً ثم أعد المحاولة 🙏' : 'تعذّر الإرسال الآن، حاول لاحقاً.');
-    } catch (_) {
-      if (st.win) add('a', 'تعذّر الإرسال الآن، حاول لاحقاً.');
-    } finally {
-      st.busy = false;
-    }
+    st.busy = true; const r = await call('/v1/claude/escalate', { text: (note + (convo ? '\n\n— المحادثة —\n' + convo : '')).slice(0, 2000), shot: st.shot || undefined });
+    st.busy = false;
+    if (r && r.ok) { add('a', 'تم إرسال طلبك إلى المالك مع المحادثة' + (st.shot ? ' ولقطة الشاشة' : '') + ' 💚 سيصلك رد عبر «القناة» أو وسيلة التواصل المسجّلة.'); st.shot = ''; refreshAtt(); st.win.querySelector('.cl-in').value = ''; }
+    else add('a', r && r._s === 429 ? 'أرسلتَ عدة طلبات مؤخراً، انتظر قليلاً ثم أعد المحاولة 🙏' : 'تعذّر الإرسال الآن، حاول لاحقاً.');
   }
   function refreshAtt() {
     const a = st.win.querySelector('.cl-att'); a.replaceChildren(); a.hidden = !st.shot; if (!st.shot) return;

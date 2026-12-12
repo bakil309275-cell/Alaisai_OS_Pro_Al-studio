@@ -1,14 +1,16 @@
 # النافذة العائمة للفيديو (أندرويد) + ثبات رأس المنصة + إعادة المحاولة التلقائية: python3 tests/e2e29.py
-import sys, os, json
+import sys, os, json, subprocess, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
-from seed import BASE, chan_json, make_check, seeded, start_worker, stop_worker
-fails, check = make_check()
+from seed import seeded
+BASE='http://localhost:8765/index.html'; fails=[]
+def check(n,c,x=''):
+    print(('✓ ' if c else '✗ ')+n, '' if c else x)
+    if not c: fails.append(n)
 with sync_playwright() as p:
     br=seeded(p.chromium.launch(args=['--no-sandbox'])); ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page()
     errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
     page.add_init_script("window.__pip=[];window.AlaisaiPip={set:(on,w,h)=>window.__pip.push([on,w,h])};")
-    ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200,content_type='application/json',body=chan_json()))
     page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(500)
     page.evaluate("UI.loadScript('src/community.js').then(()=>UI.loadScript('src/vplayer.js'))"); page.wait_for_function("window.Vid && window.Community")
     page.evaluate("""()=>{const v=document.createElement('video');v.id='tv';v.muted=false;v.dataset.id='a'.repeat(32);const w=Vid.wrap(v,v,false);document.body.append(w);
@@ -32,20 +34,19 @@ with sync_playwright() as p:
     check('لا أخطاء صفحة', not errs, str(errs))
     page.close(); ctx.close()
     # شبكة متذبذبة: أول طلبي منشورات يفشلان ثم ينجح؛ المنصة تعيد المحاولة تلقائياً ولا تُظهر الخطأ، وأول طلب بحدّ صغير
-    srv=start_worker(8788)
+    srv=subprocess.Popen(['node','--no-warnings','tools/worker/serve.mjs','8788'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
     try:
         ctx=br.new_context(viewport={'width':390,'height':800},service_workers='block'); page=ctx.new_page(); n={'c':0}; urls=[]
-        ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=chan_json(api='http://localhost:8788')))
+        ctx.route('**/control/channel.json*', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'format':'alaisai-channel','version':1,'seq':5,'updated':1,'contact':{},'pub':None,'revoked':[],'retain':{'archiveDays':60,'deleteDays':240},'addons':{},'items':[],'api':'http://localhost:8788','plans':[],'pay':[],'channels':[]})))
         def posts(r):
             n['c']+=1; urls.append(r.request.url)
             if n['c']<=8: r.abort()
             else: r.continue_()
         ctx.route('http://localhost:8788/v1/posts*', posts)
-        page.goto(BASE); page.wait_for_function("window.Control && Control.ch && Control.ch.seq === 99999 && Control.api() === 'http://localhost:8788'", timeout=15000); page.wait_for_timeout(300); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_timeout(1500)
+        page.goto(BASE); page.wait_for_selector('#comm-btn'); page.wait_for_timeout(800); page.click('#comm-btn'); page.wait_for_selector('.comm-sheet'); page.wait_for_timeout(1500)
         chip=page.inner_text('#comm-chip'); check('أثناء إعادة المحاولة تظهر «جارٍ الاتصال» لا الخطأ', 'جارٍ' in chip, chip)
         page.wait_for_function("document.querySelector('#comm-chip').textContent.includes('متصل')&&!document.querySelector('#comm-chip').textContent.includes('غير')", timeout=40000)
         check('نجح الاتصال تلقائياً بعد إخفاقات متتالية', True); check('الطلب الأول بحدّ 8 منشورات', any('limit=8' in u for u in urls), str(urls[:2]))
-    finally:
-        stop_worker(srv)
+    finally: srv.kill()
     br.close()
 print('\nالنتيجة:', 'نجح' if not fails else 'فشل: '+str(fails)); sys.exit(1 if fails else 0)

@@ -195,7 +195,6 @@
 
     // ---------- الحفظ ----------
     listeners: [],
-    _flushQ: Promise.resolve(),
     save() { // مؤجَّل 300ms، يعيد Promise يُحلّ بعد الكتابة
       this.listeners.forEach((f) => { try { f(); } catch (_) {} });
       if (!this._pending) {
@@ -205,15 +204,12 @@
       this._timer = setTimeout(() => this.flush(), 300);
       return this._pending;
     },
-    flush() {
+    async flush() {
       clearTimeout(this._timer);
-      const run = () => {
-        const res = this._resolve; this._pending = null; this._resolve = null;
-        return this.set('db', JSON.parse(JSON.stringify(this.db)))
-          .catch((e) => { console.error('Alaisai: فشل الحفظ', e); window.UI?.toast('⚠️ تعذّر حفظ البيانات (المساحة ممتلئة؟)', 'error'); })
-          .finally(() => { if (res) res(); });
-      };
-      return (this._flushQ = this._flushQ.then(run, run));
+      const res = this._resolve; this._pending = null; this._resolve = null;
+      try { await this.set('db', JSON.parse(JSON.stringify(this.db))); }
+      catch (e) { console.error('Alaisai: فشل الحفظ', e); window.UI?.toast('⚠️ تعذّر حفظ البيانات (المساحة ممتلئة؟)', 'error'); }
+      if (res) res();
     },
 
     // ---------- النسخ الاحتياطي الدوّار ----------

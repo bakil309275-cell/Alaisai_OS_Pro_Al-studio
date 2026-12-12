@@ -31,11 +31,7 @@
     // ---------- النبضة العامة (الحضور وغير المقروء) ----------
     start() { if (this.pt || !this.ok()) return; this.css(); this.beat(); this.pt = setInterval(() => { if (!document.hidden) this.beat(); }, 25000); },
     /** تُستدعى عند إغلاق المنصة: توقف النبض والمحادثة */
-    stop() {
-      clearInterval(this.pt); this.pt = 0; this.cur = null; this.leave();
-      if (this.au) { try { this.au.pause(); } catch (_) {} this.au = null; }
-      if (this.urls) { Object.values(this.urls).forEach((u) => { if (typeof u === 'string' && u.startsWith('blob:')) URL.revokeObjectURL(u); }); this.urls = {}; }
-    },
+    stop() { clearInterval(this.pt); this.pt = 0; this.cur = null; this.leave(); },
     async beat(body) {
       if (!this.ok() || navigator.onLine === false) return null; const r = await C().call('/v1/pulse', { method: 'POST', body: body || {} }); if (!r || r.error) return null;
       const prev = this.total(); this.online = new Set(r.online || []); this.seen = r.seen || {}; this.unread = r.unread || {}; this.hide = !!r.hide;
@@ -83,7 +79,7 @@
       if (readUpTo != null) this.readUpTo = readUpTo;
       let day = box.dataset.day || '';
       for (const m of msgs) {
-        if ([...box.querySelectorAll('[data-mid]')].some((x) => x.dataset.mid === String(m.id))) continue; box.querySelectorAll('.tmp').forEach((x) => x.remove());
+        if (box.querySelector('[data-mid="' + m.id + '"]')) continue; box.querySelectorAll('.tmp').forEach((x) => x.remove());
         const d = new Date(m.ts).toDateString(); if (d !== day) { day = d; box.dataset.day = d; box.insertAdjacentHTML('beforeend', `<p class="muted sm" style="text-align:center">${E(fmtD(m.ts))}</p>`); }
         const mine = m.from === me;
         box.insertAdjacentHTML('beforeend', `<div class="chat-m ${mine ? 'me' : 'th'}" data-mid="${m.id}">${m.f ? this.voice(m.f) : ''}${m.text ? E(m.text) : ''}<small>${fmtT(m.ts)}${mine ? ' <span data-rd>✓</span>' : ''}</small>${mine ? `<button class="chat-x" data-ch="del" data-id="${m.id}" aria-label="حذف الرسالة">✕</button>` : ''}</div>`);
@@ -95,7 +91,7 @@
     voice(f) { const s = f.dur ? ' ' + Math.floor(f.dur / 60) + ':' + String(f.dur % 60).padStart(2, '0') : ''; return `<button type="button" class="chat-vp" data-ch="play" data-f="${E(f.id)}" data-mode="${E(f.mode)}" data-size="${+f.size || 0}" data-type="${E(f.type)}" aria-label="تشغيل المقطع الصوتي">▶ 🎙${s}</button>`; },
     async play(btn) {
       if (this.au && this.au.dataset.f === btn.dataset.f) { if (this.au.paused) this.au.play(); else this.au.pause(); return; }
-      if (this.au) { this.au.pause(); const pb = [...document.querySelectorAll('.chat-vp')].find((x) => x.dataset.f === this.au.dataset.f); if (pb) pb.textContent = pb.dataset.l || pb.textContent; }
+      if (this.au) { this.au.pause(); const pb = document.querySelector('.chat-vp[data-f="' + this.au.dataset.f + '"]'); if (pb) pb.textContent = pb.dataset.l || pb.textContent; }
       try {
         btn.dataset.l = btn.textContent; btn.textContent = '⏳'; let u = this.urls && this.urls[btn.dataset.f];
         if (!u) { this.urls = this.urls || {}; if (btn.dataset.mode === 'r2' && C().base()) u = C().base() + '/v1/files/' + btn.dataset.f; else u = URL.createObjectURL(await C().fetchFile(btn.dataset.f, { mode: 'd1', chunks: Math.ceil((+btn.dataset.size || 1) / 262144), type: btn.dataset.type })); this.urls[btn.dataset.f] = u; }
@@ -158,7 +154,7 @@
       if (a === 'hide') { const r = await this.beat({ hide: b.checked }); if (!r) { b.checked = !b.checked; UI.toast('تعذّر تحديث الخصوصية', 'error'); } else UI.toast(this.hide ? '🙈 حالتك مخفية الآن' : '👁 حالتك ظاهرة لأصدقائك', 'success'); return; }
       if (a === 'send') return this.send(); if (a === 'rec') return this.startRec(); if (a === 'rpause') return this.pauseRec(); if (a === 'rx') return this.stopRec(true); if (a === 'rsend') return this.stopRec(false);
       if (a === 'play') return this.play(b);
-      if (a === 'del') { if (!(await UI.confirm('حذف هذه الرسالة عند الطرفين؟', { okText: 'حذف' }))) return; const r = await C().call('/v1/dm/' + b.dataset.id, { method: 'DELETE' }); if (r && r.ok) { const el = [...document.querySelectorAll('[data-mid]')].find((x) => x.dataset.mid === String(b.dataset.id)); if (el) el.remove(); } else UI.toast('تعذّر الحذف', 'error'); }
+      if (a === 'del') { if (!(await UI.confirm('حذف هذه الرسالة عند الطرفين؟', { okText: 'حذف' }))) return; const r = await C().call('/v1/dm/' + b.dataset.id, { method: 'DELETE' }); if (r && r.ok) { const el = document.querySelector('[data-mid="' + b.dataset.id + '"]'); if (el) el.remove(); } else UI.toast('تعذّر الحذف', 'error'); }
     },
   };
   window.Chat = Chat;

@@ -1,6 +1,6 @@
 /* Alaisai OS - Service Worker
  * غيّر VERSION عند كل إصدار ليصل التحديث للمستخدمين. */
-const VERSION = '2.21.9';
+const VERSION = '2.21.22';
 const BUILD = 'dev'; // يستبدله سير العمل برمز الإيداع عند النشر ليصل التحديث للجميع
 const CACHE = `alaisai-${VERSION}-${BUILD}`;
 
@@ -38,6 +38,8 @@ const CORE = [
   './src/sync.js',
   './src/control.js',
   './src/community.js',
+  './src/i18n.js',
+  './src/lang/en.js',
   './src/vplayer.js',
   './src/chat.js',
   './src/unzip.js',
@@ -108,7 +110,7 @@ self.addEventListener('fetch', (event) => {
   // تطبيق أندرويد المغلَّف (Capacitor على https://localhost): التحديثات المنزَّلة أولاً، وقناة المنصة من الموقع مباشرة
   const NATIVE = location.hostname === 'localhost' && location.protocol === 'https:';
   if (NATIVE && url.origin === location.origin) {
-    const REMOTE = 'https://bakil309275-cell.github.io/Alaisai_OS_Pro_Al-studio/';
+    const REMOTE = 'https://bakil309275-cell.github.io/Alaisai_OS_Pro/';
     event.respondWith((async () => {
       if (/\/(control\/channel\.json|catalog\/index\.json)$/.test(url.pathname)) {
         try { const r = await fetch(REMOTE + url.pathname.replace(/^\//, ''), { cache: 'no-store' }); if (r.ok) { await (await caches.open(CACHE)).put(req, r.clone()); return r; } } catch (_) { /* نسقط للمضمَّن */ }
@@ -121,28 +123,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== location.origin) return; // باقي الطلبات الخارجية (المتصفح المدمج...) لا نتدخل فيها
-  if (url.pathname.startsWith('/__')) return; // حزم التصدير الحيّة من خادم المعاينة لا تُخزَّن في الكاش
 
   // التنقل: الشبكة أولاً ثم الكاش (لتصل التحديثات)، ومنه صفحة index دون اتصال
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {
         const res = await fetch(req);
-        const c = await caches.open(CACHE); event.waitUntil(c.put('./index.html', res.clone()).catch(() => {})); return res;
-      } catch (_) { return (await caches.match('./index.html')) || Response.error(); }
+        // لا نحفظ تحت ./index.html إلا صفحة التطبيق نفسها وبحالة سليمة؛ وإلا صارت privacy.html أو صفحة خطأ هي «التطبيق» دون اتصال
+        const shell = shell0(url);
+        if (res.ok && res.type === 'basic' && shell) { const c = await caches.open(CACHE); event.waitUntil(c.put('./index.html', res.clone()).catch(() => {})); }
+        if (!res.ok && shell) { const hit = await caches.match('./index.html'); if (hit) return hit; }
+        return res;
+      } catch (_) { return (await caches.match(shell0(url) ? './index.html' : req, { ignoreSearch: true })) || (await caches.match('./index.html')) || Response.error(); }
     })());
     return;
   }
   // فهرس المتجر: الشبكة أولاً كي يختفي المحذوف فوراً، وبالكاش عند انقطاع الاتصال
   if (url.pathname.endsWith('/catalog/index.json') || url.pathname.endsWith('/control/channel.json') || url.pathname.endsWith('/release-manifest.json')) {
     event.respondWith((async () => {
-      try { const res = await fetch(req, { cache: 'no-store' }); if (res.ok) await (await caches.open(CACHE)).put(req, res.clone()); return res; }
+      try { const res = await fetch(req, { cache: 'no-store' }); if (res.ok) { await (await caches.open(CACHE)).put(req, res.clone()); return res; } return (await caches.match(req)) || res; }
       catch (_) { return (await caches.match(req)) || Response.error(); }
     })());
     return;
   }
   event.respondWith(staleWhileRevalidate(event, CACHE));
 });
+
+const shell0 = (u) => /\/(index\.html)?$/.test(u.pathname); // هل هذا المسار صفحة التطبيق نفسها؟
 
 // ---------- تنبيهات الإعلانات (بلا خادم): مزامنة دورية في الخلفية على أندرويد للتطبيق المثبّت ----------
 async function checkChannel() {

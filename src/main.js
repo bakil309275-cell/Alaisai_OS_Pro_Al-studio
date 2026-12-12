@@ -12,6 +12,7 @@
     },
 
     async init() {
+      if (window.I18n) I18n.init();
       try { const C = window.Capacitor; if (C && (C.isNativePlatform ? C.isNativePlatform() : true)) document.documentElement.classList.add('is-native'); } catch (_) { /* لا شيء */ }
       if (window.Nav) Nav.init(); // زر الرجوع التدريجي + سؤال الخروج عند سطح المكتب
       window.addEventListener('error', (e) => this.logError(e.message));
@@ -50,6 +51,7 @@
       document.getElementById('admin-gate').addEventListener('click', () => Admin.open());
       document.getElementById('close-stage').addEventListener('click', () => this.closeStage());
       document.getElementById('addon-comm').addEventListener('click', () => { const a = this.curAddon; if (a) UI.loadScript('src/community.js').then(() => Community.open({ scope: 'addon:' + a.id, name: a.name })).catch(() => UI.toast('تعذّر فتح مجتمع الإضافة', 'error')); });
+      document.getElementById('lang-btn').addEventListener('click', () => window.I18n && I18n.pick());
       document.getElementById('theme-toggle').addEventListener('click', () => {
         const order = ['auto', 'dark', 'light'], cur = Store.db.settings.theme;
         const next = order[(order.indexOf(cur) + 1) % 3];
@@ -68,7 +70,7 @@
         ClaudeAI.open();
       });
       document.getElementById('hub-btn').addEventListener('click', () => Cloud.open());
-      document.getElementById('share-btn').addEventListener('click', () => Share.open());
+      document.getElementById('share-btn').addEventListener('click', () => Promise.all([UI.loadScript('src/qr.js'), UI.loadScript('src/share.js')]).then(() => Share.open()).catch(() => UI.toast('تعذّر فتح المشاركة، تحقق من الاتصال', 'error')));
       document.getElementById('sync-badge').addEventListener('click', () => Sync.open());
       document.getElementById('install-btn').addEventListener('click', () => this.install());
       document.getElementById('app-search').addEventListener('input', (e) => { this.query = e.target.value; this.renderDesktop(); });
@@ -274,7 +276,7 @@
         el.innerHTML = `<div class="sys-pad"><div class="panel"><h3>العيسائي برو <span class="badge">v${UI.esc(APP_VERSION)}</span></h3>
           <p style="margin:8px 0">سطح مكتب تطبيقات يعمل في المتصفح ودون اتصال، بياناتك عندك وحدك.</p>
           <a class="btn" href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a><a class="btn" href="terms.html" target="_blank" rel="noopener">الشروط والأحكام</a>
-          <a class="btn" href="https://github.com/Bakil309275-cell/Alaisai_OS_Pro_Al-studio" target="_blank" rel="noopener noreferrer">المستودع على GitHub</a>${pipNote}</div>
+          <a class="btn" href="https://github.com/Bakil309275-cell/Alaisai_OS_Pro" target="_blank" rel="noopener noreferrer">المستودع على GitHub</a>${pipNote}</div>
           <div class="panel"><h3>ما الجديد</h3>${log}</div></div>`;
       });
     },

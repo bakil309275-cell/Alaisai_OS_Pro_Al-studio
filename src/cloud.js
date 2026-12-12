@@ -7,8 +7,7 @@
   const TYPES = { local: ['📱', 'هذا الجهاز'], link: ['🔗', 'مكتبة روابط'], webdav: ['🌐', 'WebDAV'], gdrive: ['🟢', 'Google Drive'], fsa: ['💽', 'مجلد على جهازك'], capfs: ['📁', 'مجلد على الهاتف'] };
   const rid = () => 's' + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6);
   const fmtSize = (n) => (n == null ? '—' : n < 1024 ? n + ' ب' : n < 1048576 ? Math.round(n / 1024) + ' ك.ب' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' م.ب' : (n / 1073741824).toFixed(2) + ' غ.ب');
-  const enc = new TextEncoder();
-  const b64 = (t) => { if (window.Sec && Sec.textToB64) return Sec.textToB64(t); const u = enc.encode(t); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64 = (t) => btoa(unescape(encodeURIComponent(t)));
   const safe = (s) => String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) || 'ملف';
   const norm = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (_) { return ''; } };
 
@@ -98,11 +97,11 @@
   const CAPDIRS = [['DOCUMENTS', 'Documents/AlaisaiPro'], ['EXTERNAL', 'مجلد التطبيق الخارجي'], ['DATA', 'داخل التطبيق (مخفي)']];
   const capNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem);
   const capfs = (s) => {
-    const FS = () => { if (!capNative()) throw new Error('مجلد الهاتف (Documents/AlaisaiPro) متاح داخل تطبيق أندرويد المثبّت فقط'); return window.Capacitor.Plugins.Filesystem; }, B = 'AlaisaiPro', D = () => s.dir || 'DOCUMENTS';
+    const FS = () => window.Capacitor.Plugins.Filesystem, B = 'AlaisaiPro', D = () => s.dir || 'DOCUMENTS';
     const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('تعذّرت قراءة الملف')); r.readAsDataURL(blob); });
     const perm = async () => { try { const p = await FS().checkPermissions(); if (p && p.publicStorage && p.publicStorage !== 'granted') await FS().requestPermissions(); } catch (_) { /* بعض الإصدارات لا تحتاجه */ } };
     return {
-      async list() { await perm(); try { const r = await FS().readdir({ path: B, directory: D() }); return (r.files || []).filter((f) => !f.type || f.type === 'file').map((f) => ({ ref: f.name, name: f.name, size: f.size || 0, type: '', t: f.mtime || 0 })); } catch (e) { if (!capNative()) throw e; return []; } },
+      async list() { await perm(); try { const r = await FS().readdir({ path: B, directory: D() }); return (r.files || []).filter((f) => !f.type || f.type === 'file').map((f) => ({ ref: f.name, name: f.name, size: f.size || 0, type: '', t: f.mtime || 0 })); } catch (_) { return []; } },
       async put(name, blob) {
         await perm(); const n = safe(name), data = await b64(blob), em = (e) => String((e && e.message) || e || '');
         const wr = (nm, dir) => FS().writeFile({ path: B + '/' + nm, data, directory: dir, recursive: true });
@@ -228,8 +227,7 @@
       const L = vp.querySelector('#hub-list'), S = vp.querySelector('#hub-sum'); if (!L) return;
       L.innerHTML = this.all().map((s) => `<div class="admin-row hub-src" data-id="${E(s.id)}"><span class="ico">${TYPES[s.type][0]}</span><span class="grow">${E(s.name)} <span class="badge">${TYPES[s.type][1]}</span><small class="muted" data-q="${E(s.id)}"></small></span><button class="btn btn-sm" data-h="browse" data-id="${E(s.id)}">تصفّح</button>${s.type !== 'link' ? `<button class="btn btn-sm" data-h="up" data-id="${E(s.id)}">⬆️ رفع</button>` : `<button class="btn btn-sm" data-h="addlink" data-id="${E(s.id)}">＋ رابط</button>`}${s.type !== 'local' ? `<button class="btn btn-sm btn-danger" data-h="rm" data-id="${E(s.id)}" aria-label="فصل">🗑</button>` : ''}</div>`).join('');
       S.textContent = 'جارٍ حساب المساحة…';
-      const qEl = (id) => [...L.querySelectorAll('[data-q]')].find((x) => x.dataset.q === String(id));
-      this.all().forEach(async (s) => { if (s.type === 'link') { const n = this.links(s.id).length, el = qEl(s.id); if (el) el.textContent = ' • ' + n + ' رابط'; return; } const q = await this.quotaOf(s.id), el = qEl(s.id); if (el && q) el.textContent = ' • ' + fmtSize(q.used) + (q.total ? ' من ' + fmtSize(q.total) : ''); });
+      this.all().forEach(async (s) => { if (s.type === 'link') { const n = this.links(s.id).length, el = L.querySelector(`[data-q="${s.id}"]`); if (el) el.textContent = ' • ' + n + ' رابط'; return; } const q = await this.quotaOf(s.id), el = L.querySelector(`[data-q="${s.id}"]`); if (el && q) el.textContent = ' • ' + fmtSize(q.used) + (q.total ? ' من ' + fmtSize(q.total) : ''); });
       const t = await this.totals(); if (!S.isConnected) return;
       S.innerHTML = `<div class="ctl-stats"><div><b>${t.count}</b><span>مصدر</span></div><div><b>${fmtSize(t.used)}</b><span>مستخدَم</span></div><div><b>${t.total ? fmtSize(t.total) : '—'}</b><span>السعة المعروفة${t.unknown ? ' +' + t.unknown + ' غير محدّد' : ''}</span></div></div>`;
     },
@@ -253,12 +251,12 @@
           if (a === 'rmf') { if (!(await UI.confirm('حذف هذا الملف من «' + s.name + '»؟', { okText: 'حذف' }))) return; await this.del(src, ref); UI.toast('حُذف', 'success'); return view.dataset.src === 'all' ? this.browseAll(vp) : this.browse(vp, src); }
           if (s.type === 'link') { const l = this.links(src).find((x) => x.id === ref); return l && (a === 'dl' ? window.open(direct(l.url), '_blank', 'noopener') : window.open(l.url, '_blank', 'noopener')); }
           const blob = await this.getBlob(src, ref), url = URL.createObjectURL(blob), n = ds.name || 'ملف';
-          if (a === 'open' && /^(image|video|audio)\/|pdf$/.test(blob.type)) { const w = window.open(url, '_blank', 'noopener'); if (w) { setTimeout(() => URL.revokeObjectURL(url), 60000); return; } }
+          if (a === 'open' && /^(image|video|audio)\/|pdf$/.test(blob.type)) { window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
           const x = document.createElement('a'); x.href = url; x.download = n; document.body.appendChild(x); x.click(); setTimeout(() => { URL.revokeObjectURL(url); x.remove(); }, 500);
         }
       } catch (e) { UI.toast(String(e.message || 'تعذّر تنفيذ العملية'), 'error'); }
     },
-    fileRow(f) { const lk = f.type === 'link'; return `<div class="admin-row"><span class="ico">${lk ? '🔗' : /^image\//.test(f.type) ? '🖼' : /pdf/.test(f.type) ? '📕' : '📄'}</span><span class="grow">${E(f.name)} <small class="muted">${lk ? '' : fmtSize(f.size) + ' • '}${E(f.srcName || '')} ${f.t ? '• ' + new Date(f.t).toLocaleDateString('ar') : ''}</small></span><button class="btn btn-sm" data-h="open" data-src="${E(f.src)}" data-ref="${E(f.ref)}" data-name="${E(f.name)}">فتح</button><button class="btn btn-sm" data-h="dl" data-src="${E(f.src)}" data-ref="${E(f.ref)}" data-name="${E(f.name)}">⬇️</button><button class="btn btn-sm btn-danger" data-h="rmf" data-src="${E(f.src)}" data-ref="${E(f.ref)}" aria-label="حذف">🗑</button></div>`; },
+    fileRow(f) { const lk = f.type === 'link'; return `<div class="admin-row"><span class="ico">${lk ? '🔗' : /^image\//.test(f.type) ? '🖼' : /pdf/.test(f.type) ? '📕' : '📄'}</span><span class="grow">${E(f.name)} <small class="muted">${lk ? '' : fmtSize(f.size) + ' • '}${E(f.srcName || '')} ${f.t ? '• ' + new Date(f.t).toLocaleDateString('ar') : ''}</small></span><button class="btn btn-sm" data-h="open" data-src="${E(f.src)}" data-ref="${E(f.ref)}" data-name="${E(f.name)}">فتح</button><button class="btn btn-sm" aria-label="تنزيل" title="تنزيل" data-h="dl" data-src="${E(f.src)}" data-ref="${E(f.ref)}" data-name="${E(f.name)}">⬇️</button><button class="btn btn-sm btn-danger" data-h="rmf" data-src="${E(f.src)}" data-ref="${E(f.ref)}" aria-label="حذف">🗑</button></div>`; },
     async browse(vp, id) {
       const v = vp.querySelector('#hub-view'), s = this.get(id); v.dataset.src = id; v.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
       try { const fl = (await this.list(id)).map((f) => Object.assign({ src: id, srcName: s.name }, f)); v.innerHTML = `<h4>${TYPES[s.type][0]} ${E(s.name)}</h4>` + (fl.length ? fl.map((f) => this.fileRow(f)).join('') : '<p class="muted">لا توجد ملفات هنا بعد.</p>'); }
@@ -271,7 +269,7 @@
       v.querySelector('[data-hq]').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); v.querySelector('[data-hl]').innerHTML = files.filter((f) => !q || f.name.toLowerCase().includes(q)).map((f) => this.fileRow(f)).join(''); };
     },
     async addDialog(vp) {
-      const opts = [['link', '🔗 مكتبة روابط (درايف/دروب بوكس/أي رابط)'], ['webdav', '🌐 WebDAV (نكست كلاود، NAS…)'], ['gdrive', '🟢 Google Drive'], ['capfs', '📁 مجلد على الهاتف (Documents/AlaisaiPro)']].concat(window.showDirectoryPicker ? [['fsa', '💽 مجلد على جهازك']] : []);
+      const opts = [['link', '🔗 مكتبة روابط (درايف/دروب بوكس/أي رابط)'], ['webdav', '🌐 WebDAV (نكست كلاود، NAS…)'], ['gdrive', '🟢 Google Drive']].concat(window.showDirectoryPicker ? [['fsa', '💽 مجلد على جهازك']] : []).concat(capNative() ? [['capfs', '📁 مجلد على الهاتف (Documents/AlaisaiPro)']] : []);
       const t = await UI.dialog({ title: 'ربط مصدر تخزين', okText: 'التالي', fields: [{ id: 't', label: 'النوع', type: 'select', options: opts }] }); if (!t) return;
       if (t.t === 'link') { const v = await UI.dialog({ title: 'مكتبة روابط', message: 'اجمع روابط ملفاتك من أي سحابة في مكان واحد. لا تُنقل الملفات؛ تُفتح من مزوّدها.', okText: 'إنشاء', fields: [{ id: 'n', label: 'الاسم', value: 'روابطي', required: true, maxlength: 60 }] }); if (!v) return; await this.addSource({ type: 'link', name: v.n.trim(), links: [] }); return this.draw(vp); }
       if (t.t === 'webdav') {
@@ -288,22 +286,11 @@
         await this.addSource(s); UI.toast('تم الربط', 'success'); return this.draw(vp);
       }
       if (t.t === 'capfs') {
-        if (!capNative()) {
-          const isNat = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-          if (isNat) return UI.toast('إضافة مجلد الهاتف غير مضمّنة في هذه النسخة — ثبّت أحدث APK من المستودع', 'warn', 6000);
-          if (window.showDirectoryPicker) {
-            const useFsa = await UI.confirm('الربط التلقائي بمجلد (Documents/AlaisaiPro) يعمل داخل تطبيق أندرويد المثبّت (APK).\nفي المتصفح يمكنك اختيار مجلد يدوياً من جهازك إن لم تكن داخل نافذة معاينة مضمّنة.', { title: '📁 مجلد على الهاتف', okText: 'اختيار مجلد يدوياً', cancelText: 'إغلاق' });
-            if (!useFsa) return;
-            try { const h = await window.showDirectoryPicker({ mode: 'readwrite' }); await this.addSource({ type: 'fsa', name: '💽 ' + h.name }, null, h); return this.draw(vp); }
-            catch (e) { if (e && e.name === 'AbortError') return; return UI.toast('المتصفح أو نافذة المعاينة تمنع منتقي المجلدات؛ استخدم تطبيق أندرويد المثبّت أو افتح الموقع مباشرة', 'warn', 6000); }
-          }
-          return UI.dialog({ title: '📁 مجلد على الهاتف (Documents/AlaisaiPro)', message: 'الوصول المباشر إلى مجلد الهاتف (Documents/AlaisaiPro) متاح داخل تطبيق أندرويد المثبّت (APK)؛ لأن متصفحات الويب ومعايناتها تقيّد الوصول المباشر لمجلدات النظام.', okText: 'حسناً', hideCancel: true });
-        }
         let r; try { r = await capProbe(); } catch (e) { return UI.toast('تعذّر الوصول لمجلد على الهاتف: ' + e.message + ' — امنح التطبيق إذن التخزين من إعدادات أندرويد ثم أعد المحاولة', 'error', 9000); }
         await this.addSource({ type: 'capfs', name: '📁 ' + r.label, dir: r.dir }); UI.toast('✅ رُبط: ' + r.label, 'success'); return this.draw(vp);
       }
       if (t.t === 'fsa') {
-        let h; try { h = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { if (e && e.name !== 'AbortError') UI.toast('تعذّر فتح منتقي المجلدات في هذا المتصفح أو نافذة المعاينة المضمّنة', 'warn', 5000); return; }
+        let h; try { h = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (_) { return; }
         await this.addSource({ type: 'fsa', name: '💽 ' + h.name }, null, h); return this.draw(vp);
       }
     },

@@ -6,7 +6,3 @@ __pycache__/
 tools/sectors/out/
 tools/sectors/shots/*.png
 relay-out/
-_site/
-native/www/
-native/android/
-native/out/

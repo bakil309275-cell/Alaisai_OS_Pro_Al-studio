@@ -82,7 +82,7 @@
         const sn = !more && !this.q.trim() && window.Vid ? await Vid.snapGet(this.snapKey()) : null;
         if (sn) { this.conn = 'ok'; this.feed = sn.posts; this.more = false; this.snapTs = sn.ts; this.nav(); return this.render(); }
         // تذبذب الشبكة: نعيد المحاولة تلقائياً مرتين بتدرّج قبل إظهار الخطأ (والمستخدم يرى «جارٍ الاتصال»)
-        this.errNote = r && r._s ? 'ردّ الخادم ' + r._s + (r.error ? ': ' + r.error : '') : 'لا استجابة من الخادم';
+        this.errNote = r && r._s ? 'ردّ الخادم ' + r._s + (r.error ? ': ' + r.error : '') + (r.k ? ' / ' + ({ quota: 'حدّ الاستخدام اليومي للقاعدة', table: 'جدول ناقص', column: 'عمود ناقص', busy: 'القاعدة مشغولة', bind: 'خطأ ربط', other: 'خطأ في القاعدة' }[r.k] || r.k) : '') : 'لا استجابة من الخادم';
         if (!more && this.sheet && (this._ar || 0) < 2) {
           this._ar = (this._ar || 0) + 1; this.conn = 'load'; this.nav(); this.render(); clearTimeout(this._art);
           this._art = setTimeout(() => { if (this.sheet && this.view === 'feed') this.load(); }, 2000 * this._ar);
@@ -136,17 +136,9 @@
         const V = window.Vid, meta = { mode: el.dataset.mode, size, type: el.dataset.type, name: el.dataset.name };
         let src = this.vcache.get(id), cached = false;
         if (!src && V) { const cu = await V.blobUrl(id, meta, false); if (cu) { src = cu; cached = true; } }   // محفوظ على الجهاز: يبدأ فوراً ويعمل دون إنترنت
-        if (!src) {
-          if (el.dataset.mode === 'r2' && this.base()) src = this.base() + '/v1/files/' + id;
-          else {
-            const bl = await this.fetchFile(id, { mode: 'd1', size, chunks: Math.ceil(size / 262144), type: el.dataset.type, onProgress: (a, b) => { if (lab) lab.textContent = '⏳ ' + Math.min(100, Math.max(0, Math.round(a * 100 / Math.max(1, b)))) + '%'; } });
-            src = URL.createObjectURL(bl);
-            if (V) await V.put(id, bl, meta);
-          }
-          this.vcache.set(id, src);
-        }
+        if (!src) { if (el.dataset.mode === 'r2' && this.base()) src = this.base() + '/v1/files/' + id; else { const bl = await this.fetchFile(id, { mode: 'd1', chunks: Math.ceil(size / 262144), type: el.dataset.type, onProgress: (a, b) => { if (lab) lab.textContent = '⏳ ' + Math.min(100, Math.round(a * 100 / b)) + '%'; } }); src = URL.createObjectURL(bl); if (V) V.put(id, bl, meta); } this.vcache.set(id, src); }
         if (!el.isConnected) return;
-        const v = document.createElement('video'); v.className = 'comm-vid'; v.playsInline = true; v.loop = true; v.controls = !auto; v.preload = 'auto'; v.src = src; v.dataset.id = id; v.setAttribute('aria-label', el.dataset.name || 'فيديو'); v.style.aspectRatio = el.style.aspectRatio; v._cached = cached;
+        const v = document.createElement('video'); v.className = 'comm-vid'; v.playsInline = true; v.loop = true; v.controls = !auto; v.preload = 'auto'; v.src = src; v.dataset.id = id; v.setAttribute('aria-label', el.dataset.name || 'فيديو'); v.style.aspectRatio = el.style.aspectRatio;
         const w = V ? V.wrap(v, el, auto) : v;
         document.querySelectorAll('video.comm-vid').forEach((x) => { if (!x.paused) x.pause(); }); el.replaceWith(w); if (this._vio) this._vio.observe(v);
         if (V) { V.play(v); if (!cached && el.dataset.mode === 'r2' && V.tier().pre && +size <= V.tier().each) v.addEventListener('canplaythrough', () => { V.blobUrl(id, meta, true).then(() => V.drop(id)).catch(() => {}); }, { once: true }); V.plan(); }
@@ -160,7 +152,7 @@
       const auto = (el) => (window.Vid ? Vid.canAuto(el) : (el.dataset.mode === 'r2' || +el.dataset.size <= 3 * 1048576));
       this._vio = new IntersectionObserver((es) => { for (const en of es) { const t = en.target;
         if (t.tagName === 'VIDEO') { if (en.intersectionRatio < 0.4) { if (!t.paused) t.pause(); } else if (t.paused && !t.dataset.up) { if (window.Vid) Vid.play(t); else t.play().catch(() => {}); } continue; }
-        if (en.intersectionRatio >= 0.5 && auto(t) && !(navigator.connection && navigator.connection.saveData)) { document.querySelectorAll('video.comm-vid').forEach((x) => { if (x !== t && !x.paused) x.pause(); }); this.vstart(t, true).then(() => { const v = [...document.querySelectorAll('video.comm-vid')].find((x) => x.dataset.id === t.dataset.id); if (v) this._vio.observe(v); }); } } }, { threshold: [0, 0.4, 0.5] });
+        if (en.intersectionRatio >= 0.5 && auto(t) && !(navigator.connection && navigator.connection.saveData)) { document.querySelectorAll('video.comm-vid').forEach((x) => { if (x !== t && !x.paused) x.pause(); }); this.vstart(t, true).then(() => { const v = document.querySelector('video.comm-vid[data-id="' + t.dataset.id + '"]'); if (v) this._vio.observe(v); }); } } }, { threshold: [0, 0.4, 0.5] });
       const wrapLoose = () => {
         if (!window.Vid) return;
         document.querySelectorAll('video.comm-vid').forEach((v) => {
@@ -174,63 +166,26 @@
       if (window.Vid) { wrapLoose(); Vid.refresh(); Vid.plan(); }
       else if (document.querySelector('.comm-vp, video.comm-vid')) UI.loadScript('src/vplayer.js').then(() => { wrapLoose(); Vid.refresh(); Vid.plan(); }).catch(() => {});
     },
-    /** يجلب ملفاً مرفوعاً كاملاً كـ Blob (قطعاً في وضع D1 أو دفعة واحدة في R2) مع توحيد الطلبات المتزامنة ومنع تجاوز 100% أو فساد القطع */
+    /** يجلب ملفاً مرفوعاً كاملاً كـ Blob (قطعاً في وضع D1 أو دفعة واحدة في R2) */
     async fetchFile(id, meta) {
-      meta = meta || {};
-      this._fin = this._fin || new Map();
-      const cur = this._fin.get(id);
-      if (cur) {
-        if (meta.onProgress) cur.ls.add(meta.onProgress);
-        try { return await cur.p; } finally { if (meta.onProgress) cur.ls.delete(meta.onProgress); }
-      }
-      const ls = new Set();
-      if (meta.onProgress) ls.add(meta.onProgress);
-      const notify = (a, b) => {
-        const tot = Math.max(1, +b || 1), done = Math.min(tot, Math.max(0, +a || 0));
-        ls.forEach((fn) => { try { fn(done, tot); } catch (_) { /* لا شيء */ } });
-      };
+      const parts = [];
+      if (meta.mode === 'r2') { const x = await Control.fetchApi('/v1/files/' + id, {}, 120000); if (!x || !x.r.ok) throw new Error('تعذّر التحميل'); return x.r.blob(); }
+      // تنزيل واحد فقط لكل ملف: إن طُلب الملف نفسه مرتين معاً (إعادة رسم/تمرير) ننتظر التنزيل الجاري بدل أن يكتبا في الأجزاء نفسها
+      this._fpp = this._fpp || new Map(); if (this._fpp.has(id)) return this._fpp.get(id);
+      // الأجزاء المنزَّلة تبقى في الذاكرة بين المحاولات الفاشلة فلا يضيع ما اكتمل على الشبكات الضعيفة، والمهلة تتّسع مع البطء
+      this._fp = this._fp || new Map(); const got = this._fp.get(id) || []; this._fp.set(id, got);
       const run = (async () => {
-        let m = meta;
-        if ((!m.mode || (m.mode !== 'r2' && !(m.chunks > 0))) && !(m.size > 0)) {
-          const fm = await this.fileMeta(id);
-          if (fm) m = Object.assign({}, m, fm);
-        }
-        const expSize = +m.size || 0;
-        const badType = (bl) => bl && /^(text\/html|application\/json)/i.test(bl.type || '') && !/^(text\/html|application\/json)/i.test(m.type || '');
-        if (m.mode === 'r2') {
-          const x = await Control.fetchApi('/v1/files/' + id, { big: true }, 120000);
-          if (!x || !x.r.ok) throw new Error('تعذّر التحميل');
-          const bl = await x.r.blob();
-          if (!bl || !bl.size || badType(bl) || (expSize > 0 && bl.size !== expSize)) throw new Error('الملف غير مكتمل أو تالف');
-          notify(1, 1);
-          return bl;
-        }
-        // الأجزاء المنزَّلة تبقى مفهرسة برقم القطعة (got[n]) فلا تتكرر ولا تتداخل عند وجود أكثر من مستدعٍ
-        const chunks = Math.max(1, +m.chunks || Math.ceil((expSize || 1) / 262144));
-        this._fp = this._fp || new Map();
-        let got = this._fp.get(id);
-        if (!Array.isArray(got) || got.length !== chunks) { got = new Array(chunks); this._fp.set(id, got); }
-        let done = got.reduce((s, p) => s + (p ? 1 : 0), 0);
-        if (done > 0) notify(done, chunks);
-        for (let n = 0; n < chunks; n++) {
-          if (got[n]) continue;
+        for (let n = got.length; n < meta.chunks; n++) {
           let ok = null;
-          for (let t = 0; t < 3 && !ok; t++) {
-            const x = await Control.fetchApi('/v1/files/' + id + '/' + n, { big: true }, 60000, null);
-            if (x && x.r.ok) ok = await x.r.arrayBuffer();
-          }
-          if (!ok || !ok.byteLength) throw new Error('تعذّر التحميل');
-          got[n] = ok;
-          done = got.reduce((s, p) => s + (p ? 1 : 0), 0);
-          notify(done, chunks);
+          for (let t = 0; t < 3 && !ok; t++) { const x = await Control.fetchApi('/v1/files/' + id + '/' + n, { big: true }, 60000, null); if (x && x.r.ok) ok = await x.r.arrayBuffer(); }
+          if (!ok) throw new Error('تعذّر التحميل');
+          got.push(ok); if (meta.onProgress) meta.onProgress(Math.min(got.length, meta.chunks), meta.chunks);
         }
-        const bl = new Blob(got, { type: m.type || 'application/octet-stream' });
         this._fp.delete(id);
-        if (!bl.size || badType(bl) || (expSize > 0 && bl.size !== expSize)) throw new Error('الملف غير مكتمل أو تالف');
-        return bl;
+        return new Blob(got.slice(0, meta.chunks), { type: meta.type });
       })();
-      this._fin.set(id, { p: run, ls });
-      try { return await run; } finally { this._fin.delete(id); }
+      this._fpp.set(id, run);
+      try { return await run; } finally { this._fpp.delete(id); }
     },
     async fileMeta(id) { const x = await Control.fetchApi('/v1/files/' + id + '?meta=1', {}, 15000); if (!x || !x.r.ok) return null; return x.r.json().catch(() => null); },
     // ---------- منع فيديوهات المنصات الأخرى (تيك توك وغيرها): إقرار + فحص محلي + فحص بصري عند توفّره ----------
@@ -268,9 +223,9 @@
       for (let n = 0; n < init.chunks; n++) {
         const part = file.slice(n * init.chunk, (n + 1) * init.chunk); let ok = false;
         for (let t = 0; t < 3 && !ok; t++) { const x = await Control.fetchApi('/v1/files/' + init.id + '/' + n, { method: 'POST', headers: hd, body: part }, 60000); ok = !!(x && x.r.ok); }
-        if (!ok) { this.call('/v1/files/' + init.id, { method: 'DELETE' }); throw new Error('انقطع الرفع، أعد المحاولة'); } onp && onp(Math.min(1, (n + 1) / Math.max(1, init.chunks)));
+        if (!ok) { this.call('/v1/files/' + init.id, { method: 'DELETE' }); throw new Error('انقطع الرفع، أعد المحاولة'); } onp && onp((n + 1) / init.chunks);
       }
-      const d = await this.call('/v1/files/' + init.id + '/done', { method: 'POST' }); if (!d || !d.ok) throw new Error((d && d.error) || 'تعذّر إنهاء الرفع'); onp && onp(1); return Object.assign({ t: 'file' }, d.file);
+      const d = await this.call('/v1/files/' + init.id + '/done', { method: 'POST' }); if (!d || !d.ok) throw new Error((d && d.error) || 'تعذّر إنهاء الرفع'); return Object.assign({ t: 'file' }, d.file);
     },
     // ---------- مزامنة منشورات المجموعات الخاصة بعد غياب ----------
     gnew: {}, gseen: 0,
@@ -319,7 +274,7 @@
     grpList() {
       const h = document.getElementById('comm-grp'); if (!h) return;
       h.innerHTML = `<div class="ctl-card"><strong>🔒 المجموعات الخاصة (${this.groups.length})</strong>${this.invites.length ? '<h4>دعوات</h4>' + this.invites.map((g) => `<div class="admin-row"><span class="grow">🔒 ${E(g.name)}</span><button class="btn btn-sm btn-primary" data-c="gop" data-op="accept" data-id="${g.id}">قبول</button><button class="btn btn-sm" data-c="gop" data-op="decline" data-id="${g.id}">رفض</button></div>`).join('') : ''}`
-        + (this.groups.length ? this.groups.map((g) => `<div class="admin-row"><span class="grow comm-lnk" data-c="scope" data-k="group:${g.id}">🔒 ${E(g.name)}${this.gnew[g.id] ? ` <span class="badge">🆕 ${this.gnew[g.id]}</span>` : ''} <small class="muted">${g.members} عضو${g.role === 'o' ? ' • مالك' : ''}</small></span><button class="btn btn-sm" data-c="grp" data-id="${g.id}">⚙️</button></div>`).join('') : '<p class="muted sm">أنشئ مجموعة مغلقة لأصدقائك أو فريقك أو عملائك، لا يراها غيرهم.</p>')
+        + (this.groups.length ? this.groups.map((g) => `<div class="admin-row"><span class="grow comm-lnk" data-c="scope" data-k="group:${g.id}">🔒 ${E(g.name)}${this.gnew[g.id] ? ` <span class="badge">🆕 ${this.gnew[g.id]}</span>` : ''} <small class="muted">${g.members} عضو${g.role === 'o' ? ' • مالك' : ''}</small></span><button class="btn btn-sm" aria-label="إعدادات المجموعة" title="إعدادات المجموعة" data-c="grp" data-id="${g.id}">⚙️</button></div>`).join('') : '<p class="muted sm">أنشئ مجموعة مغلقة لأصدقائك أو فريقك أو عملائك، لا يراها غيرهم.</p>')
         + '<div class="comm-bar"><button class="btn btn-primary btn-sm" data-c="gnew">➕ مجموعة جديدة</button></div></div>';
     },
     av(a, big) {
@@ -441,7 +396,7 @@
           if (await this.brandLocal(fl)) return UI.toast('🚫 ' + this.BRAND_MSG, 'error', 9000);
         }
         const st = document.getElementById('cm-up'); st.hidden = false; st.textContent = '⏳ جارٍ رفع «' + fl.name + '» 0%'; this.uploading = true;
-        try { const pst = isV ? await this.posterOf(fl) : null; const att = await this.upload(fl, (x) => { st.textContent = '⏳ جارٍ رفع «' + fl.name + '» ' + Math.min(100, Math.max(0, Math.round(x * 100))) + '%'; });
+        try { const pst = isV ? await this.posterOf(fl) : null; const att = await this.upload(fl, (x) => { st.textContent = '⏳ جارٍ رفع «' + fl.name + '» ' + Math.round(x * 100) + '%'; });
           if (isV) { st.textContent = '🔎 جارٍ فحص الفيديو…'; if (await this.scanVideo(fl, att)) { this.uploading = false; st.hidden = true; return UI.toast('🚫 ' + this.BRAND_MSG, 'error', 9000); } }
           if (pst) Object.assign(att, pst); d.media.push(att); UI.toast('✅ تم رفع الملف', 'success'); }
         catch (er) { UI.toast(er.message || 'تعذّر الرفع', 'error', 6000); } this.uploading = false; if (this.sheet && this.view === 'compose') this.render();
@@ -477,7 +432,7 @@
       if (c.note) h += `<p class="muted">${E(c.note)}</p>`; b.innerHTML = h;
       Control.loadCounts(items.map((i) => i.id)).then((ok) => { if (ok && this.view === 'chan' && this.sheet) { const y = b.scrollTop; this.chanView(b); b.scrollTop = y; } });
     },
-    plan(code) { try { const b = String(code || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); const p = JSON.parse(Sec.b64ToText(b)); return p && typeof p === 'object' ? p : null; } catch (_) { return null; } },
+    plan(code) { try { const p = JSON.parse(decodeURIComponent(escape(atob(code.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))))); return p && typeof p === 'object' ? p : null; } catch (_) { return null; } },
     mineView(b) {
       const aid = Control.st.aid, subs = Object.entries(Control.st.subs || {}), pay = (Control.ch && Control.ch.pay) || [], rq = Control.st.rq || [];
       b.innerHTML = `<div class="ctl-card"><strong>معرّف حسابك</strong><p><code dir="ltr">${E(aid)}</code> <button class="btn btn-sm" data-c="copyaid">📋 نسخ</button></p><p class="muted sm">رمز الاشتراك الذي يرسله لك المالك مربوط بهذا المعرّف فلا يعمل عند غيرك.</p></div>`
@@ -533,7 +488,7 @@
     async signedIn(r) {
       this.st.token = r.token; this.st.user = r.user; if (Array.isArray(r.user.links) && r.user.links.length && !this.st.pages.length) this.st.pages = r.user.links.slice(0, 8).map((g, i) => ({ id: 'g' + i + Date.now().toString(36), name: g.n, u: g.u }));
       this.vch = this.st.vch = null; this.fp = null; await this.save(); UI.toast('أهلاً ' + r.user.name, 'success'); this.loadGroups(); this.go('feed'); this.feed = []; this.load(); this.guardPoll();
-      if (r.verify && r.verify.needed) setTimeout(() => UI.toast(r.verify.mailed ? '✉️ أرسلنا رمز التأكيد إلى ' + r.verify.to + ' — أدخله من «حسابي». تفقّد البريد المزعج أيضاً' : 'تعذّر إرسال رمز التأكيد الآن؛ اطلب إعادة الإرسال من «حسابي»', r.verify.mailed ? 'info' : 'warn', 9000), 1500);
+      if (r.verify && r.verify.needed) setTimeout(() => UI.toast(r.verify.mailed ? '✉️ أرسلنا رمز التأكيد إلى ' + r.verify.to + ' — أدخله من «حسابي». تفقّد البريد المزعج أيضاً' : 'تعذّر إرسال رمز التأكيد الآن؛ اطلب إعادة الإرسال من «حسابي»', r.verify.mailed ? 'info' : 'warn', 9000), 1500); this.loadGroups(); this.go('feed'); this.feed = []; this.load(); this.guardPoll();
     },
     /** تسجيل الدخول أو التحقق عبر حساب Google (Google Identity Services) */
     async googleAuth(forChallenge) {
@@ -794,27 +749,6 @@
         + '<div class="comm-bar"><button type="button" class="btn btn-sm btn-primary" data-c="adddev">➕ ربط / تسمية هذا الجهاز</button><button type="button" class="btn btn-sm" data-c="edit">📧 الهاتف والبريد للتحقق</button></div>';
     },
     /** لوحة الحارس: ما رصده كلود ومساعده للمالك، مع الإجراءات */
-    guardSyncDom(b) {
-      if (!b || !b.isConnected || !this._guard) return;
-      const g = this._guard, cts = g.counts || {};
-      b.querySelectorAll('[data-gcat-cnt]').forEach((el) => {
-        const n = Math.max(0, +cts[el.dataset.gcatCnt] || 0);
-        el.textContent = n ? String(n) : '';
-        el.hidden = !n;
-      });
-      const gl = b.querySelector('#guard-list');
-      if (gl) {
-        const has = !!gl.querySelector('[data-gid]');
-        let emp = gl.querySelector('#guard-empty');
-        if (!has && !emp) {
-          emp = document.createElement('p'); emp.id = 'guard-empty'; emp.className = 'muted';
-          emp.textContent = g.view === 'archived' ? 'الأرشيف فارغ.' : 'لا شيء جديد في هذا القسم ✅';
-          gl.appendChild(emp);
-        } else if (has && emp) emp.remove();
-        const clr = b.querySelector('#guard-clear-btn');
-        if (clr) clr.hidden = !(g.view === 'archived' && has);
-      }
-    },
     async guardView(b) {
       if (!this.owner) return this.go('feed'); const key = this.owner, base = this.api(), back = '<button class="btn btn-sm" data-c="go" data-v="owner">→ رجوع</button>';
       b.innerHTML = back + '<p class="muted">جارٍ التحميل…</p>';
@@ -824,7 +758,6 @@
       const [g, cs] = await Promise.all([Control.call('/v1/admin/guard?cat=' + cat + '&view=' + view, { base, key }), cat === 'claude' || cat === 'atk' ? Control.call('/v1/admin/claude', { base, key }) : null]);
       if (!this.sheet || this.view !== 'guard') return;
       if (!g) { b.innerHTML = back + '<p class="muted">حدّث الخادم (worker.js 2.16) لتظهر لوحة الحارس.</p>'; return; }
-      this._guard = { cat, view, counts: Object.assign({}, g.counts || {}) };
       const sev = { 0: ['💬', 'طلب مساعدة'], 1: ['🟡', 'تنبيه'], 2: ['🟠', 'مشبوه'], 3: ['🔴', 'خطير'] }, KIND = { secrets: 'طلب أسرار', injection: 'حقن أوامر', attack: 'اختراق', privacy: 'خصوصية', bypass: 'تحايل', impersonation: 'انتحال صفة', newdevice: 'جهاز جديد', pwreset: 'استعادة كلمة مرور', bruteforce: 'تخمين دخول', 'code-guess': 'تخمين رمز', 'owner-denied': 'رفض صاحب الحساب', 'denied-device': 'جهاز مرفوض', probe: 'فحص استكشافي', support: 'طلب مساعدة' };
       const btn = (act, l, id, cls) => `<button class="btn btn-sm ${cls || ''}" data-c="gact" data-act="${act}" data-id="${id}">${l}</button>`;
       const row = (f) => {
@@ -837,14 +770,14 @@
           if (f.hasshot) ac += `<button class="btn btn-sm" data-c="gshot" data-id="${f.id}">🖼 اللقطة</button>`;
           ac += btn('archive', '📦 أرشفة', f.id) + btn('delete', '🗑 حذف الرسالة', f.id);
         } else { ac = btn('restore', '↩ استرجاع', f.id) + btn('delete', '🗑 حذف نهائي', f.id) + (f.hasshot ? `<button class="btn btn-sm" data-c="gshot" data-id="${f.id}">🖼 اللقطة</button>` : ''); }
-        return `<div class="ctl-card${f.sev >= 3 && !done ? ' danger' : ''}" data-gid="${f.id}" data-gcat="${E(f.cat || cat)}" data-guid="${f.uid || 0}"><p><b>${s[0]} ${s[1]}</b> · ${E(KIND[f.kind] || f.kind)} · <small class="muted">${day(f.ts)} ${new Date(f.ts).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}</small>${done ? ' · 📦 مؤرشف' : ''}</p><p class="sm">👤 ${user}</p><blockquote class="sm" dir="auto">${E(f.text)}</blockquote>${f.note ? `<p class="sm">📝 <b>رسالة كلود للمالك:</b> ${E(f.note)}</p>` : ''}${!done && f.sugg && f.sugg !== 'dismiss' ? `<p class="sm muted">الإجراء المقترح: ${{ ban: 'حظر الحساب', freeze: 'تجميد مؤقت', watch: 'مراقبة' }[f.sugg] || E(f.sugg)}</p>` : ''}<div class="comm-bar">${ac}</div></div>`;
+        return `<div class="ctl-card${f.sev >= 3 && !done ? ' danger' : ''}"><p><b>${s[0]} ${s[1]}</b> · ${E(KIND[f.kind] || f.kind)} · <small class="muted">${day(f.ts)} ${new Date(f.ts).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}</small>${done ? ' · 📦 مؤرشف' : ''}</p><p class="sm">👤 ${user}</p><blockquote class="sm" dir="auto">${E(f.text)}</blockquote>${f.note ? `<p class="sm">📝 <b>رسالة كلود للمالك:</b> ${E(f.note)}</p>` : ''}${!done && f.sugg && f.sugg !== 'dismiss' ? `<p class="sm muted">الإجراء المقترح: ${{ ban: 'حظر الحساب', freeze: 'تجميد مؤقت', watch: 'مراقبة' }[f.sugg] || E(f.sugg)}</p>` : ''}<div class="comm-bar">${ac}</div></div>`;
       };
       const gaps = cat === 'claude' && cs && cs.gaps && cs.gaps.length ? '<details class="ctl-card"><summary><b>❓ أسئلة بلا جواب (' + cs.gaps.length + ')</b> — أضِف لها ملفاً في claude/knowledge</summary>' + cs.gaps.map((x) => `<p class="sm">• ${E(x.q)} <small class="muted">×${x.n}</small></p>`).join('') + '</details>' : '';
       const blocked = cat === 'atk' && cs && cs.blocked && cs.blocked.length ? '<details class="ctl-card"><summary><b>🌐 عناوين محظورة مؤقتاً (' + cs.blocked.length + ')</b></summary>' + cs.blocked.map((x) => `<p class="sm">• ${E(x.why)} — حتى ${new Date(x.until).toLocaleString('ar')}</p>`).join('') + '</details>' : '';
       const ai = cat === 'claude' && cs ? `<div class="ctl-card" id="own-ai"><strong>🤖 ذكاء كلود</strong><p class="sm">الإجابة: <b>${cs.ai.on ? 'ذكاء اصطناعي مقيّد بالمعرفة (Workers AI)' : 'مقتطفات مباشرة من المعرفة (دون تكلفة)'}</b> · ${cs.topics} موضوعاً · ${cs.asked} سؤالاً خلال 24 ساعة</p><p class="muted sm">${cs.ai.bound ? '✅ Workers AI مربوط.' : 'لتفعيل الصياغة الذكية اربط Workers AI باسم AI من Cloudflare ← Worker ← Bindings.'} ${cs.mail ? '✅ البريد مفعّل.' : '⚠️ البريد غير مفعّل.'} ${cs.sms ? '✅ SMS مفعّل.' : '⚠️ SMS غير مفعّل.'} ${cs.google ? '✅ Google مفعّل.' : ''}</p><div class="comm-bar"><button class="btn ${cs.ai.on ? '' : 'btn-primary'}" ${cs.ai.bound ? '' : 'disabled'} data-c="gai" data-on="${cs.ai.on ? 0 : 1}">${cs.ai.on ? 'إيقاف الذكاء الاصطناعي' : 'تفعيل الذكاء الاصطناعي'}</button><button class="btn" data-c="providers">🧩 مزودو التحقق</button></div></div>` : '';
-      const tabs = '<div class="tabs sub" role="tablist">' + Object.keys(CATS).map((c) => { const cnt = g.counts && g.counts[c] ? g.counts[c] : 0; return `<button class="btn" role="tab" aria-selected="${c === cat}" data-c="gcat" data-v="${c}" data-gcat-tab="${c}">${CATS[c][0]} ${CATS[c][1]} <span class="badge" data-gcat-cnt="${c}"${cnt ? '' : ' hidden'}>${cnt || ''}</span></button>`; }).join('') + '</div>';
-      const sub = `<div class="comm-bar" id="guard-sub"><button class="btn btn-sm ${view === 'new' ? 'btn-primary' : ''}" data-c="gview" data-v="new">الجديد</button><button class="btn btn-sm ${view === 'archived' ? 'btn-primary' : ''}" data-c="gview" data-v="archived">📦 المؤرشف</button><button class="btn btn-sm btn-danger" id="guard-clear-btn" data-c="gclear"${view === 'archived' && g.items.length ? '' : ' hidden'}>🧹 تفريغ المؤرشف</button></div>`;
-      b.innerHTML = back + '<h3>🛡 صندوق الحارس</h3>' + tabs + `<p class="muted sm">${CATS[cat][2]} بعد أي إجراء يُسأل المالك: حذف الرسالة أم تبقى في الأرشيف.</p>` + ai + sub + '<div id="guard-list">' + (g.items.length ? g.items.map(row).join('') : `<p class="muted" id="guard-empty">${view === 'archived' ? 'الأرشيف فارغ.' : 'لا شيء جديد في هذا القسم ✅'}</p>`) + '</div>' + gaps + blocked;
+      const tabs = '<div class="tabs sub" role="tablist">' + Object.keys(CATS).map((c) => `<button class="btn" role="tab" aria-selected="${c === cat}" data-c="gcat" data-v="${c}">${CATS[c][0]} ${CATS[c][1]}${g.counts && g.counts[c] ? ` <span class="badge">${g.counts[c]}</span>` : ''}</button>`).join('') + '</div>';
+      const sub = `<div class="comm-bar"><button class="btn btn-sm ${view === 'new' ? 'btn-primary' : ''}" data-c="gview" data-v="new">الجديد</button><button class="btn btn-sm ${view === 'archived' ? 'btn-primary' : ''}" data-c="gview" data-v="archived">📦 المؤرشف</button>${view === 'archived' && g.items.length ? '<button class="btn btn-sm btn-danger" data-c="gclear">🧹 تفريغ المؤرشف</button>' : ''}</div>`;
+      b.innerHTML = back + '<h3>🛡 صندوق الحارس</h3>' + tabs + `<p class="muted sm">${CATS[cat][2]} بعد أي إجراء يُسأل المالك: حذف الرسالة أم تبقى في الأرشيف.</p>` + ai + sub + (g.items.length ? g.items.map(row).join('') : `<p class="muted">${view === 'archived' ? 'الأرشيف فارغ.' : 'لا شيء جديد في هذا القسم ✅'}</p>`) + gaps + blocked;
     },
     /** إدارة مجموعة: الأعضاء، دعوة الأصدقاء (للمالك)، المغادرة أو الحذف */
     async grpView(b) {
@@ -908,8 +841,8 @@
         + '<div class="ctl-card" id="own-inbox"><strong>📥 صندوق الوارد</strong><p class="muted sm">كل نوع في قسم مستقل، والرقم عدد الجديد.</p><div class="comm-bar"><button class="btn" data-c="subs">🔑 طلبات الاشتراك <span class="badge" data-n="subreq"></span></button><button class="btn" data-c="gopen" data-v="help">🆘 المساعدة <span class="badge" data-n="help"></span></button><button class="btn" data-c="gopen" data-v="claude">🤖 المساعد <span class="badge" data-n="claude"></span></button><button class="btn" data-c="gopen" data-v="dev">🔐 الأجهزة <span class="badge" data-n="dev"></span></button><button class="btn" data-c="gopen" data-v="atk">🛡 الهجمات <span class="badge" data-n="atk"></span></button><button class="btn" data-c="appbugs">🚩 بلاغات التطبيق <span class="badge" data-n="bugs"></span></button><button class="btn" data-c="rep">🚩 بلاغات المنشورات <span class="badge" data-n="reports"></span></button></div></div>'
         + '<div class="ctl-card" id="own-stor"><strong>💾 تخزين الملفات والفيديو</strong><p class="muted sm">جارٍ الفحص…</p></div>'
         + `<form class="comm-form" data-f="official"><h3>⭐ منشور رسمي</h3><textarea class="field" name="text" rows="3" maxlength="3000" placeholder="يظهر باسم العيسائي برو" aria-label="نص المنشور الرسمي"></textarea><label><input type="checkbox" name="pin"> تثبيت في الأعلى</label><div class="comm-bar"><button class="btn btn-primary" type="submit">نشر رسمي</button><button type="button" class="btn" data-c="subs">📨 طلبات الاشتراك</button></div></form>`
-        + '<h4>الحسابات</h4><div id="own-users-list">' + (us && us.users.length ? us.users.slice(0, 40).map((u) => `<div class="admin-row" data-own-uid="${u.id}"><span class="grow">${E(u.name)} <small dir="ltr">${E(u.ident)}</small> ${u.banned ? '<span class="badge" data-ubadge>محظور</span>' : ''}</span><button class="btn btn-sm" data-c="mod" data-op="${u.banned ? 'unban' : 'ban'}" data-id="${u.id}">${u.banned ? 'رفع الحظر' : '🚫 حظر'}</button><button class="btn btn-sm btn-danger" data-c="mod" data-op="deluser" data-id="${u.id}">🗑 حذف</button></div>`).join('') : '<p class="muted">لا حسابات.</p>') + '</div>'
-        + (us && us.reports.length ? '<h4 id="own-reports">🚩 منشورات عليها بلاغات</h4><div id="own-rep-list">' + us.reports.map((r) => `<div class="admin-row" data-own-rep="${r.post}"><span class="grow">منشور #${r.post} — ${r.n} بلاغ</span><button class="btn btn-sm" data-c="mod" data-op="clearrep" data-id="${r.post}">✔ تجاهل البلاغات</button><button class="btn btn-sm" data-c="mod" data-op="hide" data-id="${r.post}">🙈 إخفاء</button><button class="btn btn-sm btn-danger" data-c="mod" data-op="delpost" data-id="${r.post}">🗑 حذف</button></div>`).join('') + '</div>' : '');
+        + '<h4>الحسابات</h4>' + (us && us.users.length ? us.users.slice(0, 40).map((u) => `<div class="admin-row"><span class="grow">${E(u.name)} <small dir="ltr">${E(u.ident)}</small> ${u.banned ? '<span class="badge">محظور</span>' : ''}</span><button class="btn btn-sm" data-c="mod" data-op="${u.banned ? 'unban' : 'ban'}" data-id="${u.id}">${u.banned ? 'رفع الحظر' : '🚫 حظر'}</button><button class="btn btn-sm btn-danger" data-c="mod" data-op="deluser" data-id="${u.id}">🗑 حذف</button></div>`).join('') : '<p class="muted">لا حسابات.</p>')
+        + (us && us.reports.length ? '<h4 id="own-reports">🚩 منشورات عليها بلاغات</h4>' + us.reports.map((r) => `<div class="admin-row"><span class="grow">منشور #${r.post} — ${r.n} بلاغ</span><button class="btn btn-sm" data-c="mod" data-op="clearrep" data-id="${r.post}">✔ تجاهل البلاغات</button><button class="btn btn-sm" data-c="mod" data-op="hide" data-id="${r.post}">🙈 إخفاء</button><button class="btn btn-sm btn-danger" data-c="mod" data-op="delpost" data-id="${r.post}">🗑 حذف</button></div>`).join('') : '');
       Control.call('/v1/admin/inbox', { base, key }).then((c) => { if (!c || !b.isConnected) return; b.querySelectorAll('[data-n]').forEach((el) => { const n = c[el.dataset.n]; el.textContent = n || ''; el.hidden = !n; }); const t = (c.help || 0) + (c.claude || 0) + (c.dev || 0) + (c.atk || 0), g = b.querySelector('#own-gn'); if (g && t) g.textContent = '(' + t + ' جديد)'; });
       const paintStor = async (set) => {
         const box = b.querySelector('#own-stor'); if (!box) return; const s = await Control.call('/v1/admin/storage', Object.assign({ base, key }, set === undefined ? {} : { method: 'POST', body: { on: set } }));
@@ -1011,9 +944,10 @@
         const r = await Control.diagnose();
         const labelOf = (u) => (u.endsWith('/relay') ? 'البوابة المدمجة (/relay)' : u.replace(/^https?:\/\//, ''));
         const okOne = r.find((x) => x.ok);
-        const cs = Control.chSrc || {}, ch = Control.ch
+        let dbn = ''; if (okOne) { const dx = await Control.fetchApi('/v1/health?deep=1', this.owner ? { headers: { Authorization: 'Bearer ' + this.owner } } : {}, 8000, okOne.base); const dj = dx && dx.r.ok ? await dx.r.json().catch(() => null) : null; if (dj && dj.db === true) dbn = '\n\n🗄 قاعدة البيانات: تعمل'; else if (dj && dj.db === false) dbn = '\n\n🗄 قاعدة البيانات: عطل (' + (dj.k || '؟') + ')' + (dj.msg ? '\n' + dj.msg : ''); }
+        const cs = Control.chSrc || {}, ch = dbn + (Control.ch
           ? '\n\nالقناة: رقم ' + (Control.ch.seq || 0) + ' • روابط بديلة منشورة: ' + ((Control.ch.apis || []).length) + (cs.via ? ' • آخر جلب عبر ' + (cs.via === 'site' ? 'الموقع' : 'مرآة ' + cs.via) : ' • لم تُجلب بعد (النسخة المحفوظة)') + (cs.fail && (!cs.at || cs.fail > cs.at) ? ' • آخر محاولة جلب فشلت' : '')
-          : '\n\nالقناة: غير محمّلة';
+          : '\n\nالقناة: غير محمّلة');
         const msg0 = r.length
           ? r.map((x) => (x.ok ? '🟢 ' : '🔴 ') + labelOf(x.base) + (x.ok ? ' (' + x.ms + ' م.ث)' : ' — محجوب أو لا يستجيب')).join('\n')
             + (okOne ? '\n\n✅ تم التبديل تلقائياً إلى أسرع مسار متاح دون حاجة لـ VPN.' : '\n\nلا استجابة من المسارات الحالية. إن كنت تستخدم النسخة الساكنة في شبكة تحجب workers.dev يمكنك إضافة رابط بديل (نطاق خاص أو خادم ترحيل) بالضغط على «إضافة رابط بديل».')
@@ -1096,79 +1030,24 @@
       if (a === 'deldev') { if (!(await UI.confirm('إزالة هذا الجهاز؟ سيحتاج إلى تحقق عند الدخول مجدداً.', { okText: 'إزالة' }))) return; const r = await this.call('/v1/me/devices/' + encodeURIComponent(ds.id), { method: 'DELETE' }); UI.toast(r && r.ok ? 'تمت الإزالة' : (r && r.error) || 'تعذّر', r && r.ok ? 'success' : 'error'); return this.devicesCard(this.sheet.querySelector('#comm-body')); }
       if (a === 'gcat') { this.gcat = ds.v; this.gview = 'new'; return this.render(); }
       if (a === 'gview') { this.gview = ds.v; return this.render(); }
-      if (a === 'gclear') {
-        if (!(await UI.confirm('حذف كل المؤرشف في هذا القسم نهائياً؟', { okText: 'تفريغ', danger: true }))) return;
-        const r = await Control.call('/v1/admin/guard/clear', { base: this.api(), key: this.owner, method: 'POST', body: { cat: this.gcat } });
-        if (!r || !r.ok) return UI.toast((r && r.error) || 'تعذّر التفريغ', 'error');
-        const b = this.sheet && this.sheet.querySelector('#comm-body'), gl = b && b.querySelector('#guard-list');
-        if (gl) { gl.innerHTML = ''; this.guardSyncDom(b); UI.toast('✅ تم تفريغ المؤرشف', 'success'); return; }
-        return this.render();
-      }
-      if (a === 'gai') { const r = await Control.call('/v1/admin/claude', { base: this.api(), key: this.owner, method: 'POST', body: { ai: ds.on === '1' } }); if (!r) return UI.toast('تعذّر التفعيل (اربط AI أولاً)', 'error'); return this.render(); }
+      if (a === 'gclear') { if (!(await UI.confirm('حذف كل المؤرشف في هذا القسم نهائياً؟', { okText: 'تفريغ', danger: true }))) return; await Control.call('/v1/admin/guard/clear', { base: this.api(), key: this.owner, method: 'POST', body: { cat: this.gcat } }); return this.render(); }
+      if (a === 'gai') { const r = await Control.call('/v1/admin/claude', { base: this.api(), key: this.owner, method: 'POST', body: { ai: ds.on === '1' } }); if (!r) UI.toast('تعذّر التفعيل (اربط AI أولاً)', 'error'); return this.render(); }
       if (a === 'gshot') { const r = await Control.call('/v1/admin/guard/' + ds.id + '/shot', { base: this.api(), key: this.owner }); if (r && r.shot) { const d = document.createElement('div'); d.className = 'dialog-overlay'; d.innerHTML = '<div class="dialog" style="max-width:96vw"><img alt="لقطة الشاشة المرفقة" style="max-width:100%;max-height:70vh"><div class="dialog-actions"><button class="btn" type="button">إغلاق</button></div></div>'; d.querySelector('img').src = r.shot; d.querySelector('button').onclick = () => d.remove(); document.body.appendChild(d); } return; }
       if (a === 'gact') {
-        const b = this.sheet && this.sheet.querySelector('#comm-body');
-        const card = b && [...b.querySelectorAll('.ctl-card[data-gid]')].find((x) => x.dataset.gid === String(ds.id));
-        if (card && card.dataset.busy === '1') return;
         const ask = { deluser: 'حذف هذا الحساب نهائياً مع كل بياناته؟ لا يمكن التراجع.', ban: 'حظر هذا الحساب؟', hide: 'إخفاء آخر 30 منشوراً لصاحب الحساب؟', blockip: 'حظر هذا العنوان 30 يوماً؟', delete: 'حذف هذه الرسالة نهائياً؟' }[ds.act];
         if (ask && !(await UI.confirm(ask, { okText: 'تنفيذ', danger: true }))) return;
-        const setBusy = (on) => { if (!card) return; card.dataset.busy = on ? '1' : ''; card.querySelectorAll('button').forEach((bt) => { bt.disabled = !!on; }); };
-        const removeOptimistic = ds.act === 'delete' || (ds.act === 'archive' && this.gview !== 'archived') || (ds.act === 'restore' && this.gview === 'archived');
-        let snap = null;
-        if (removeOptimistic && card && card.parentNode) {
-          const cat = card.dataset.gcat || this.gcat, delta = ds.act === 'restore' ? 1 : (this.gview === 'archived' ? 0 : -1);
-          snap = { parent: card.parentNode, next: card.nextSibling, cat, prevCnt: (this._guard && this._guard.counts && this._guard.counts[cat]) || 0 };
-          card.remove();
-          if (this._guard && this._guard.counts && delta) this._guard.counts[cat] = Math.max(0, snap.prevCnt + delta);
-          this.guardSyncDom(b);
-        } else {
-          setBusy(true);
-        }
-        const r = await Control.call('/v1/admin/guard/' + ds.id, { base: this.api(), key: this.owner, method: 'POST', body: { act: ds.act, days: 7 } });
-        const ok = !!(r && r.ok);
-        if (!ok) {
-          if (snap && snap.parent.isConnected) {
-            const emp = snap.parent.querySelector('#guard-empty'); if (emp) emp.remove();
-            if (snap.next && snap.next.parentNode === snap.parent) snap.parent.insertBefore(card, snap.next);
-            else snap.parent.appendChild(card);
-            if (this._guard && this._guard.counts) this._guard.counts[snap.cat] = snap.prevCnt;
-            this.guardSyncDom(b);
-          }
-          setBusy(false);
-          return UI.toast((r && r.error) || 'تعذّر التنفيذ', 'error');
-        }
-        if (removeOptimistic) {
-          UI.toast(ds.act === 'delete' ? '🗑 تم حذف الرسالة' : ds.act === 'restore' ? '↩ تم استرجاع الرسالة' : '📦 تمت الأرشفة', 'success');
-          return;
-        }
-        if (card && this.gview !== 'archived') {
-          const rmCards = (ds.act === 'deluser' && card.dataset.guid && card.dataset.guid !== '0')
-            ? [...b.querySelectorAll('#guard-list .ctl-card[data-gid]')].filter((x) => x.dataset.guid === card.dataset.guid)
-            : [card];
-          rmCards.forEach((el) => {
-            const cat = el.dataset.gcat || this.gcat;
-            el.remove();
-            if (this._guard && this._guard.counts) this._guard.counts[cat] = Math.max(0, (this._guard.counts[cat] || 0) - 1);
-          });
-          this.guardSyncDom(b);
-        } else {
-          setBusy(false);
-        }
-        UI.toast('✅ تم', 'success');
-        if (['approve', 'deny', 'freeze', 'ban', 'unban', 'hide', 'blockip', 'deluser'].includes(ds.act)) {
+        const r = await Control.call('/v1/admin/guard/' + ds.id, { base: this.api(), key: this.owner, method: 'POST', body: { act: ds.act, days: 7 } }); const ok = !!(r && r.ok); UI.toast(ok ? '✅ تم' : (r && r.error) || 'تعذّر التنفيذ', ok ? 'success' : 'error');
+        // بعد إجراء فعلي تُؤرشف الرسالة تلقائياً؛ نسأل المالك إن كان يريد حذفها نهائياً لتخفيف القائمة
+        if (ok && ['approve', 'deny', 'freeze', 'ban', 'unban', 'hide', 'blockip', 'deluser'].includes(ds.act)) {
           const del = await UI.dialog({ title: 'تم الإجراء ✅', message: 'هل تريد حذف هذه الرسالة نهائياً؟\nإن اخترت «لا» تنتقل إلى 📦 المؤرشف ولا تبقى في القائمة.', okText: '🗑 نعم، احذفها', cancelText: '📦 لا، أرشفها' });
-          if (del) {
-            const dr = await Control.call('/v1/admin/guard/' + ds.id, { base: this.api(), key: this.owner, method: 'POST', body: { act: 'delete' } });
-            if (dr && dr.ok) UI.toast('🗑 تم حذف الرسالة نهائياً', 'success');
-            else UI.toast((dr && dr.error) || 'تمت الأرشفة، وتعذّر الحذف النهائي', 'warn');
-          }
+          if (del) await Control.call('/v1/admin/guard/' + ds.id, { base: this.api(), key: this.owner, method: 'POST', body: { act: 'delete' } });
         }
-        return;
+        return this.render();
       }
       if (a === 'claude') { document.getElementById('claude-btn').click(); return; }
-      if (a === 'fplay') { const el = [...this.sheet.querySelectorAll('.comm-vp')].find((x) => x.dataset.id === String(ds.id)); if (el) await this.vstart(el, false); return; }
+      if (a === 'fplay') { const el = this.sheet.querySelector('.comm-vp[data-id="' + ds.id + '"]'); if (el) await this.vstart(el, false); return; }
       if (a === 'fdl' || a === 'fview') {
-        const card = this.sheet && [...this.sheet.querySelectorAll('[data-fid]')].find((x) => x.dataset.fid === String(ds.id)); let m = this.feed.concat(this.pfeed).flatMap((p) => p.media || []).find((x) => x.id === ds.id); if (m) m = Object.assign({ chunks: Math.ceil(m.size / 262144) }, m); else m = await this.fileMeta(ds.id);
+        const card = this.sheet && this.sheet.querySelector('[data-fid="' + ds.id + '"]'); let m = this.feed.concat(this.pfeed).flatMap((p) => p.media || []).find((x) => x.id === ds.id); if (m) m = Object.assign({ chunks: Math.ceil(m.size / 262144) }, m); else m = await this.fileMeta(ds.id);
         if (!m) return UI.toast('تعذّر تحميل الملف', 'error'); UI.toast('⏳ جارٍ التحميل…', 'info');
         try {
           const bl = await this.fetchFile(ds.id, Object.assign({ mode: 'd1' }, m)), url = URL.createObjectURL(bl), k = this.fkind(m);
@@ -1182,8 +1061,8 @@
       if (a === 'vset') { if (!window.Vid) await UI.loadScript('src/vplayer.js').catch(() => {}); return window.Vid && Vid.settings(); }
       if (a === 'comments') { this.post = +ds.id; return this.go('comments'); }
       if (a === 'share' || a === 'copy') { const p = this.findPost(+ds.id); if (!p) return; if (a === 'share') return this.sharePost(p); if (!p.text) return; try { await navigator.clipboard.writeText(p.text); UI.toast('تم النسخ', 'success'); } catch (_) { UI.toast('تعذّر النسخ', 'error'); } return; }
-      if (a === 'react') { Control.react(ds.raw, ds.k).then(() => { const el = this.sheet && [...this.sheet.querySelectorAll('[data-a="react"]')].find((x) => x.dataset.id === String(ds.raw)); if (el) el.closest('.ctl-rx').outerHTML = Control.rxBar({ id: ds.raw }); }); return; }
-      if (a === 'del') { if (!(await UI.confirm('حذف منشورك؟', { okText: 'حذف' }))) return; await this.call('/v1/posts/' + ds.id, { method: 'DELETE' }); this.go('feed'); return this.load(); }
+      if (a === 'react') { Control.react(ds.raw, ds.k).then(() => { const el = this.sheet && this.sheet.querySelector(`[data-a="react"][data-id="${ds.raw}"]`); if (el) el.closest('.ctl-rx').outerHTML = Control.rxBar({ id: ds.raw }); }); return; }
+      if (a === 'del') { if (!(await UI.confirm('حذف منشورك؟', { okText: 'حذف' }))) return; const dr = await this.call('/v1/posts/' + ds.id, { method: 'DELETE' }); if (this.view === 'feed' && dr && dr.ok !== false && !dr.error) { this.feed = this.feed.filter((x) => x.id !== +ds.id); return this.render(); } this.go('feed'); return this.load(); }
       if (a === 'report') { const p = this.findPost(+ds.id); return Control.reportDialog({ postId: +ds.id, cat: 'بلاغ محتوى', postTitle: p && p.text ? p.text.slice(0, 60) : '' }); }
       if (a === 'reportitem') { const i = Control.visible().find((x) => x.id === ds.id); return Control.reportDialog({ cat: 'بلاغ محتوى', postTitle: i ? i.title : '' }); }
       if (a === 'copyaid') { try { await navigator.clipboard.writeText(Control.st.aid); UI.toast('تم النسخ', 'success'); } catch (_) { UI.toast('تعذّر النسخ', 'error'); } return; }
@@ -1213,36 +1092,23 @@
         if (ask && !(await UI.confirm(ask[0], { okText: ask[1], danger: true }))) return;
         const path = { pin: '/v1/admin/pin/', hide: '/v1/admin/hide/', delpost: '/v1/admin/delpost/', deluser: '/v1/admin/deluser/' }[op] || '/v1/admin/ban/', off = op === 'unban' || (op === 'pin' && (this.findPost(+id) || {}).pin);
         const r = await Control.call(op === 'clearrep' ? '/v1/admin/reports/' + id + '/clear' : path + id, { method: 'POST', base, key, body: { off: !!off } }); UI.toast(r && r.ok ? 'تم' : 'تعذّر التنفيذ', r && r.ok ? 'success' : 'error');
-        if (!r || !r.ok) return;
-        if (this.view === 'owner') {
-          const b = this.sheet && this.sheet.querySelector('#comm-body');
-          let clr = false;
-          if (op === 'hide') clr = await UI.dialog({ title: 'تم الإخفاء ✅', message: 'هل تريد حذف بلاغات هذا المنشور من القائمة؟', okText: '🗑 نعم، احذفها', cancelText: 'لا، أبقِها' });
-          if (clr) await Control.call('/v1/admin/reports/' + id + '/clear', { method: 'POST', base, key, body: {} });
-          if (b) {
-            if (op === 'ban' || op === 'unban') {
-              const row = b.querySelector(`[data-own-uid="${+id}"]`);
-              if (row) {
-                const bt = row.querySelector('[data-c="mod"]');
-                if (bt) { bt.dataset.op = op === 'ban' ? 'unban' : 'ban'; bt.textContent = op === 'ban' ? 'رفع الحظر' : '🚫 حظر'; }
-                const sp = row.querySelector('.grow'), bd = sp && sp.querySelector('[data-ubadge]');
-                if (op === 'ban' && sp && !bd) { const s = document.createElement('span'); s.className = 'badge'; s.setAttribute('data-ubadge', ''); s.textContent = 'محظور'; sp.append(' ', s); }
-                else if (op === 'unban' && bd) bd.remove();
-              }
-            } else if (op === 'deluser') {
-              b.querySelectorAll(`[data-own-uid="${+id}"]`).forEach((x) => x.remove());
-              const ul = b.querySelector('#own-users-list');
-              if (ul && !ul.querySelector('[data-own-uid]')) ul.innerHTML = '<p class="muted">لا حسابات.</p>';
-            } else if (op === 'clearrep' || op === 'delpost' || clr) {
-              b.querySelectorAll(`[data-own-rep="${+id}"]`).forEach((x) => x.remove());
-              const rl = b.querySelector('#own-rep-list');
-              if (rl && !rl.querySelector('[data-own-rep]')) { b.querySelector('#own-reports')?.remove(); rl.remove(); }
-            }
-          }
-          return;
-        }
-        return this.load();
+        if (r && r.ok && op === 'hide' && this.view === 'owner') { const clr = await UI.dialog({ title: 'تم الإخفاء ✅', message: 'هل تريد حذف بلاغات هذا المنشور من القائمة؟', okText: '🗑 نعم، احذفها', cancelText: 'لا، أبقِها' }); if (clr) await Control.call('/v1/admin/reports/' + id + '/clear', { method: 'POST', base, key, body: {} }); }
+        if (this.view === 'owner') { if (r && r.ok && this.ownerPatch(op, id)) return; return this.render(); } return this.load();
       }
+    },
+    /** تحديث لوحة المالك في مكانها بعد إجراء ناجح (دون إعادة تحميل اللوحة): حذف الصف أو تبديل زر الحظر */
+    ownerPatch(op, id) {
+      const btns = Array.from(document.querySelectorAll('[data-c="mod"][data-id="' + id + '"]')).filter((x) => x.closest('.admin-row'));
+      if (!btns.length) return false;
+      const row = btns[0].closest('.admin-row');
+      if (['delpost', 'deluser', 'hide', 'clearrep'].includes(op)) { row.remove(); return true; }
+      if (op === 'ban' || op === 'unban') {
+        const b = btns.find((x) => x.dataset.op === op) || btns[0], on = op === 'ban';
+        b.dataset.op = on ? 'unban' : 'ban'; b.textContent = on ? 'رفع الحظر' : '🚫 حظر';
+        const nm = row.querySelector('.grow'); if (nm) { const old = nm.querySelector('.badge'); if (old) old.remove(); if (on) { const sp = document.createElement('span'); sp.className = 'badge'; sp.textContent = 'محظور'; nm.append(' ', sp); } }
+        return true;
+      }
+      return false;
     },
   };
   window.Community = Community;

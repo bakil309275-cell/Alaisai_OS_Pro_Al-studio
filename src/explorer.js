@@ -130,7 +130,7 @@
       return { items, skipped };
     },
     async upload(folder, dir) {
-      const ch = await Uploader.choose({ title: '➕ إضافة إلى ' + (dir || 'المجلد الحالي') });
+      if (!window.Uploader) await UI.loadScript('src/uploader.js'); const ch = await Uploader.choose({ title: '➕ إضافة إلى ' + (dir || 'المجلد الحالي') });
       if (!ch) return;
       if (ch.create) return this.act(ch.create === 'dir' ? 'newdir' : 'newfile', {});
       const list = ch.files; if (!list.length) return;
@@ -208,9 +208,7 @@
           await this.upload(n.folder, n.dir || '');
         } else if (a === 'delfile') {
           if (!(await UI.confirm(`حذف الملف ${ds.file}؟`, { okText: 'حذف' }))) return;
-          const arr = this.files(n.folder); const idx = arr ? arr.findIndex((f) => f.name === ds.file) : -1;
-          if (idx < 0) return;
-          arr.splice(idx, 1); this.keepIfEmpty(arr, ds.file); Store.save(); this.render();
+          const arr = this.files(n.folder); arr.splice(arr.findIndex((f) => f.name === ds.file), 1); this.keepIfEmpty(arr, ds.file); Store.save(); this.render();
         } else if (a === 'deldir') {
           const arr = this.files(n.folder), inside = arr.filter((f) => f.name.startsWith(ds.dir + '/'));
           if (!(await UI.confirm(`حذف المجلد «${ds.dir}» وكل ما بداخله (${inside.filter((f) => f.name.split('/').pop() !== Addons.KEEP).length} ملف)؟`, { okText: 'حذف' }))) return;
