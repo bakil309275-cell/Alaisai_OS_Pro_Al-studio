@@ -584,7 +584,7 @@ await t('عطل عابر أثناء تهيئة D1 لا يُبقي الـWorker �
   const flaky = { prepare: (s) => { if (fail > 0) { fail--; throw new Error('D1_ERROR: internal error; reference = x'); } return DB.prepare(s); } };
   const e2 = { DB: flaky, OWNER_KEY: 'k'.repeat(24) };
   const r1 = await W2.fetch(new Request('http://localhost/v1/posts'), e2); assert.equal(r1.status, 500, 'أول طلب يفشل بسبب العطل العابر');
-  const j1 = await r1.json(); assert.equal(j1.k, 'other');
+  const j1 = await r1.json(); assert.equal(j1.k, 'other'); assert.equal(j1.m, 'D1_ERROR: internal error; reference = x', 'يظهر وصف عطل D1 القصير');
   const r2 = await W2.fetch(new Request('http://localhost/v1/posts'), e2); assert.equal(r2.status, 200, 'بعد زوال العطل يعمل دون إعادة نشر');
 });
 await t('قائمة المنشورات: استعلامات مجمَّعة (لا N+1) مع عدّاد تعليقات ومؤلفين صحيحين', async () => {
