@@ -1,0 +1,13 @@
+name: hashes
+on: workflow_dispatch
+jobs:
+  h:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          mkdir w && cd w
+          pip download --only-binary :all: --no-deps -r ../tests/requirements.txt
+          for f in *.whl; do echo "HASH $f $(pip hash --algorithm sha256 "$f" | tail -1)"; done
