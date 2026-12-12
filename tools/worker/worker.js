@@ -129,11 +129,17 @@ async function eraseUser(env, id) {
 }
 const fenc = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const fdec = (t) => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+/** يبني عرض المنشورات: استعلامان مجمَّعان (المؤلفون + عدد التعليقات) بدل استعلامين لكل منشور (الصفحة ≤ 20 منشوراً فتبقى المتغيّرات دون حدّ D1) */
 async function shape(env, c, r, uid) {
-  const out = []; for (const p of r) {
-    const au = p.official ? { id: 0, name: 'العيسائي برو' } : await c.one(env, 'SELECT id, name, avts, kind FROM users WHERE id = ?', p.uid);
-    out.push({ id: p.id, ts: p.ts, text: p.text, link: p.link, media: JSON.parse(p.media || '[]'), pin: !!p.pin, official: !!p.official, author: au ? { ...pub(au), kind: au.kind || 'person' } : { id: 0, name: 'محذوف' }, scopes: String(p.scopes || ',platform,').split(',').filter(Boolean), mine: !!uid && p.uid === uid, comments: (await c.one(env, 'SELECT COUNT(*) n FROM comments WHERE post = ? AND hidden = 0', p.id)).n });
-  } return out;
+  if (!r.length) return [];
+  const uids = [...new Set(r.filter((p) => !p.official).map((p) => p.uid))], ids = r.map((p) => p.id), mark = (n) => Array(n).fill('?').join(',');
+  const au = new Map(), cm = new Map();
+  if (uids.length) for (const x of await c.rows(env, 'SELECT id, name, avts, kind FROM users WHERE id IN (' + mark(uids.length) + ')', ...uids)) au.set(x.id, x);
+  for (const x of await c.rows(env, 'SELECT post, COUNT(*) n FROM comments WHERE hidden = 0 AND post IN (' + mark(ids.length) + ') GROUP BY post', ...ids)) cm.set(x.post, x.n);
+  return r.map((p) => {
+    const a = p.official ? { id: 0, name: 'العيسائي برو' } : au.get(p.uid);
+    return { id: p.id, ts: p.ts, text: p.text, link: p.link, media: JSON.parse(p.media || '[]'), pin: !!p.pin, official: !!p.official, author: a ? { ...pub(a), kind: a.kind || 'person' } : { id: 0, name: 'محذوف' }, scopes: String(p.scopes || ',platform,').split(',').filter(Boolean), mine: !!uid && p.uid === uid, comments: cm.get(p.id) || 0 };
+  });
 }
 
 /*claude:data*/
