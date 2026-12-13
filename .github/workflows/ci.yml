@@ -35,13 +35,3 @@ jobs:
           done
           if [ -n "$failed" ]; then echo "::error::اختبارات فاشلة:$failed"; exit 1; fi
           python tests/audit.py
-      - name: تشخيص مؤقت لـ500 على /v1/hello (لا يفشل البناء)
-        if: always()
-        continue-on-error: true
-        run: |
-          A=https://alaisai-pro-api.bakil309275.workers.dev
-          for i in 1 2 3; do curl -s -m 20 "$A/v1/health?deep=1"; echo; done
-          for i in $(seq 1 15); do
-            curl -s -m 20 -o /tmp/h.txt -w "hello $i status=%{http_code} t=%{time_total}\n" -X POST "$A/v1/hello" -H 'content-type: application/json' -d '{"did":"ci-diag-probe-0000","ver":"ci"}'
-            head -c 200 /tmp/h.txt; echo; sleep 1
-          done
