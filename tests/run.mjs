@@ -233,4 +233,84 @@ await t('ملفات اللغة: لا مفاتيح مكررة ولا قيم فا�
   assert.ok(Object.keys(reg.en).length > 100);
 });
 
+await t('منظومة التجارة (commerce.js): كروت 9 أرقام، الشحن، العمولات، المكافآت، الإضافات', async () => {
+  const c2 = {
+    console, TextEncoder, TextDecoder, crypto: nodeCrypto.webcrypto, URL, Blob, Set, Map, Uint32Array,
+    setTimeout, clearTimeout,
+    UI: { esc: UI.esc },
+    Store: {
+      _m: new Map(),
+      async get(k) { return this._m.get(k); },
+      async set(k, v) { this._m.set(k, JSON.parse(JSON.stringify(v))); },
+    },
+    document: { addEventListener() {}, getElementById: () => null },
+  };
+  c2.window = c2;
+  vm.createContext(c2);
+  vm.runInContext(fs.readFileSync('src/commerce.js', 'utf8'), c2, { filename: 'src/commerce.js' }); // NOSONAR اختبار: ملف commerce.js من المشروع
+  const { Commerce } = c2;
+  await Commerce.init();
+
+  // 1) تنسيق النقاط والمدة وتوليد كروت 9 أرقام
+  assert.equal(Commerce.formatPkgPointsDisplay('500'), '500 نقطة');
+  assert.equal(Commerce.formatPkgPointsDisplay('550 نقطة'), '550 نقطة');
+  assert.equal(Commerce.formatPkgDurationDisplay('90'), '90 يوم');
+  const pin = Commerce.generate9DigitPin();
+  assert.match(pin, /^\d{9}$/);
+
+  const batch = Commerce.generateVoucherBatch('cp-3', 3);
+  assert.equal(batch.ok, true);
+  assert.equal(batch.created.length, 3);
+  assert.ok(batch.created.every((v) => /^\d{9}$/.test(v.pin) && v.ref.startsWith('REF-') && !v.used));
+
+  // 2) شحن رصيد بكرت 9 أرقام ومنع إعادة الاستخدام
+  const balBefore = Commerce.st.userBalance;
+  const firstCard = batch.created[0];
+  const red1 = Commerce.redeemRecharge('', firstCard.pin);
+  assert.equal(red1.ok, true);
+  assert.equal(red1.matchedVoucher, true);
+  assert.equal(Commerce.st.userBalance, balBefore + firstCard.price);
+  assert.equal(firstCard.used, true);
+  const red2 = Commerce.redeemRecharge('', firstCard.pin);
+  assert.equal(red2.ok, false);
+
+  // 3) حساب عمولة الهدايا وتعديل النسبة إلى 0% و25%
+  const startOwner = Commerce.st.ownerProfit;
+  const startCreators = Commerce.st.creatorsEscrow;
+  const startUser = Commerce.st.userBalance;
+  assert.equal(Commerce.setCommission(25), true);
+  const giftRes = Commerce.sendGift('g-5', 'منشور تجريبي'); // سعر 2.00$ -> 0.50 منصة + 1.50 مبدع
+  assert.equal(giftRes.ok, true);
+  assert.equal(giftRes.platCut, 0.50);
+  assert.equal(giftRes.creatorCut, 1.50);
+  assert.equal(Commerce.st.userBalance, Math.round((startUser - 2.00) * 100) / 100);
+  assert.equal(Commerce.st.ownerProfit, Math.round((startOwner + 0.50) * 100) / 100);
+  assert.equal(Commerce.st.creatorsEscrow, Math.round((startCreators + 1.50) * 100) / 100);
+
+  Commerce.setCommission(0);
+  const splitZero = Commerce.calcSplit(10, Commerce.st.platformCommissionPct);
+  assert.equal(splitZero.platCut, 0);
+  assert.equal(splitZero.creatorCut, 10);
+
+  // 4) مكافآت الإعلانات (هدية للمخزون + رصيد للمحفظة)
+  const invBefore = Commerce.st.userGiftInventory.reduce((s, i) => s + i.count, 0);
+  assert.equal(Commerce.grantAdReward('ra-1').ok, true);
+  const invAfter = Commerce.st.userGiftInventory.reduce((s, i) => s + i.count, 0);
+  assert.equal(invAfter, invBefore + 1);
+  const balPreAd = Commerce.st.userBalance;
+  assert.equal(Commerce.grantAdReward('ra-3').ok, true);
+  assert.equal(Commerce.st.userBalance, Math.round((balPreAd + 0.25) * 100) / 100);
+
+  // 5) إطلاق حملة ترويج وشراء إضافة مدفوعة بعمولة وحفظها في Store
+  const adRes = Commerce.launchAd({ business: 'متجر تجريبي', text: 'عرض خاص', pkgPrice: 5, region: 'محافظة تعز' });
+  assert.equal(adRes.ok, true);
+  assert.equal(Commerce.st.activeAds[0].business, 'متجر تجريبي');
+  const buyRes = Commerce.buyAddon('eco-debts-pro');
+  assert.equal(buyRes.ok, true);
+  assert.equal(Commerce.buyAddon('eco-debts-pro').ok, false);
+  assert.equal(Commerce.launchAd({ business: 'ضخم', text: 'نص', pkgPrice: 999999, region: 'عام' }).ok, false);
+  const persisted = await c2.Store.get('commerce');
+  assert.ok(persisted && Array.isArray(persisted.generatedVoucherCards) && persisted.ledgerEntries.length > 0);
+});
+
 console.log(`\n${n} اختبار ناجح`);

@@ -38,6 +38,7 @@ const CORE = [
   './src/sync.js',
   './src/control.js',
   './src/community.js',
+  './src/commerce.js',
   './src/i18n.js',
   './src/lang/en.js',
   './src/vplayer.js',
