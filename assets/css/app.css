@@ -302,7 +302,7 @@ img.comm-av{object-fit:cover;background:var(--glass,#ddd)}.comm-av.big{width:76p
 .comm-padd{display:grid;gap:6px;border-top:1px solid var(--border);margin-top:6px;padding-top:8px}
 .comm-avedit{display:flex;gap:12px;align-items:center;margin-bottom:8px}
 .close-btn.comm-open{background:var(--accent);color:var(--accent-ink);margin-inline-start:auto;margin-inline-end:8px}.close-btn.comm-open[hidden]{display:none}
-.comm-vp{position:relative;display:block;width:100%;max-height:520px;margin:8px 0;border-radius:12px;overflow:hidden;background:#000;cursor:pointer}.comm-vp img{width:100%;height:100%;object-fit:cover;display:block}.comm-vph{display:grid;place-items:center;width:100%;height:100%;font-size:3rem;color:#fff}.comm-play{position:absolute;inset:0;margin:auto;width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:1.4rem;padding-inline-start:4px}.comm-vsz{position:absolute;bottom:8px;inset-inline-start:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;padding:2px 8px}video.comm-vid{max-height:520px;object-fit:contain}
+.comm-vp{position:relative;display:block;width:100%;max-height:min(520px,58vh);margin:8px 0;border-radius:12px;overflow:hidden;background:#000;cursor:pointer}.comm-vp img{width:100%;height:100%;object-fit:cover;display:block}.comm-vph{display:grid;place-items:center;width:100%;height:100%;font-size:3rem;color:#fff}.comm-play{position:absolute;inset:0;margin:auto;width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:1.4rem;padding-inline-start:4px}.comm-vsz{position:absolute;bottom:8px;inset-inline-start:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;padding:2px 8px}video.comm-vid{max-height:min(520px,58vh);object-fit:contain}
 
 /* زر العين لحقول كلمة المرور */
 .eye-wrap{position:relative;display:block;flex:1 1 auto;min-width:0}
@@ -361,6 +361,16 @@ html.in-pip video.pip-on{visibility:visible;position:fixed;inset:0;width:100vw;h
 /* المنظومة الاقتصادية والمالية (Commerce) */
 .eco-wallet-pill{background:color-mix(in srgb,var(--accent) 16%,var(--panel-2));border:1px solid var(--accent);color:var(--text);padding:4px 10px;border-radius:999px;font-size:.8rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .eco-wallet-pill:hover{background:color-mix(in srgb,var(--accent) 26%,var(--panel-2))}
+@media(max-width:520px){
+  .comm-head{padding:0 10px 6px;gap:6px}
+  .comm-ttl{flex-wrap:nowrap;overflow:hidden;gap:4px}
+  .comm-ttl strong{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+  .comm-chip{font-size:.72rem;padding:2px 6px;flex:0 0 auto}
+  .comm-acts{gap:4px}
+  .comm-acts .btn-sm{padding:4px 8px}
+  .comm-head .eco-wallet-pill{padding:2px 7px;font-size:.74rem;flex:0 0 auto}
+  .comm-head .eco-wallet-lbl,.comm-head .eco-wallet-pts{display:none}
+}
 .eco-sec{margin-top:10px}
 .eco-subttl{margin:14px 0 8px}
 .eco-card-hd,.eco-row-between{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}

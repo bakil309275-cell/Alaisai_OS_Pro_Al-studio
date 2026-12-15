@@ -57,7 +57,7 @@
         if (navigator.onLine !== false) this.syncGroups(false);
       });
       this.view = 'feed'; this.nav(); this.render(); this.load();
-      ecoP.then(() => { if (this.sheet) { this.nav(); this.render(); } });
+      ecoP.then(() => { if (this.sheet) this.refreshEco(); });
     },
     setH(v) { this.h = Math.max(20, Math.min(95, v)); if (this.sheet) { this.sheet.style.setProperty('--h', this.h + 'vh'); this.sheet.querySelector('.comm-grab').setAttribute('aria-valuenow', Math.round(this.h)); } },
     close() { clearTimeout(this._art); if (window.Vid) Vid.stop(); if (window.Chat) Chat.stop(); clearInterval(this._vp); clearTimeout(this._gp); if (this.sheet) this.sheet.remove(); this.sheet = null; if (window.Nav) Nav.sync('comm-view', false); },
@@ -71,6 +71,22 @@
       const hd = this.sheet && this.sheet.querySelector('.comm-head strong'); if (hd) hd.textContent = this.ctx ? '💬 مجتمع ' + this.ctx.name : '💬 منصة العيسائي';
       const w = document.getElementById('comm-wallet'); if (w) w.innerHTML = window.Commerce ? Commerce.walletBadgeHtml() : '';
       const c = document.getElementById('comm-chip'); if (c) { const m = (this.conn === 'ok' && (!Control.net.ok || this.snapTs)) ? ['🌸 غير متصل', 'pink'] : { ok: ['🟢 متصل', 'ok'], err: ['🔴 تعذّر الاتصال', 'err'], off: ['⚪ غير مفعّلة', 'off'], load: ['⏳ جارٍ الاتصال', 'off'] }[this.conn]; c.textContent = m[0]; c.dataset.s = m[1]; }
+    },
+    refreshEco() {
+      if (!this.sheet || !window.Commerce) return;
+      this.nav();
+      const f = document.getElementById('comm-eco-feed');
+      if (f && this.view === 'feed') Commerce.renderFeedExtras(f, { hasLiveFeed: this.feed.length > 0 });
+      const ch = document.getElementById('comm-eco-chan');
+      if (ch && this.view === 'chan') Commerce.renderChannelsSection(ch);
+      const sb = document.getElementById('comm-eco-sub');
+      if (sb && this.view === 'mine') Commerce.renderSubSection(sb);
+      const ow = document.getElementById('comm-eco-owner');
+      if (ow && this.view === 'owner') Commerce.renderOwnerDashboard(ow);
+      const adHost = this.view === 'ads' && document.getElementById('comm-body');
+      if (adHost) Commerce.renderAdsView(adHost);
+      const ecomHost = this.view === 'ecom' && document.getElementById('comm-ecom-host');
+      if (ecomHost) Commerce.renderOwnerDashboard(ecomHost);
     },
     // ---------- البيانات ----------
     snapKey() { return this.scope + '|' + this.filter; },

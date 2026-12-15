@@ -270,8 +270,11 @@
     refreshHosts() {
       this._emit();
       if (window.Community && Community.sheet) {
-        if (typeof Community.nav === 'function') Community.nav();
-        if (typeof Community.render === 'function') Community.render();
+        if (typeof Community.refreshEco === 'function') Community.refreshEco();
+        else {
+          if (typeof Community.nav === 'function') Community.nav();
+          if (typeof Community.render === 'function') Community.render();
+        }
       }
       if (window.Admin && Admin.tab === 'commerce' && Admin.view && Admin.view.isConnected) {
         this.renderOwnerDashboard(Admin.view);
@@ -585,7 +588,7 @@
     walletBadgeHtml() {
       const pts = E(this.getPoints().toLocaleString('en-US'));
       return '<button type="button" class="eco-wallet-pill" data-c="go" data-v="mine" title="رصيد محفظتك ونقاطك — اضغط للشحن والاشتراكات">'
-        + `💰 المحفظة: <strong dir="ltr">${this.st.userBalance.toFixed(2)}$</strong> <small>(${pts} نقطة)</small></button>`;
+        + `💰 <span class="eco-wallet-lbl">المحفظة: </span><strong dir="ltr">${this.st.userBalance.toFixed(2)}$</strong><span class="eco-wallet-pts"> <small>(${pts} نقطة)</small></span></button>`;
     },
 
     _giftsGridHtml(attrName) {
