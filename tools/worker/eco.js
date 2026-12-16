@@ -12,6 +12,7 @@ export const ECO_TABLES = [
   'CREATE TABLE IF NOT EXISTS eco_inv (uid INTEGER, gid TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (uid, gid))',
   'CREATE TABLE IF NOT EXISTS eco_own (uid INTEGER, kind TEXT, id TEXT, ts INTEGER, PRIMARY KEY (uid, kind, id))',
   'CREATE TABLE IF NOT EXISTS eco_rw (uid INTEGER, ad TEXT, day TEXT, PRIMARY KEY (uid, ad, day))',
+  'CREATE TABLE IF NOT EXISTS eco_ads (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, business TEXT, text TEXT, region TEXT, price INTEGER, ts INTEGER, views INTEGER DEFAULT 0)',
 ];
 
 const PLATFORM = 0, DEVPOOL = -1;
@@ -28,7 +29,16 @@ const DEFAULT_CFG = () => ({
     { id: 'cp-3', name: 'الباقة الذهبية', price: 5, size: '550 نقطة', duration: '90 يوم' }, { id: 'cp-4', name: 'باقة التجار', price: 10, size: '1,150 نقطة', duration: '180 يوم' },
     { id: 'cp-5', name: 'باقة VIP السنوية', price: 25, size: '3,000 نقطة', duration: '365 يوم' },
   ],
-  payments: [], plans: [], channels: [], adPackages: [], addons: [], rewardedAds: [], geo: [],
+  payments: [], channels: [], addons: [], rewardedAds: [],
+  plans: [
+    { id: 'sub-vip', name: 'باقة العيسائي VIP (شهري)', price: 3, badge: 'الأكثر شعبية', tone: 'warn', features: ['شارة التوثيق الذهبية بجانب الاسم', 'مساحة العيسائي كلاود أكبر', 'تصفح بلا إعلانات'] },
+    { id: 'sub-biz', name: 'باقة الأعمال والقنوات (شهري)', price: 8, badge: 'للمشاريع', tone: 'info', features: ['إنشاء قنوات ومجموعات مدفوعة للمشتركين', 'نسخ احتياطي موسّع'] },
+  ],
+  adPackages: [
+    { id: 'ap-1', name: 'باقة التاجر المحلي (أسبوع)', price: 5, desc: 'ظهور في الموجز العام' }, { id: 'ap-2', name: 'باقة الانتشار السريع (أسبوع)', price: 12, desc: 'تثبيت أعلى الموجز' },
+    { id: 'ap-3', name: 'باقة العلامة التجارية (أسبوع)', price: 20, desc: 'واجهة التطبيق وكل الإضافات' },
+  ],
+  geo: [{ id: 'geo-1', name: 'كل المستخدمين', type: 'منصة عامة', note: '' }, { id: 'geo-2', name: 'كل اليمن', type: 'دولة', note: '' }],
 });
 // الحقول المسموحة لكل قائمة في إعداد المالك: s نص، n رقم، a مصفوفة نصوص
 const SPEC = {
@@ -104,6 +114,7 @@ export async function eco(req, env, p, c, helpers) {
 
   // ---------- عام ----------
   if (p === '/v1/eco/config' && m === 'GET') return J(await ecoCfg(env, one));
+  if (p === '/v1/eco/ads' && m === 'GET') return J({ items: await rows(env, 'SELECT id, business, text, region, views FROM eco_ads WHERE ts > ? ORDER BY id DESC LIMIT 20', Date.now() - 7 * 86400000) });
 
   // ---------- المالك ----------
   if (p.indexOf('/v1/eco/owner') === 0) {
@@ -219,7 +230,9 @@ export async function eco(req, env, p, c, helpers) {
     if (kind === 'addon') { const pct = cfg.addonCommissionPct, plat = Math.round(price * pct / 100), dev = item.dev > 0 ? Math.floor(item.dev) : DEVPOOL; ops = [{ uid: u.id, kind: 'buy_addon', bal: -price, meta: item.name }, { uid: PLATFORM, kind: 'addon_fee', earn: plat, meta: item.name }, { uid: dev, kind: 'addon_dev', earn: price - plat, meta: item.name }]; }
     else if (kind === 'channel' && item.owner > 0) { const plat = Math.round(price * cfg.commissionPct / 100); ops = [{ uid: u.id, kind: 'buy_channel', bal: -price, meta: item.name }, { uid: PLATFORM, kind: 'channel_fee', earn: plat, meta: item.name }, { uid: Math.floor(item.owner), kind: 'channel_in', earn: price - plat, meta: item.name }]; }
     else ops = [{ uid: u.id, kind: 'buy_' + kind, bal: -price, meta: (b.note ? str(b.note, 80) + ' · ' : '') + item.name }, { uid: PLATFORM, kind: 'sale_' + kind, earn: price, meta: item.name }];
-    const ok = await post({ ref, ops, after: kind === 'ad' ? [] : [{ sql: 'INSERT OR IGNORE INTO eco_own (uid, kind, id, ts) SELECT ?,?,?,?', args: [u.id, kind, id, now] }] });
+    if (kind === 'ad' && (!str(b.business, 80) || !str(b.text, 280))) return J({ error: 'أكمل بيانات الإعلان' }, 400);
+    const after = kind === 'ad' ? [{ sql: 'INSERT INTO eco_ads (uid, business, text, region, price, ts) SELECT ?,?,?,?,?,?', args: [u.id, str(b.business, 80), str(b.text, 280), str(b.region, 80) || 'عام', price, now] }] : [{ sql: 'INSERT OR IGNORE INTO eco_own (uid, kind, id, ts) SELECT ?,?,?,?', args: [u.id, kind, id, now] }];
+    const ok = await post({ ref, ops, after });
     if (!ok) return J({ error: 'الرصيد غير كافٍ' }, 402);
     return J({ ok: true, item, bal: dollars((await wal(u.id)).bal) });
   }

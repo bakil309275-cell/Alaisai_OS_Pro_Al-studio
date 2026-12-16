@@ -1109,7 +1109,7 @@
       if (a === 'osearch') { if (!window.OwnerSearch) await UI.loadScript('src/ownersearch.js'); return OwnerSearch.open(); }
       if (a === 'vset') { if (!window.Vid) await UI.loadScript('src/vplayer.js').catch(() => {}); return window.Vid && Vid.settings(); }
       if (a === 'comments') { this.post = +ds.id; return this.go('comments'); }
-      if (a === 'gift') { const p = this.findPost(+ds.id); if (!window.Commerce) await UI.loadScript('src/commerce.js').then(() => Commerce.init()); return Commerce.openGiftModalForTarget(p && p.author ? p.author.name : ''); }
+      if (a === 'gift') { const p = this.findPost(+ds.id); if (!window.Commerce) await UI.loadScript('src/commerce.js').then(() => Commerce.init()); return Commerce.openGiftModalForTarget(p && p.author ? p.author.name : '', p && p.author ? p.author.id : 0); }
       if (a === 'share' || a === 'copy') { const p = this.findPost(+ds.id); if (!p) return; if (a === 'share') return this.sharePost(p); if (!p.text) return; try { await navigator.clipboard.writeText(p.text); UI.toast('تم النسخ', 'success'); } catch (_) { UI.toast('تعذّر النسخ', 'error'); } return; }
       if (a === 'react') { Control.react(ds.raw, ds.k).then(() => { const el = this.sheet && this.sheet.querySelector(`[data-a="react"][data-id="${ds.raw}"]`); if (el) el.closest('.ctl-rx').outerHTML = Control.rxBar({ id: ds.raw }); }); return; }
       if (a === 'del') { if (!(await UI.confirm('حذف منشورك؟', { okText: 'حذف' }))) return; const dr = await this.call('/v1/posts/' + ds.id, { method: 'DELETE' }); if (this.view === 'feed' && dr && dr.ok !== false && !dr.error) { this.feed = this.feed.filter((x) => x.id !== +ds.id); return this.render(); } this.go('feed'); return this.load(); }

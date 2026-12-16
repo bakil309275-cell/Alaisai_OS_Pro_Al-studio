@@ -696,6 +696,12 @@ await t('المالية: شراء إضافة/باقة بسعر الخادم، ل
   assert.equal((await call('/v1/eco/gift', { method: 'POST', auth: TA, body: { to: ecoUidB, gift: 'g-9', free: true } })).s, 400, 'لا هدية مجانية متبقية');
   assert.equal(sumAll() + Number(sql.prepare("SELECT COALESCE(SUM(amt),0) s FROM eco_pay WHERE st='paid'").get().s), minted(), 'الحفظ المحاسبي بعد كل العمليات (المحافظ + المدفوع = المصكوك)');
 });
+await t('المالية: حملة إعلانية تُخصم وتُنشر للجميع', async () => {
+  assert.equal((await call('/v1/eco/spend', { method: 'POST', auth: TA, body: { kind: 'ad', id: 'ap-1', business: '', text: '' } })).s, 400);
+  await call('/v1/eco/owner/adjust', { method: 'POST', auth: OK, body: { uid: ecoUidA, amt: 20, to: 'bal', note: 'اختبار' } });
+  const r = await call('/v1/eco/spend', { method: 'POST', auth: TA, body: { kind: 'ad', id: 'ap-1', business: 'متجر س', text: 'عرض', region: 'تعز' } });
+  assert.equal(r.s, 200); const l = await call('/v1/eco/ads'); assert.equal(l.j.items.length, 1); assert.equal(l.j.items[0].region, 'تعز');
+});
 await t('المالية: بحث المالك الشامل (مستخدم، كرت، سحب، سجل) ومحمي', async () => {
   assert.equal((await call('/v1/eco/owner/search?q=سعيد')).s, 401);
   let r = await call('/v1/eco/owner/search?q=' + encodeURIComponent('عمر'), { auth: OK }); assert.ok(r.j.users.some((x) => x.id === ecoUidB));

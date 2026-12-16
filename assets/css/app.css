@@ -385,6 +385,7 @@ html.in-pip video.pip-on{visibility:visible;position:fixed;inset:0;width:100vw;h
 .eco-ico-cell{font-size:1.3rem;text-align:center}
 .eco-num-sm{width:92px;text-align:center;font-weight:700}
 .eco-pos{color:var(--success);font-weight:700}
+.eco-neg{color:var(--danger,#c0392b);font-weight:700}
 .eco-escrow{color:var(--warn);font-weight:700}
 .eco-btn-gold{background:#b45309;border-color:#b45309;color:#fff;font-weight:700}
 .eco-btn-purple{background:#6d28d9;border-color:#6d28d9;color:#fff;font-weight:700}
