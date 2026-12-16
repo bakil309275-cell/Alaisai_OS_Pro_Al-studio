@@ -1,12 +1,14 @@
 # سجل العملاء والجداول في إضافات القطاعات (الخدمات الزراعية نموذجاً)
-import sys, json
+import sys, json, os, subprocess
 from playwright.sync_api import sync_playwright
 bad = 0
 def ok(c, m):
     global bad
     print(('✔ ' if c else '✘ ') + m)
     if not c: bad += 1
-R = 'tools/sectors/'; pkg = json.load(open(R + 'out/الخدمات الزراعية.alaisai-addon.json'))
+R = 'tools/sectors/'
+if not os.path.exists(R + 'out/الخدمات الزراعية.alaisai-addon.json'): subprocess.run([sys.executable, R + 'build.py'], check=True)  # out/ مولَّد وغير مُلتزَم
+pkg = json.load(open(R + 'out/الخدمات الزراعية.alaisai-addon.json'))
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--no-sandbox']); pg = b.new_context(viewport={'width': 400, 'height': 800}, service_workers='block').new_page()
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)) if 'Service worker' not in str(e) else None)
