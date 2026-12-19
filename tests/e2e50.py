@@ -14,6 +14,8 @@ with sync_playwright() as p:
       Admin.download = (n, t) => window.__dl.push([n, t]);
       Commerce._owner = async (path, m, body) => { window.__calls.push([path, m || 'GET', body || null]);
         if (path.startsWith('/audit')) return { ok: true, alerts: 1, items: [{ id: 1, ts: Date.now(), kind: 'alert', who: 'تحويل كبير', detail: 'من 5 إلى 6 · 100$' }, { id: 2, ts: Date.now(), kind: 'owner', who: 'حفظ الإعدادات', detail: 'PUT /config' }] };
+        if (path === '/backups') return { ok: true, items: [{ id: 3, ts: Date.now(), kind: 'cron', size: 20480 }] };
+        if (path === '/backups/3') return { ok: true, ts: Date.now(), wallets: [] };
         if (path === '/export') return { ok: true, wallets: [{ uid: 1 }], ledger: [] };
         if (path === '/agents') return { ok: true, items: [{ id: 9, name: 'بقالة', phone: '7', st: 'active', vf: 0, lv: ['اليمن'] }], levels: ['الدولة'] };
         return { ok: true, items: [] }; };
@@ -28,6 +30,7 @@ with sync_playwright() as p:
     ok('تحويل كبير' in pg.locator('#sh').inner_text() and pg.locator('#sh .eco-alert').count() == 1, 'السجل يعرض التنبيه ممیّزاً')
     h2 = pg.evaluate("Commerce._renderAgentsTab(Commerce.st)")
     ok('data-eco="agent-vf"' in h2 and 'توثيق' in h2, 'زر توثيق الوكيل في تبويب الوكلاء')
+    ok('نسخ الخادم اليومية' in pg.locator('#sh').inner_text() and pg.locator('#sh [data-eco=bak-get]').count() == 1 and pg.locator('#sh [data-eco=bak-now]').count() == 1, 'قائمة نسخ الخادم مع تنزيل وحفظ الآن')
     ok(pg.evaluate("window.__calls.some(c => c[0].startsWith('/audit'))"), 'طُلب /audit')
     b.close()
 print('النتيجة:', 'نجح' if not bad else 'فشل'); raise SystemExit(bad)

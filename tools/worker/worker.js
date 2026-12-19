@@ -5,7 +5,7 @@
 // ===== منصة العيسائي والاشتراكات (ملف واحد ليسهل لصقه في لوحة Cloudflare) =====
 // منصة العيسائي: حسابات، منشورات، تعليقات، بلاغات، وطلبات اشتراك. تُستدعى من worker.js.
 // الأمان: كلمات المرور PBKDF2 مملّحة، رموز الدخول HMAC بانتهاء، كل المدخلات تُقيَّد، حدود معدّل لكل حساب/جهاز.
-import { ECO_TABLES, eco, ecoCfg } from './eco.js';
+import { ECO_TABLES, eco, ecoCfg, ecoBackup } from './eco.js';
 const enc = new TextEncoder();
 // فحوص خطية الزمن (بدل تعابير نمطية قد تتراجع بشكل متسارع مع مدخلات طويلة)
 const isMail = (x) => { const s = String(x || ''); if (s.length > 254 || /\s/.test(s)) return false; const a = s.indexOf('@'), d = s.lastIndexOf('.'); return a > 0 && a === s.lastIndexOf('@') && d > a + 1 && d < s.length - 1; };
@@ -1801,6 +1801,11 @@ async function counts(env, ids) {
 async function body(req, max = 20000) { try { const t = await req.text(); if (t.length > max) return null; const j = JSON.parse(t); return j && typeof j === 'object' ? j : null; } catch (_) { return null; } }
 
 export default {
+  // cron يومي (wrangler.toml ← [triggers]): نسخة احتياطية للسجلات المالية داخل D1
+  async scheduled(_ev, env, ctx) {
+    if (!env.DB) return;
+    ctx.waitUntil((async () => { await ensure(env); await ecoBackup(env, { q, rows, one }, 'cron'); })());
+  },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: H });
     const u = new URL(req.url), p = trimEnd(u.pathname, '/'), now = Date.now();

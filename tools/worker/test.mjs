@@ -762,6 +762,14 @@ await t('الحماية: حدود التحويل، تنبيهات النشاط �
   assert.ok(!JSON.stringify(au).includes(OK), 'لا أسرار في السجل');
   const ex = await call('/v1/eco/owner/export', { auth: OK }); assert.equal(ex.s, 200); assert.ok(Array.isArray(ex.j.ledger) && Array.isArray(ex.j.wallets) && !JSON.stringify(ex.j).includes('pin_h'), 'نسخة احتياطية دون أرقام الكروت');
   assert.equal((await call('/v1/eco/owner/export', { auth: TA })).s, 401);
+  // النسخ الاحتياطية: يدوية + cron، آخر 7 فقط، ولا أرقام كروت
+  assert.equal((await call('/v1/eco/owner/backups', { method: 'POST', auth: TA })).s, 401);
+  assert.equal((await call('/v1/eco/owner/backups', { method: 'POST', auth: OK })).s, 200, 'نسخة يدوية');
+  for (let i = 0; i < 8; i++) await W.scheduled({}, env, { waitUntil: (pr) => pr.then?.(() => 0) });
+  await new Promise((r) => setTimeout(r, 300));
+  const bl = (await call('/v1/eco/owner/backups', { auth: OK })).j.items; assert.ok(bl.length >= 1 && bl.length <= 7, 'الاحتفاظ بآخر 7 نسخ فقط'); assert.ok(bl.some((b) => b.kind === 'cron'), 'نسخة cron');
+  const bk = await call('/v1/eco/owner/backups/' + bl[0].id, { auth: OK }); assert.equal(bk.s, 200); assert.ok(Array.isArray(bk.j.wallets) && !JSON.stringify(bk.j).includes('pin_h'), 'محتوى النسخة سليم ودون أرقام الكروت');
+  assert.equal((await call('/v1/eco/owner/backups/999999', { auth: OK })).s, 404);
   await call('/v1/eco/owner/agents', { method: 'POST', auth: OK, body: { name: 'وكيل موثق', phone: '700000009', st: 'active' } });
   const ag = (await call('/v1/eco/owner/agents', { auth: OK })).j.items.find((r) => r.name === 'وكيل موثق');
   assert.equal((await call('/v1/eco/agents')).j.items.find((r) => r.name === 'وكيل موثق').vf, 0);

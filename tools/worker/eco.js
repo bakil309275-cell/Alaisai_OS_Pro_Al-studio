@@ -15,6 +15,7 @@ export const ECO_TABLES = [
   'CREATE TABLE IF NOT EXISTS eco_agent (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER DEFAULT 0, name TEXT, phone TEXT, lv TEXT DEFAULT \'[]\', note TEXT DEFAULT \'\', st TEXT DEFAULT \'pending\', ts INTEGER, vf INTEGER DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS eco_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, kind TEXT, who TEXT, detail TEXT)',
   'CREATE INDEX IF NOT EXISTS eco_audit_k ON eco_audit (kind, id)',
+  'CREATE TABLE IF NOT EXISTS eco_bak (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, kind TEXT, size INTEGER, data TEXT)',
   'CREATE INDEX IF NOT EXISTS eco_agent_st ON eco_agent (st, id)',
   'CREATE TABLE IF NOT EXISTS eco_ads (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, business TEXT, text TEXT, region TEXT, price INTEGER, ts INTEGER, views INTEGER DEFAULT 0)',
 ];
@@ -103,6 +104,24 @@ const AUDIT_LABELS = [
   [/^\/v1\/eco\/owner\/payouts\/\d+$/, 'قرار على طلب سحب'], [/^\/v1\/eco\/owner\/adjust$/, 'تعديل رصيد يدوي'], [/^\/v1\/eco\/owner\/agents/, 'إدارة الوكلاء'],
 ];
 /** كل عملية كتابة من المالك تُسجَّل (من فعل ماذا ومتى) دون أي أسرار، ويعرضها تبويب «الحماية والتدقيق» */
+// لقطة السجلات المالية (دون أرقام الكروت ولا أي مفتاح)
+export async function ecoSnapshot(env, c, ledgerMax) {
+  const T = (s) => c.rows(env, s);
+  return { ts: Date.now(), app: 'alaisai-eco', cfg: await ecoCfg(env, c.one), wallets: await T('SELECT uid, bal, earn FROM eco_w'), ledger: await T('SELECT ts, uid, kind, bal, earn, ref, seq, meta FROM eco_led ORDER BY id DESC LIMIT ' + ledgerMax),
+    cards: await T('SELECT ref, batch, pkgname, price, hint, ts, used_by, used_at, revoked FROM eco_card ORDER BY ts DESC LIMIT 5000'), payouts: await T('SELECT * FROM eco_pay ORDER BY id DESC LIMIT 5000'), agents: await T('SELECT * FROM eco_agent'), audit: await T('SELECT ts, kind, who, detail FROM eco_audit ORDER BY id DESC LIMIT 2000') };
+}
+// نسخة داخل D1 (سطر واحد ≤ ~1.5MB: نقلّص السجل عند الحاجة) مع الاحتفاظ بآخر 7 نسخ فقط
+export async function ecoBackup(env, c, kind) {
+  try {
+    let n = 5000, data = '';
+    for (; n >= 100; n = Math.floor(n / 2)) { data = JSON.stringify(await ecoSnapshot(env, c, n)); if (data.length < 1500000) break; }
+    if (data.length >= 1500000) return { ok: false };
+    const r = await c.q(env, 'INSERT INTO eco_bak (ts, kind, size, data) VALUES (?,?,?,?)', Date.now(), kind, data.length, data).run();
+    await c.q(env, 'DELETE FROM eco_bak WHERE id NOT IN (SELECT id FROM eco_bak ORDER BY id DESC LIMIT 7)').run();
+    await c.q(env, 'INSERT INTO eco_audit (ts, kind, who, detail) VALUES (?,?,?,?)', Date.now(), 'owner', kind === 'cron' ? 'النظام' : 'المالك', 'نسخة احتياطية ' + (kind === 'cron' ? 'مجدولة' : 'يدوية') + ' · ' + Math.round(data.length / 1024) + ' KB').run();
+    return { ok: true, size: data.length, id: r && r.meta ? r.meta.last_row_id : 0 };
+  } catch (_) { return { ok: false }; }
+}
 export async function eco(req, env, p, c, helpers) {
   const res = await ecoRoute(req, env, p, c, helpers);
   if (res && req.method !== 'GET' && p.startsWith('/v1/eco/owner/') && res.status < 300) {
@@ -185,11 +204,12 @@ async function ecoRoute(req, env, p, c, helpers) {
       return J({ items: await rows(env, 'SELECT id, ts, kind, who, detail FROM eco_audit' + (k === 'alert' || k === 'owner' ? ' WHERE kind = ?' : '') + ' ORDER BY id DESC LIMIT ' + n, ...(k === 'alert' || k === 'owner' ? [k] : [])), alerts: (await one(env, "SELECT COUNT(*) n FROM eco_audit WHERE kind = 'alert'")).n });
     }
     // نسخة احتياطية للسجلات المالية (دون أرقام الكروت ولا أي مفتاح) يحمّلها المالك ويحفظها
-    if (p === '/v1/eco/owner/export' && m === 'GET') {
-      const T = async (s) => rows(env, s);
-      return J({ ts: now, app: 'alaisai-eco', cfg: await ecoCfg(env, one), wallets: await T('SELECT uid, bal, earn FROM eco_w'), ledger: await T('SELECT ts, uid, kind, bal, earn, ref, seq, meta FROM eco_led ORDER BY id DESC LIMIT 20000'),
-        cards: await T('SELECT ref, batch, pkgname, price, hint, ts, used_by, used_at, revoked FROM eco_card ORDER BY ts DESC LIMIT 5000'), payouts: await T('SELECT * FROM eco_pay ORDER BY id DESC LIMIT 5000'), agents: await T('SELECT * FROM eco_agent'), audit: await T('SELECT ts, kind, who, detail FROM eco_audit ORDER BY id DESC LIMIT 2000') });
-    }
+    if (p === '/v1/eco/owner/export' && m === 'GET') return J(await ecoSnapshot(env, c, 20000));
+    // نسخ مجدولة (cron يومي) محفوظة في D1 نفسها: آخر 7 نسخ، ويمكن طلب نسخة الآن
+    if (p === '/v1/eco/owner/backups' && m === 'GET') return J({ items: await rows(env, 'SELECT id, ts, kind, size FROM eco_bak ORDER BY id DESC LIMIT 30') });
+    if (p === '/v1/eco/owner/backups' && m === 'POST') { const r = await ecoBackup(env, c, 'manual'); return J(r.ok ? { ok: true, id: r.id, size: r.size } : { error: 'تعذّر حفظ النسخة' }, r.ok ? 200 : 500); }
+    mm = /^\/v1\/eco\/owner\/backups\/(\d{1,12})$/.exec(p);
+    if (mm && m === 'GET') { const r = await one(env, 'SELECT data FROM eco_bak WHERE id = ?', +mm[1]); if (!r) return J({ error: 'غير موجودة' }, 404); try { return J(JSON.parse(r.data)); } catch (_) { return J({ error: 'نسخة تالفة' }, 500); } }
     if (p === '/v1/eco/owner/agents' && m === 'GET') return J({ items: await rows(env, 'SELECT a.id, a.uid, a.name, a.phone, a.lv, a.note, a.st, a.ts, a.vf FROM eco_agent a ORDER BY (a.st = \'pending\') DESC, a.id DESC LIMIT 300') });
     if (p === '/v1/eco/owner/agents' && m === 'POST') {
       const b = await body(req, 3000), cfg = await ecoCfg(env, one); const name = str(b && b.name, 80), phone = str(b && b.phone, 25);
