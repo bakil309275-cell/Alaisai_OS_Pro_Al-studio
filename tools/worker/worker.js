@@ -38,7 +38,7 @@ const MIGRATE = [
   'ALTER TABLE users ADD COLUMN ver INTEGER DEFAULT 1',
   'ALTER TABLE users ADD COLUMN tv INTEGER DEFAULT 0',
   'CREATE TABLE IF NOT EXISTS emailv (uid INTEGER PRIMARY KEY, code TEXT, ts INTEGER, tries INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, day INTEGER DEFAULT 0)',
-  "ALTER TABLE subreq ADD COLUMN kind TEXT DEFAULT 'sub'", 'ALTER TABLE subreq ADD COLUMN pm TEXT', 'ALTER TABLE subreq ADD COLUMN item TEXT', 'ALTER TABLE subreq ADD COLUMN itemname TEXT', 'ALTER TABLE subreq ADD COLUMN qty INTEGER DEFAULT 1',
+  "ALTER TABLE subreq ADD COLUMN kind TEXT DEFAULT 'sub'", 'ALTER TABLE subreq ADD COLUMN pm TEXT', 'ALTER TABLE subreq ADD COLUMN item TEXT', 'ALTER TABLE subreq ADD COLUMN itemname TEXT', 'ALTER TABLE subreq ADD COLUMN qty INTEGER DEFAULT 1', 'ALTER TABLE eco_agent ADD COLUMN vf INTEGER DEFAULT 0',
   "ALTER TABLE dchal ADD COLUMN plain TEXT DEFAULT ''", "ALTER TABLE dchal ADD COLUMN method TEXT DEFAULT ''", 'ALTER TABLE dchal ADD COLUMN owner_req INTEGER DEFAULT 0', 'ALTER TABLE dchal ADD COLUMN expires INTEGER DEFAULT 0',
 ];
 const TABLES = [
@@ -788,7 +788,9 @@ const CLAUDE = {
         "ة خطوة، أو اكتب في البحث. يظهر اسم الوكيل وعنوانه وزر اتصال، فتشتري منه كروت الشحن وتشحن بها.\n- **أن تصبح وكيلاً:** في النافذة نفسها اضغط «🤝" +
         " كن وكيلاً» واكتب اسم المحل وهاتفك وعنوانك. يراجع المالك طلبك، وعند اعتماده تظهر لزبائنك في منطقتك. تعديل بياناتك يعيدها للمراجعة.\n- **الشرا" +
         "ء بالجملة:** اشترِ كميات من المالك (حتى 50 كرتاً في الطلب)، وقد يمنحك المالك كروتاً مجانية عند بلوغ كميات معيّنة (مثل: اشترِ 10 واحصل على 1 " +
-        "مجاناً) — يظهر العرض في نافذة الشراء. ثم تحوّل نقاطاً لزبائنك أو تبيعهم الكروت من «مشترياتي»."
+        "مجاناً) — يظهر العرض في نافذة الشراء. ثم تحوّل نقاطاً لزبائنك أو تبيعهم الكروت من «مشترياتي».\n\n## الحماية وشارة «موثوق»\n- لحماية المحافظ هنا" +
+        "ك حد أقصى للتحويل الواحد وحد يومي لكل حساب، ويحدّدهما صاحب التطبيق. إن رُفض تحويلك لتجاوز الحد فانتظر 24 ساعة أو قسّمه ضمن الحد.\n- الوكيل ال" +
+        "ذي يحمل شارة «✅ موثوق» اعتمده المالك وتحقق منه شخصياً."
     }
   ]
 };
