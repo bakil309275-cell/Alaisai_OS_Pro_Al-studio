@@ -15,7 +15,7 @@ const pagesUrl = `https://${ownerLower}.github.io/${repo}/`;
 const ghUrl = `https://github.com/${owner}/${repo}`;
 
 const FILES = [
-  'index.html', 'privacy.html', 'terms.html', '404.html', 'robots.txt', 'sitemap.xml',
+  'index.html', 'privacy.html', 'terms.html', 'delete-account.html', '404.html', 'robots.txt', 'sitemap.xml',
   'src/native-update.js', 'src/control.js', 'src/gitflash.js', 'src/main.js',
   'sw.js', 'tools/worker/worker.js', 'tests/e2e17.py',
 ];
