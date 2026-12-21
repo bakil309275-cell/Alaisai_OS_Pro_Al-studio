@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures
+.externalNativeBuild
+.cxx
+# أسرار: لا تُرفع أبداً
+app/google-services.json
+*.jks
+*.keystore
+keystore.properties
