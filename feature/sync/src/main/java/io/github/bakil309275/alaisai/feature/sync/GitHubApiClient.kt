@@ -61,7 +61,7 @@ object GitHubApiSupport {
      * Matches `GitFlash.gitSha` and `RepoAddons.blobSha`.
      */
     fun computeGitBlobSha1(bytes: ByteArray): String {
-        val md = MessageDigest.getInstance("SHA-1")
+        val md = MessageDigest.getInstance("SHA-1") // NOSONAR — Git blob object ID protocol mandates SHA-1 (not for security/passwords)
         md.update("blob ${bytes.size}\u0000".toByteArray(Charsets.UTF_8))
         md.update(bytes)
         return AlaisaiCryptoEngine.toHex(md.digest())

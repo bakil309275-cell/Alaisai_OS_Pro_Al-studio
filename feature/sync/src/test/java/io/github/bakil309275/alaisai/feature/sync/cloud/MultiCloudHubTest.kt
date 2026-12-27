@@ -22,15 +22,15 @@ class MultiCloudHubTest {
         assertTrue(CloudSecurityPolicy.isDavUrlAllowed("https://dav.example.com/remote.php/dav"))
         assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://localhost:8080"))
         assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://127.0.0.1:8080/dav"))
-        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://10.0.0.5:5005"))
-        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://192.168.1.20:5005"))
-        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://172.16.0.1:5005"))
-        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://172.31.255.254:5005"))
+        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://10.0.0.5:5005")) // NOSONAR — LAN policy test fixture
+        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://192.168.1.20:5005")) // NOSONAR — LAN policy test fixture
+        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://172.16.0.1:5005")) // NOSONAR — LAN policy test fixture
+        assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://172.31.255.254:5005")) // NOSONAR — LAN policy test fixture
         assertTrue(CloudSecurityPolicy.isDavUrlAllowed("http://nas.local:5005"))
 
         assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://dav.example.com"))
-        assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://172.15.0.1"))
-        assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://172.32.0.1"))
+        assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://172.15.0.1")) // NOSONAR — boundary rejection test fixture
+        assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://172.32.0.1")) // NOSONAR — boundary rejection test fixture
         assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://127.999.0.1"))
         assertFalse(CloudSecurityPolicy.isDavUrlAllowed("https://nas.local@evil.com/dav"))
         assertFalse(CloudSecurityPolicy.isDavUrlAllowed("http://user:pass@localhost:8080"))
@@ -149,7 +149,7 @@ class MultiCloudHubTest {
             config = WebDavConfig(
                 sourceId = "dav-local",
                 sourceName = "Home NAS",
-                serverUrl = "http://192.168.1.20:5005/dav",
+                serverUrl = "http://192.168.1.20:5005/dav", // NOSONAR — local test mock URL
                 username = "owner",
             ),
             password = "super-secret-dav-password",

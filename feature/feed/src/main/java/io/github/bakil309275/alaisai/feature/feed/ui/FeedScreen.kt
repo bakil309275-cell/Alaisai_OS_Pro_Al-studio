@@ -1383,7 +1383,7 @@ fun FeedScreen(
                         onClick = { viewModel.toggleFollow(profile.authorId) },
                         containerColor = if (isFollowed) g.panel2 else g.accent,
                         contentColor = if (isFollowed) g.accent else g.accentInk,
-                        borderColor = if (isFollowed) g.accent else g.accent,
+                        borderColor = g.accent,
                         modifier = Modifier.weight(1f),
                     )
                     AlaisaiPillButton(

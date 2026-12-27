@@ -3,7 +3,12 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native-alpha1` (`versionCode = 23320`).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
-## [2.33.2-native-alpha1] — 2026-12-27 (الدفعات #4–#22.1)
+## [2.33.2-native-alpha1] — 2026-12-27 (الدفعات #4–#22.2)
+- **الدفعة #22.2 (معالجة تقرير SonarCloud الحي لمستودع `Alaisai_OS_Pro_Al-studio` — 21/22 ملاحظة):**
+  - **إصلاح الخلل البرمجي الوحيد (`FeedScreen.kt:1386`):** تبسيط `borderColor` من شرط متطابق الفرعين إلى `g.accent` مباشرةً (استعادة تقييم الموثوقية إلى **`A`**).
+  - **تعزيز أمان الشبكة والمصادر:** إضافة `android:usesCleartextTraffic="false"` صراحةً في `AndroidManifest.xml` متطابقاً مع `network_security_config.xml`، وتثبيت إجراءات GitHub Actions المبلّغ عنها (`setup-gradle@v5`/`v4` و`setup-android@v3`) على **SHA كامل من 40 محرفاً**، وتثبيت `pillow==13.0.0` مع `--only-binary :all:` في `native-screenshots.yml`.
+  - **توثيق الاستثناءات البروتوكولية والاختبارية (`NOSONAR`):** توثيق `SHA-1` الإلزامي لبصمات Git blob (`GitHubApiClient.kt`، `AlaisaiCloudGitFlashEngine.kt`)، وتوثيق معرّفات ميزات SAX لمنع XXE (`WebDavCloudProvider.kt`)، وتوثيق عناوين IP الاصطناعية داخل اختبارات سياسة SSRF/LAN (`NativePluginSdkTest.kt`، `SyncConfigHelperTest.kt`، `MultiCloudHubTest.kt`).
+  - **الملاحظة المتبقية الوحيدة:** `build.gradle.kts` (`gradle.lockfile` / `gradle/verification-metadata.xml`) لا يمكن توليدها دون تشغيل Gradle/JDK محلياً لتفادي ملف قفل غير صحيح يكسر البناء.
 - **الدفعة #22.1 (نجاح `build` 3m و`verify` 8m على `f502d48` + إصلاح تمرير القوائم الكسولة في `AlaisaiComposeUiInteractionTest`):**
   - توثيق اجتياز **`Native Android APK / build`** (3m) و**`Android Native CI / verify`** (8m — بجميع حزم الاختبار الـ **33**) باللون الأخضر على Commit `f502d48`.
   - إصلاح فشل `:app:testDebugUnitTest` في مسار اللقطات (`AlaisaiComposeUiInteractionTest`): إضافة وسوم `testTag` (`legal_tabs`، `legal_body`، `legal_actions_panel`، `legal_delete_account_btn`، `legal_contact_owner_btn`) داخل `LegalInfoDialog.kt`، وتفعيل `@GraphicsMode(GraphicsMode.Mode.NATIVE)` والتمرير الفعلي `performScrollToNode` / `performScrollTo` قبل النقر على التبويبات والأزرار الواقعة خارج الشاشة `360×640dp`، واستهداف زر الإغلاق بـ `hasText("إغلاق") and hasClickAction()`.

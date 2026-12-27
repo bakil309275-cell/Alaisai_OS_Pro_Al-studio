@@ -75,7 +75,7 @@ class SyncConfigHelperTest {
 
         // WebDAV: HTTPS anywhere, HTTP LAN/loopback only, no userinfo
         assertTrue(SyncConfigHelper.isSafeCloudSourceUrl("webdav", "https://dav.example.com/remote.php/dav"))
-        assertTrue(SyncConfigHelper.isSafeCloudSourceUrl("webdav", "http://192.168.1.50:8080/dav"))
+        assertTrue(SyncConfigHelper.isSafeCloudSourceUrl("webdav", "http://192.168.1.50:8080/dav")) // NOSONAR — LAN policy test fixture
         assertTrue(SyncConfigHelper.isSafeCloudSourceUrl("webdav", "http://localhost:8080/dav"))
         assertFalse(SyncConfigHelper.isSafeCloudSourceUrl("webdav", "http://public.example.com/dav"))
         assertFalse(SyncConfigHelper.isSafeCloudSourceUrl("webdav", "https://user:pw@dav.example.com/dav"))

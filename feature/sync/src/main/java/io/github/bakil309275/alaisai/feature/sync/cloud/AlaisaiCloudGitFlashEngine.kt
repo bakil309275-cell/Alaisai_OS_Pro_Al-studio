@@ -560,7 +560,7 @@ class AlaisaiCloudGitFlashEngine(
          */
         fun gitBlobSha1Hex(bytes: ByteArray): String {
             val header = "blob ${bytes.size}\u0000".toByteArray(Charsets.UTF_8)
-            val digest = MessageDigest.getInstance("SHA-1")
+            val digest = MessageDigest.getInstance("SHA-1") // NOSONAR — Git blob object ID protocol mandates SHA-1 (not for security/passwords)
             digest.update(header)
             digest.update(bytes)
             return digest.digest().joinToString("") { "%02x".format(it) }

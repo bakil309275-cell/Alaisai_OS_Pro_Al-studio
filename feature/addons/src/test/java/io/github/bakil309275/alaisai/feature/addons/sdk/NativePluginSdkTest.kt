@@ -159,7 +159,7 @@ class NativePluginSdkTest {
         assertTrue(registry.register(SamplePlugin(emptyAllowlist)) is PluginResult.Denied)
 
         // Wildcard, localhost, and private IP hosts forbidden
-        for (badHost in listOf("*.example.com", "localhost", "127.0.0.1", "192.168.1.10", "internal.local")) {
+        for (badHost in listOf("*.example.com", "localhost", "127.0.0.1", "192.168.1.10", "internal.local")) { // NOSONAR — SSRF blocklist test fixtures
             val bad = manifest(
                 id = "ssrf-test",
                 permissions = setOf(PluginPermission.NETWORK_HTTPS_ALLOWED_HOSTS),

@@ -355,8 +355,8 @@ class WebDavCloudProvider(
         factory.isNamespaceAware = true
         factory.isExpandEntityReferences = false
         runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) } // NOSONAR — SAX feature URI, not HTTP request
+        runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) } // NOSONAR — SAX feature URI, not HTTP request
         runCatching { factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
         return factory.newDocumentBuilder().parse(ByteArrayInputStream(xmlText.toByteArray(Charsets.UTF_8)))
     }
