@@ -490,7 +490,7 @@ fun AdminControlWindow(
                         item {
                             AlaisaiPanel {
                                 Text(tr("حول العيسائي برو (النسخة الأصلية)"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
-                                Text(tr("الإصدار: 2.33.2-native-alpha1"), style = MaterialTheme.typography.bodySmall, color = g.accent)
+                                Text(tr("الإصدار: 2.33.2-native"), style = MaterialTheme.typography.bodySmall, color = g.accent)
                                 Text(
                                     text = tr("تطبيق Android أصلي بالكامل (Kotlin + Jetpack Compose + Hilt + Room + Media3 + FCM)"),
                                     style = MaterialTheme.typography.bodySmall,

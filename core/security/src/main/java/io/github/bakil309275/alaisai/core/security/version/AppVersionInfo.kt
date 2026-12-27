@@ -17,7 +17,7 @@ data class ChangelogEntry(
 
 object AppVersionInfo {
     const val BASELINE_VERSION = "2.33.2"
-    const val NATIVE_VERSION_NAME = "2.33.2-native-alpha1"
+    const val NATIVE_VERSION_NAME = "2.33.2-native"
     const val NATIVE_VERSION_CODE = 23320
     const val LEGACY_WEB_VERSION_JS = "2.33.2"
 
@@ -27,11 +27,11 @@ object AppVersionInfo {
     val CHANGELOG: List<ChangelogEntry> = listOf(
         ChangelogEntry(
             version = "2.33.2",
-            date = "2026-12-22",
+            date = "2026-12-27",
             items = listOf(
-                "ترقية المرجع الرسمي المعتمد إلى Alaisai OS Pro v2.33.2 (commit b6a2f2744130b74419724b2abb4caebb7329e4b0).",
-                "المرحلة 1: إعادة البناء الدقيق للهوية البصرية (الألوان الداكنة/الفاتحة، تدرجات 135°، خط Tajawal الأصلي، شاشة #splash، شريط الحالة الأصلي بأيقونات الرموز وساعة عربية 12 ساعة، ورموز .eco-*).",
-                "إضافة تجهيز اختبارات لقطات الشاشة الأصلية عبر Roborazzi + Robolectric (بانتظار التشغيل الخارجي عبر GitHub Actions).",
+                "تطبيق أندرويد أصلي متكامل (Kotlin + Jetpack Compose + Material 3 RTL/LTR) متوافق مع Alaisai OS Pro v2.33.2.",
+                "الهوية البصرية الأصلية (الوضع الداكن/الفاتح، تدرجات 135°، خط Tajawal المدمج، شاشة البداية، شريط الحالة، ورموز المنظومة).",
+                "فحوص الجودة والأمان: 33 حزمة اختبار JVM + اختبارات واجهة Compose التفاعلية + 19 لقطة Roborazzi + SonarCloud (0 أخطاء برمجية، 0 روائح كود، 0 نقاط حسّاسة).",
             ),
         ),
         ChangelogEntry(

@@ -560,7 +560,7 @@ object AlaisaiI18n {
         "جارٍ الفحص..." to "Checking...",
         "فحص الخادم وقاعدة البيانات" to "Run server & database diagnostics",
         "حول العيسائي برو (النسخة الأصلية)" to "About Alaisai Pro (Native)",
-        "الإصدار: 2.33.2-native-alpha1" to "Version: 2.33.2-native-alpha1",
+        "الإصدار: 2.33.2-native" to "Version: 2.33.2-native",
         "تطبيق Android أصلي بالكامل (Kotlin + Jetpack Compose + Hilt + Room + Media3 + FCM)" to "Fully native Android app (Kotlin + Jetpack Compose + Hilt + Room + Media3 + FCM)",
         "الجمهور الحي:" to "Live audience:",
         "حساب" to "accounts",

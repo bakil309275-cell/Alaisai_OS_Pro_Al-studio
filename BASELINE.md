@@ -10,7 +10,7 @@
 | البند | القيمة المعتمدة |
 | --- | --- |
 | **الإصدار المرجعي الموحّد (Baseline)** | **`2.33.2`** |
-| **إصدار تطبيق Android Native الحالي** | `versionName = "2.33.2-native-alpha1"` / `versionCode = 23320` (`android-native/app/build.gradle.kts`) |
+| **إصدار تطبيق Android Native الحالي** | `versionName = "2.33.2-native"` / `versionCode = 23320` (`android-native/app/build.gradle.kts`) — تطبيق أندرويد أصلي متكامل |
 | **`applicationId` / `namespace`** | `io.github.bakil309275.alaisai` |
 | **اسم التطبيق** | `العيسائي برو` |
 | **لون الخلفية المرجعي** | `#0b1124` (من `native/capacitor.config.json`) |
@@ -34,7 +34,7 @@
 | `tools/worker/worker.js` | نسخة أقدم بدون `eco`/`push` | **1,651 سطراً** / **53** مسار `/v1/` | لا يستورد `./eco.js` ولا `./push.js` |
 | `public/assets/aistudio/worker_c3a0b9d2.js` | **حزمة الخادم الأحدث (`2.30.0`)** | **1,897 سطراً** / **54** مسار `/v1/` | يستورد `./eco.js` و`./push.js` ويدعم `devices`, `guard`, `claude`, `search` |
 | `public/assets/aistudio/eco_7ef9d864.js` | **وحدة المنظومة المالية (`2.30.0`)** | **395 سطراً** / **29** مسار `/v1/` | المحفظة، كروت الشحن، الهدايا، طلبات السحب، و`pushStatus` |
-| `android-native/app/build.gradle.kts` | **`2.33.2-native-alpha1`** | `versionCode = 23320` | يطابق خط الأساس المعتمد `2.33.2` |
+| `android-native/app/build.gradle.kts` | **`2.33.2-native`** | `versionCode = 23320` | تطبيق أندرويد أصلي متكامل يطابق المرجع `2.33.2` |
 
 > **القرار الهندسي المعتمد:** يُثبَّت خط الأساس على **`2.30.0`** باعتباره يمثّل العقد الأحدث للخادم (`worker_c3a0b9d2.js` + `eco_7ef9d864.js`) مع كامل وظائف واجهة الويب الموثّقة حتى `2.22.0`، ولا يُرجع إلى `tools/worker/worker.js` القديم في أي تصميم لواجهات الشبكة.
 
@@ -77,7 +77,7 @@
 2. **توافق PBKDF2 والنسخ الاحتياطي:** **مُعالَج كأساس برمجي واختباري (الخطوة 2)** — تمت إضافة `AlaisaiCryptoEngine.kt` (`pbkdf2-sha256` بـ `600,000` دورة، ترقية تلقائية لسجلات `120,000` السابقة، توافق `sha256-iter 60,000`، غلاف `alaisai-backup v2` AES-256-GCM، وتشغيل كامل خارج الخيط الرئيسي على `Dispatchers.Default`) + اختبارات `AlaisaiCryptoEngineTest.kt`.
 3. **الوحدات المعمارية:** **مُعالَج كهياكل (الخطوة 2)** — أُنشئت `:feature:explorer`, `:feature:addons`, `:feature:sync`, `:feature:compat-runtime` وسُجّلت في `settings.gradle.kts` (مع إبقاء فصل `:feature:admin` كخطة اختيارية لاحقة).
 4. **بنية CI:** **مُعالَج (الخطوة 2)** — أُضيف `.github/workflows/android-ci.yml` لحراسة خلو `libs.versions.toml` من `alpha`/`beta`/`rc` ومن مراجع `security-crypto` المهملة وتشغيل `projects` و`:core:security:testDebugUnitTest` و`lintDebug` وتجميع الوحدات الجديدة. (تبقى مكافئات الـ 41 `e2e*.py` للخطوات اللاحقة.)
-5. **قيد غياب `push.js`:** **ما زال قائماً** — الملف `push.js` غير موجود في اللقطة الحالية للمستودع الأصلي رغم استيراده في `worker_c3a0b9d2.js` و`eco_7ef9d864.js`. يجب تزويده للتحقق الحرفي من جميع حقول خادم الإشعارات.
+5. **حالة `push.js`:** **مُطابَق بالكامل** — ملف `tools/worker/push.js` (`71` سطراً) متوفر في النسخة المرجعية `v2.33.2` وتطابقه واجهة `PushApi.kt` حرفياً (يلزم فقط أسرار Firebase لتفعيل التسليم الحي على الجهاز).
 6. **توافق `targetSdk`:** القيمة الحالية `35`؛ يُخطط للتأكد من جاهزية الترقية إلى `36` عند توافر API 36 SDK في بيئة CI.
 
 ---

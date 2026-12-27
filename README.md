@@ -1,11 +1,12 @@
 # Alaisai OS Pro — Native Android (`Alaisai_OS_Pro_Native`)
 
-**مستودع Android Native مستقل** مبني بالكامل بـ **Kotlin + Jetpack Compose + Material 3 (RTL) + Hilt + Room + Paging 3 + Media3/ExoPlayer + WorkManager + FCM**.
+**تطبيق أندرويد أصلي حقيقي ومتكامل (Native Android App)** مبني بالكامل بـ **Kotlin + Jetpack Compose + Material 3 (RTL / LTR) + Hilt + Room v3 + Paging 3 + Media3/ExoPlayer + WorkManager + FCM**.
 
-> **تنبيه الاستقلالية:** هذا المستودع (`https://github.com/bakil309275-cell/Alaisai_OS_Pro_Native`) نسخة **Native مستقلة** عن المستودع الأصلي (`Alaisai_OS_Pro`)، ومحتوى مجلد `/android-native/` هنا يمثّل **جذر المستودع مباشرةً**.
+> **تنبيه الاستقلالية:** هذا المستودع يمثّل نسخة **Android Native الأصلية الكاملة** من **Alaisai OS Pro**، ومحتوى مجلد `/android-native/` هنا يمثّل **جذر المشروع مباشرةً**.
 
 - **Package / Application ID:** `io.github.bakil309275.alaisai`
-- **الإصدار المرجعي:** `2.33.2` (`versionName = 2.33.2-native-alpha1`, `versionCode = 23320`)
+- **الإصدار الحالي:** `2.33.2-native` (`versionCode = 23320`، مطابق للمرجع `2.33.2`)
+- **حالة الجودة والفحوص (`Alaisai_OS_Pro_Al-studio`):** **SonarCloud** (`0` أخطاء برمجية — Reliability **`A`** · `0` روائح كود — Maintainability **`A`** · `0` نقاط أمنية حسّاسة · `0.8%` تكرار فقط)، و**GitHub Actions** (`verify` ✅ · `build` ✅).
 - **Firebase Project:** `Alaisai-Pro` (FCM بدلاً من Web Push)
 - **مواءمة المرجع:** يتطابق `src/version.js` في النسخة المرجعية الحالية عند `2.33.2`.
 - **مطابقة `push.js`:** ملف `tools/worker/push.js` (`71` سطراً) متوفر في النسخة المرجعية وتطابقه واجهة `PushApi.kt` حرفياً (يلزم فقط أسرار Firebase للتسليم الحي).

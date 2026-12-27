@@ -23,7 +23,7 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 23320
-        versionName = "2.33.2-native-alpha1"
+        versionName = "2.33.2-native"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

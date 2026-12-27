@@ -1,9 +1,12 @@
 # سجل التغييرات — العيسائي أو إس برو (Android Native)
 
-> **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native-alpha1` (`versionCode = 23320`).
+> **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
-## [2.33.2-native-alpha1] — 2026-12-27 (الدفعات #4–#22.2)
+## [2.33.2-native] — 2026-12-27 (الدفعات #4–#22.3)
+- **الدفعة #22.3 (تأكيد تقرير SonarCloud الحي على `7747e95b` + إزالة وسم `alpha1` وتحديث وصف التطبيق الأصلي):**
+  - **نتائج SonarCloud الحية (`Alaisai_OS_Pro_Al-studio` @ `7747e95b`):** **`0` أخطاء برمجية** (Reliability **`A`**)، **`0` روائح كود** (Maintainability **`A`**)، **`0` نقاط أمنية حسّاسة**، تكرار **`0.8%`**، وملاحظة متوسطة واحدة فقط (`build.gradle.kts`: غياب ملف قفل التبعيات `gradle.lockfile` / `gradle/verification-metadata.xml`)؛ مع نجاح مساري GitHub Actions **`verify` ✅** و**`build` ✅**.
+  - **تحديث الهوية والإصدار:** إزالة لاحقة `-alpha1` من `app/build.gradle.kts` و`AppVersionInfo.kt` و`AdminControlWindow.kt` و`AlaisaiI18n.kt` و`README.md` و`BASELINE.md` و`CHANGELOG.md` ليُعرَّف التطبيق رسمياً كـ **تطبيق أندرويد أصلي حقيقي ومتكامل (`2.33.2-native`)**.
 - **الدفعة #22.2 (معالجة تقرير SonarCloud الحي لمستودع `Alaisai_OS_Pro_Al-studio` — 21/22 ملاحظة):**
   - **إصلاح الخلل البرمجي الوحيد (`FeedScreen.kt:1386`):** تبسيط `borderColor` من شرط متطابق الفرعين إلى `g.accent` مباشرةً (استعادة تقييم الموثوقية إلى **`A`**).
   - **تعزيز أمان الشبكة والمصادر:** إضافة `android:usesCleartextTraffic="false"` صراحةً في `AndroidManifest.xml` متطابقاً مع `network_security_config.xml`، وتثبيت إجراءات GitHub Actions المبلّغ عنها (`setup-gradle@v5`/`v4` و`setup-android@v3`) على **SHA كامل من 40 محرفاً**، وتثبيت `pillow==13.0.0` مع `--only-binary :all:` في `native-screenshots.yml`.
