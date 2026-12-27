@@ -1,0 +1,1188 @@
+package io.github.bakil309275.alaisai.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalContext
+import io.github.bakil309275.alaisai.core.database.prefs.UserPreferences
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiDialogFrame
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiFieldInput
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
+import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
+import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.feature.owner.ui.OwnerDashboardScreen
+import io.github.bakil309275.alaisai.feature.sync.BackupPayloadKind
+import io.github.bakil309275.alaisai.feature.sync.SyncConfigHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class AdminTab(val label: String) {
+    APPS("التطبيقات"),
+    LOGS("السجلات"),
+    SYSTEM("النظام"),
+    DEVICES("الأجهزة الشخصية"),
+    BACKUP("النسخ"),
+    SYNC("المزامنة"),
+    STORAGE("الملفات والإضافات"),
+    OWNER("المالك"),
+}
+
+/**
+ * Exact native Central Admin Control Panel matching `src/admin.js` (`#admin-gate`)
+ * and `assets/css/app.css` (`.tabs`, `.panel`, `.admin-row`, `.window-toolbar`).
+ */
+@Composable
+fun AdminControlWindow(
+    state: WorkspaceUiState,
+    prefs: UserPreferences,
+    viewModel: AlaisaiWorkspaceViewModel,
+    onClose: () -> Unit,
+    onOpenExplorer: () -> Unit = {},
+    onOpenGitFlash: () -> Unit = {},
+) {
+    val g = LocalAlaisaiGlass.current
+
+    if (!state.adminUnlocked) {
+        var pw by remember { mutableStateOf("") }
+        var confirmPw by remember { mutableStateOf("") }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.panel),
+        ) {
+            AlaisaiWindowToolbar(
+                title = tr("🔒 لوحة التحكم المركزية"),
+                onClose = onClose,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiPanel(
+                    modifier = Modifier.widthIn(max = 420.dp),
+                    contentPadding = 20.dp,
+                ) {
+                    Text(
+                        text = if (state.adminPasswordSet) tr("أدخل كلمة مرور الإدارة المحلية") else tr("إعداد كلمة مرور لوحة الإدارة"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = tr("تُحفظ مشفّرةً على جهازك فقط لحماية الإعدادات والنسخ الاحتياطي."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    state.adminLockError?.let { err ->
+                        AlaisaiPanel(
+                            backgroundColor = g.danger.copy(alpha = 0.14f),
+                            borderColor = g.danger,
+                            contentPadding = 10.dp,
+                        ) {
+                            Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    AlaisaiFieldInput(
+                        value = pw,
+                        onValueChange = { pw = it },
+                        placeholder = tr("كلمة المرور"),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    if (!state.adminPasswordSet) {
+                        AlaisaiFieldInput(
+                            value = confirmPw,
+                            onValueChange = { confirmPw = it },
+                            placeholder = tr("تأكيد كلمة المرور"),
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                    }
+                    AlaisaiPillButton(
+                        text = if (state.adminPasswordSet) tr("فتح لوحة الإدارة") else tr("حفظ وفتح اللوحة"),
+                        enabled = if (state.adminPasswordSet) pw.isNotBlank() else pw.length >= 4 && pw == confirmPw,
+                        onClick = {
+                            if (state.adminPasswordSet) viewModel.unlockAdmin(pw)
+                            else viewModel.setupAdminPassword(pw)
+                            pw = ""
+                            confirmPw = ""
+                        },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    var selectedTab by remember { mutableStateOf(AdminTab.APPS) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showAddApp by remember { mutableStateOf(false) }
+    var appName by remember { mutableStateOf("") }
+    var appIcon by remember { mutableStateOf("🌐") }
+    var appUrl by remember { mutableStateOf("") }
+
+    var backupPassphrase by remember { mutableStateOf("") }
+    var pendingEncryptedImportJson by remember { mutableStateOf<String?>(null) }
+    var importPassphrase by remember { mutableStateOf("") }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val data = viewModel.exportBackupJson()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            it.write(data.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }.onSuccess {
+                    viewModel.showMessage("تم تصدير النسخة الاحتياطية")
+                }.onFailure {
+                    viewModel.showMessage("تعذّر حفظ ملف النسخة")
+                }
+            }
+        }
+    }
+
+    val exportEncryptedLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val pw = backupPassphrase
+            scope.launch {
+                val encryptedResult = viewModel.exportEncryptedBackupJson(pw)
+                encryptedResult.onSuccess { data ->
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            context.contentResolver.openOutputStream(uri)?.use {
+                                it.write(data.toByteArray(Charsets.UTF_8))
+                            }
+                        }
+                    }.onSuccess {
+                        viewModel.showMessage("تم تصدير النسخة المشفّرة (alaisai-backup v2)")
+                    }.onFailure {
+                        viewModel.showMessage("تعذّر حفظ ملف النسخة المشفّرة")
+                    }
+                }.onFailure { err ->
+                    viewModel.showMessage(err.message ?: "تعذّر تشفير النسخة الاحتياطية")
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val raw = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val out = ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val read = stream.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                if (total > SyncConfigHelper.MAX_BACKUP_BYTES) {
+                                    throw IllegalStateException("too_large")
+                                }
+                                out.write(buf, 0, read)
+                            }
+                            out.toByteArray().toString(Charsets.UTF_8)
+                        }.orEmpty()
+                    }
+                }.getOrElse { err ->
+                    val msg = if (err.message == "too_large") {
+                        "حجم ملف النسخة يتجاوز الحد المسموح (12 م.ب)"
+                    } else {
+                        "تعذّر قراءة ملف النسخة"
+                    }
+                    viewModel.showMessage(msg)
+                    return@launch
+                }
+                if (raw.isBlank()) return@launch
+                when (viewModel.classifyImportedBackup(raw)) {
+                    BackupPayloadKind.ENCRYPTED_V2 -> {
+                        if (SyncConfigHelper.isValidPassphraseForSync(backupPassphrase)) {
+                            viewModel.importBackupJson(raw, backupPassphrase)
+                        } else {
+                            importPassphrase = ""
+                            pendingEncryptedImportJson = raw
+                        }
+                    }
+                    BackupPayloadKind.PLAIN_SNAPSHOT -> viewModel.importBackupJson(raw)
+                    BackupPayloadKind.INVALID -> viewModel.showMessage("ملف النسخة الاحتياطية غير صالح")
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(g.panel),
+    ) {
+        AlaisaiWindowToolbar(
+            title = tr("⚙️ لوحة التحكم المركزية"),
+            onClose = onClose,
+            extraActions = {
+                AlaisaiPillButton(
+                    text = "🔒 ${tr("قفل")}",
+                    onClick = viewModel::lockAdmin,
+                    containerColor = g.glass,
+                    contentColor = g.toolbarInk,
+                    borderColor = g.border,
+                )
+            },
+        )
+
+        // Exact `.tabs` row with 2dp cyan bottom border matching assets/css/app.css line 97–98
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(g.panel)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AdminTab.entries.forEach { tab ->
+                val active = tab == selectedTab
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (active) g.accent else g.glass,
+                    border = BorderStroke(1.dp, if (active) g.accent else g.border),
+                    modifier = Modifier.clickable {
+                        selectedTab = tab
+                        if (tab == AdminTab.OWNER) viewModel.refreshOwnerStatus()
+                    },
+                ) {
+                    Text(
+                        text = tr(tab.label),
+                        color = if (active) g.accentInk else g.text,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = g.accent, thickness = 2.dp)
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (selectedTab) {
+                AdminTab.APPS -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            AlaisaiPillButton(
+                                text = tr("➕ إضافة اختصار لسطح المكتب"),
+                                onClick = { showAddApp = true },
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (state.shortcuts.isEmpty()) {
+                            item {
+                                AlaisaiPanel(backgroundColor = g.glass) {
+                                    Text(
+                                        text = tr("لا توجد تطبيقات مثبتة حالياً — ثبّت إضافاتك من المتجر."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.muted,
+                                    )
+                                }
+                            }
+                        }
+                        items(state.shortcuts, key = { it.id }) { s ->
+                            AlaisaiPanel(contentPadding = 10.dp) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(s.icon, modifier = Modifier.padding(end = 2.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = s.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.text,
+                                        )
+                                        Text(
+                                            text = "${s.kind} · v${s.version}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = g.muted,
+                                        )
+                                    }
+                                    AlaisaiPillButton(text = "↑", onClick = { viewModel.moveShortcut(s.id, -1) })
+                                    AlaisaiPillButton(text = "↓", onClick = { viewModel.moveShortcut(s.id, 1) })
+                                    AlaisaiPillButton(
+                                        text = "🗑",
+                                        onClick = { viewModel.removeShortcut(s.id) },
+                                        containerColor = g.dangerBtn,
+                                        contentColor = g.toolbarInk,
+                                        borderColor = g.dangerBtn,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AdminTab.LOGS -> {
+                    val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            AlaisaiPillButton(
+                                text = tr("مسح السجل المحلي"),
+                                onClick = viewModel::clearLogs,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        items(state.logs, key = { it.id }) { log ->
+                            AlaisaiPanel(contentPadding = 10.dp) {
+                                Text(
+                                    text = "${log.source} · ${fmt.format(Date(log.ts))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (log.level) {
+                                        "ERROR" -> g.danger
+                                        "WARN" -> g.warn
+                                        else -> g.success
+                                    },
+                                )
+                                Text(log.message, style = MaterialTheme.typography.bodySmall, color = g.text)
+                            }
+                        }
+                    }
+                }
+
+                AdminTab.SYSTEM -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item {
+                            AlaisaiPanel {
+                                Text(tr("المظهر"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val modes = listOf("SYSTEM" to tr("تلقائي"), "DARK" to tr("داكن"), "LIGHT" to tr("فاتح"))
+                                    modes.forEach { (key, label) ->
+                                        val active = prefs.themeMode == key
+                                        AlaisaiPillButton(
+                                            text = label,
+                                            onClick = { viewModel.setThemeMode(key) },
+                                            containerColor = if (active) g.accent else g.glass,
+                                            contentColor = if (active) g.accentInk else g.text,
+                                            borderColor = if (active) g.accent else g.border,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(tr("تنبيه صوتي للمالك عند النشاط الأمني"), color = g.text, style = MaterialTheme.typography.bodyMedium)
+                                    Switch(checked = prefs.ownerAudioAlertsEnabled, onCheckedChange = viewModel::setOwnerAudioAlerts)
+                                }
+                            }
+                        }
+                        item {
+                            AlaisaiPillButton(
+                                text = if (state.diagnosticsLoading) tr("جارٍ الفحص...") else tr("فحص الخادم وقاعدة البيانات"),
+                                enabled = !state.diagnosticsLoading,
+                                onClick = viewModel::runDeepDiagnostics,
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (state.diagnosticsText.isNotBlank()) {
+                            item {
+                                AlaisaiPanel(backgroundColor = g.glass) {
+                                    Text(state.diagnosticsText, style = MaterialTheme.typography.bodySmall, color = g.text)
+                                }
+                            }
+                        }
+                        item {
+                            NativePermissionsStatusPanel()
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Text(tr("حول العيسائي برو (النسخة الأصلية)"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                Text(tr("الإصدار: 2.33.2-native-alpha1"), style = MaterialTheme.typography.bodySmall, color = g.accent)
+                                Text(
+                                    text = tr("تطبيق Android أصلي بالكامل (Kotlin + Jetpack Compose + Hilt + Room + Media3 + FCM)"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                )
+                                state.audience?.let { aud ->
+                                    Text(
+                                        text = "${tr("الجمهور الحي:")} ${aud.users} ${tr("حساب")} · ${aud.devices} ${tr("جهاز")} · ${aud.online} ${tr("متصل")}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.accent,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AdminTab.DEVICES -> PersonalDevicesTabContent()
+
+                AdminTab.BACKUP -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item {
+                            AlaisaiPanel {
+                                Text(
+                                    text = tr("🔐 نسخة احتياطية مشفّرة (alaisai-backup v2)"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = tr("تشفير محلي PBKDF2-SHA256 (600,000 تكرار) + AES-256-GCM دون تضمين أي أسرار أو كلمات مرور."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                )
+                                AlaisaiFieldInput(
+                                    value = backupPassphrase,
+                                    onValueChange = { backupPassphrase = it },
+                                    placeholder = tr("عبارة التشفير (8 أحرف فأكثر)"),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+                                AlaisaiPillButton(
+                                    text = if (state.backupBusy) tr("جارٍ المعالجة...") else tr("تصدير نسخة مشفّرة (v2)"),
+                                    enabled = !state.backupBusy && SyncConfigHelper.isValidPassphraseForSync(backupPassphrase),
+                                    onClick = { exportEncryptedLauncher.launch("alaisai-backup-v2.json") },
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Text(
+                                    text = tr("تصدير واستعادة نسخة احتياطية محلية تشمل تطبيقات سطح المكتب، الملاحظات، ومصادر التخزين."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("تصدير نسخة غير مشفّرة (JSON)"),
+                                    enabled = !state.backupBusy,
+                                    onClick = { exportLauncher.launch("alaisai-native-backup.json") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("استعادة نسخة من ملف (مشفّرة أو JSON)"),
+                                    enabled = !state.backupBusy,
+                                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                                    containerColor = g.accent.copy(alpha = 0.2f),
+                                    contentColor = g.text,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        item {
+                            val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+                            AlaisaiPanel {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = tr("🕒 النسخ الدوّارة المحلية (آخر 5)"),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = g.text,
+                                    )
+                                    AlaisaiPillButton(
+                                        text = tr("+ حفظ الآن"),
+                                        enabled = !state.backupBusy,
+                                        onClick = { viewModel.createRollingBackupNow() },
+                                        containerColor = g.accent,
+                                        contentColor = g.accentInk,
+                                        borderColor = g.accent,
+                                    )
+                                }
+                                Text(
+                                    text = tr("تُحفظ تلقائياً قبل أي استعادة وتُفحص ببصمة SHA-256 (لا تتضمن أسراراً)."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+                                if (state.rollingBackups.isEmpty()) {
+                                    Text(
+                                        text = tr("لا توجد نقاط استعادة محلية بعد."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.muted,
+                                    )
+                                } else {
+                                    state.rollingBackups.forEach { entry ->
+                                        HorizontalDivider(color = g.border)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${entry.reason} · ${fmt.format(Date(entry.createdAtMs))}",
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = g.text,
+                                                )
+                                                Text(
+                                                    text = "${(entry.sizeBytes / 1024L).coerceAtLeast(1L)} ${tr("ك.ب")} · #${entry.sha256.take(8)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = g.muted,
+                                                )
+                                            }
+                                            AlaisaiPillButton(
+                                                text = tr("استعادة"),
+                                                enabled = !state.backupBusy,
+                                                onClick = { viewModel.restoreRollingBackup(entry.id) },
+                                            )
+                                            AlaisaiPillButton(
+                                                text = "🗑",
+                                                enabled = !state.backupBusy,
+                                                onClick = { viewModel.deleteRollingBackup(entry.id) },
+                                                containerColor = g.dangerBtn,
+                                                contentColor = g.toolbarInk,
+                                                borderColor = g.dangerBtn,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AdminTab.SYNC -> {
+                    var repo by remember(state.syncRepo) { mutableStateOf(state.syncRepo) }
+                    var branch by remember(state.syncBranch) { mutableStateOf(state.syncBranch) }
+                    var patInput by remember { mutableStateOf("") }
+                    var syncPassphrase by remember { mutableStateOf("") }
+
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item {
+                            AlaisaiPanel {
+                                Text(
+                                    text = tr("مستودع GitHub للمزامنة المشفّرة"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                AlaisaiFieldInput(
+                                    value = repo,
+                                    onValueChange = { repo = it },
+                                    placeholder = "owner/repo",
+                                )
+                                AlaisaiFieldInput(
+                                    value = branch,
+                                    onValueChange = { branch = it },
+                                    placeholder = tr("الفرع (main)"),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("حفظ إعدادات المستودع"),
+                                    enabled = !state.syncBusy,
+                                    onClick = { viewModel.saveSyncSettings(repo, branch) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = tr("🔐 رمز الوصول (GitHub PAT)"),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = g.text,
+                                    )
+                                    if (state.hasGithubPat) {
+                                        Text(
+                                            text = tr("محفوظ ومشفّر"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = g.success,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = tr("يُخزّن مشفّراً في مخزن Android Keystore + Tink فقط ولا يُرسل لأي طرف غير api.github.com."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                )
+                                AlaisaiFieldInput(
+                                    value = patInput,
+                                    onValueChange = { patInput = it },
+                                    placeholder = if (state.hasGithubPat) tr("استبدال الرمز...") else tr("github_pat_... أو ghp_..."),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AlaisaiPillButton(
+                                        text = tr("حفظ الرمز"),
+                                        enabled = patInput.isNotBlank() && !state.syncBusy,
+                                        onClick = {
+                                            viewModel.saveGithubPat(patInput)
+                                            patInput = ""
+                                        },
+                                        containerColor = g.accent,
+                                        contentColor = g.accentInk,
+                                        borderColor = g.accent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (state.hasGithubPat) {
+                                        AlaisaiPillButton(
+                                            text = tr("مسح"),
+                                            enabled = !state.syncBusy,
+                                            onClick = { viewModel.saveGithubPat("") },
+                                            containerColor = g.dangerBtn,
+                                            contentColor = g.toolbarInk,
+                                            borderColor = g.dangerBtn,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Text(
+                                    text = tr("مزامنة النسخة المشفّرة (alaisai-cloud v1)"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = tr("عبارة التشفير تبقى في الذاكرة فقط ولا تُحفظ على الجهاز أبداً."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                )
+                                AlaisaiFieldInput(
+                                    value = syncPassphrase,
+                                    onValueChange = { syncPassphrase = it },
+                                    placeholder = tr("عبارة التشفير (8 أحرف فأكثر)"),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AlaisaiPillButton(
+                                        text = tr("اختبار الاتصال"),
+                                        enabled = state.hasGithubPat && !state.syncBusy,
+                                        onClick = viewModel::testGithubSync,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AlaisaiPillButton(
+                                        text = tr("رفع مشفّر"),
+                                        enabled = state.hasGithubPat && !state.syncBusy && SyncConfigHelper.isValidPassphraseForSync(syncPassphrase),
+                                        onClick = { viewModel.pushEncryptedGithubSync(syncPassphrase) },
+                                        containerColor = g.accent,
+                                        contentColor = g.accentInk,
+                                        borderColor = g.accent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                AlaisaiPillButton(
+                                    text = if (state.syncBusy) tr("جارٍ المزامنة...") else tr("سحب وفك تشفير من GitHub"),
+                                    enabled = state.hasGithubPat && !state.syncBusy && SyncConfigHelper.isValidPassphraseForSync(syncPassphrase),
+                                    onClick = { viewModel.pullEncryptedGithubSync(syncPassphrase) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (state.syncStatusText.isNotBlank()) {
+                                    Text(
+                                        text = state.syncStatusText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (state.syncStatusText.contains("✅")) g.success else if (state.syncStatusText.contains("فشل") || state.syncStatusText.contains("تعارض")) g.danger else g.accent,
+                                    )
+                                }
+                                if (state.syncLastAtText.isNotBlank()) {
+                                    Text(
+                                        text = "${tr("آخر مزامنة:")} ${state.syncLastAtText}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                }
+                            }
+                        }
+                        if (state.pendingSyncConflict) {
+                            item {
+                                AlaisaiPanel(
+                                    backgroundColor = g.danger.copy(alpha = 0.14f),
+                                    borderColor = g.danger,
+                                ) {
+                                    Text(
+                                        text = tr("تم رصد نسخة أحدث على GitHub. هل تريد استبدالها بنسختك الحالية؟"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.text,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AlaisaiPillButton(
+                                            text = tr("استبدال بالقوة"),
+                                            enabled = SyncConfigHelper.isValidPassphraseForSync(syncPassphrase) && !state.syncBusy,
+                                            onClick = { viewModel.pushEncryptedGithubSync(syncPassphrase, force = true) },
+                                            containerColor = g.dangerBtn,
+                                            contentColor = g.toolbarInk,
+                                            borderColor = g.dangerBtn,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("إلغاء"),
+                                            onClick = viewModel::dismissPendingRestore,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (state.pendingRestoreJson != null) {
+                            item {
+                                AlaisaiPanel(
+                                    backgroundColor = g.accent.copy(alpha = 0.14f),
+                                    borderColor = g.accent,
+                                ) {
+                                    Text(
+                                        text = tr("النسخة السحابية جاهزة للاستعادة. هل تريد دمج/استعادة التطبيقات والملاحظات ومصادر التخزين؟"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.text,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AlaisaiPillButton(
+                                            text = tr("تأكيد الاستعادة"),
+                                            onClick = viewModel::confirmRestorePendingSync,
+                                            containerColor = g.accent,
+                                            contentColor = g.accentInk,
+                                            borderColor = g.accent,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("إلغاء"),
+                                            onClick = viewModel::dismissPendingRestore,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tr("فحص دوري في الخلفية (WorkManager)"),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = g.text,
+                                        )
+                                        Text(
+                                            text = tr("يفحص توفر النسخة السحابية كل ساعة عند توفر الإنترنت."),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = g.muted,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = state.autoSyncEnabled,
+                                        onCheckedChange = viewModel::setAutoSyncEnabled,
+                                    )
+                                }
+                                AlaisaiPillButton(
+                                    text = tr("🗂 فتح GitFlash ومرآة الإضافات"),
+                                    onClick = onOpenGitFlash,
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("تحديث القناة والمتجر والخادم الآن"),
+                                    onClick = viewModel::refreshAllOnline,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AdminTab.STORAGE -> {
+                    var storageQuery by remember { mutableStateOf("") }
+                    val cleanQuery = storageQuery.trim()
+                    val filteredShortcuts = remember(state.shortcuts, cleanQuery) {
+                        if (cleanQuery.isEmpty()) state.shortcuts
+                        else state.shortcuts.filter {
+                            it.name.contains(cleanQuery, ignoreCase = true) ||
+                                it.id.contains(cleanQuery, ignoreCase = true)
+                        }
+                    }
+                    val filteredNotes = remember(state.notes, cleanQuery) {
+                        if (cleanQuery.isEmpty()) state.notes
+                        else state.notes.filter {
+                            it.title.contains(cleanQuery, ignoreCase = true) ||
+                                it.body.contains(cleanQuery, ignoreCase = true)
+                        }
+                    }
+                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item {
+                            AlaisaiPanel {
+                                Text(
+                                    text = tr("ملخّص التخزين المحلي (Room)"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = "${tr("الإضافات والاختصارات")}: ${state.shortcuts.size} · ${tr("الملاحظات")}: ${state.notes.size} · ${tr("مصادر التخزين")}: ${state.cloudSources.size} · ${tr("السجلات")}: ${state.logs.size}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                )
+                                AlaisaiFieldInput(
+                                    value = storageQuery,
+                                    onValueChange = { storageQuery = it },
+                                    placeholder = tr("ابحث في الاختصارات والملاحظات..."),
+                                )
+                                AlaisaiPillButton(
+                                    text = "📁 ${tr("الملفات والإضافات")}",
+                                    onClick = onOpenExplorer,
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                AlaisaiPillButton(
+                                    text = "🗂 ${tr("مستكشف GitFlash")}",
+                                    onClick = onOpenGitFlash,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        if (filteredShortcuts.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "${tr("التطبيقات")} (${filteredShortcuts.size})",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = g.accent,
+                                )
+                            }
+                            items(filteredShortcuts, key = { "sc_${it.id}" }) { s ->
+                                AlaisaiPanel(contentPadding = 12.dp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("${s.icon} ${s.name}", style = MaterialTheme.typography.bodyMedium, color = g.text, modifier = Modifier.weight(1f))
+                                        Text("v${s.version}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                    }
+                                }
+                            }
+                        }
+                        if (filteredNotes.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "${tr("الملاحظات")} (${filteredNotes.size})",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = g.accent,
+                                )
+                            }
+                            items(filteredNotes.take(25), key = { "nt_${it.id}" }) { n ->
+                                AlaisaiPanel(contentPadding = 12.dp) {
+                                    Text(n.title.ifBlank { tr("ملاحظة") }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = g.text)
+                                    if (n.body.isNotBlank()) {
+                                        Text(n.body.take(120), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AdminTab.OWNER -> OwnerDashboardScreen()
+            }
+        }
+    }
+
+    if (showAddApp) {
+        Dialog(
+            onDismissRequest = { showAddApp = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .clickable { showAddApp = false }
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(tr("إضافة اختصار لسطح المكتب"), style = MaterialTheme.typography.titleLarge, color = g.text)
+                    AlaisaiFieldInput(value = appName, onValueChange = { appName = it }, placeholder = tr("اسم التطبيق"))
+                    AlaisaiFieldInput(value = appIcon, onValueChange = { appIcon = it }, placeholder = tr("رمز تعبيري (Emoji)"))
+                    AlaisaiFieldInput(value = appUrl, onValueChange = { appUrl = it }, placeholder = tr("رابط https://..."))
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = tr("إضافة"),
+                            enabled = appName.isNotBlank(),
+                            onClick = {
+                                viewModel.addCustomShortcut(appName, appIcon, appUrl)
+                                appName = ""
+                                appUrl = ""
+                                showAddApp = false
+                            },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("إلغاء"),
+                            onClick = { showAddApp = false },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (pendingEncryptedImportJson != null) {
+        Dialog(
+            onDismissRequest = { pendingEncryptedImportJson = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .clickable { pendingEncryptedImportJson = null }
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(tr("فك تشفير النسخة الاحتياطية"), style = MaterialTheme.typography.titleLarge, color = g.text)
+                    Text(
+                        text = tr("هذا الملف مشفّر بصيغة alaisai-backup v2. أدخل عبارة التشفير للمتابعة."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    AlaisaiFieldInput(
+                        value = importPassphrase,
+                        onValueChange = { importPassphrase = it },
+                        placeholder = tr("عبارة التشفير (8 أحرف فأكثر)"),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = tr("فك واستعادة"),
+                            enabled = SyncConfigHelper.isValidPassphraseForSync(importPassphrase),
+                            onClick = {
+                                val raw = pendingEncryptedImportJson
+                                if (raw != null) {
+                                    val pw = importPassphrase
+                                    pendingEncryptedImportJson = null
+                                    importPassphrase = ""
+                                    viewModel.importBackupJson(raw, pw)
+                                }
+                            },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("إلغاء"),
+                            onClick = {
+                                pendingEncryptedImportJson = null
+                                importPassphrase = ""
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativePermissionsStatusPanel() {
+    val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+
+    val permsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        tick += 1
+    }
+
+    val notifGranted = remember(tick) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+    val audioGranted = remember(tick) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    AlaisaiPanel {
+        Text(
+            text = "🔐 ${tr("صلاحيات النظام (Android)")}",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = g.text,
+        )
+        Text(
+            text = tr("إدارة الأذونات المطلوبة للتنبيهات الفورية والرسائل الصوتية."),
+            style = MaterialTheme.typography.bodySmall,
+            color = g.muted,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("${tr("الإشعارات")} (POST_NOTIFICATIONS)", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = g.text)
+                Text(if (notifGranted) tr("ممنوحة ✅") else tr("غير ممنوحة ⚠️"), style = MaterialTheme.typography.labelSmall, color = if (notifGranted) g.success else g.warn)
+            }
+            if (!notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                AlaisaiPillButton(
+                    text = tr("طلب الصلاحية"),
+                    onClick = { permsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) },
+                    containerColor = g.accent,
+                    contentColor = g.accentInk,
+                    borderColor = g.accent,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("${tr("الميكروفون")} (RECORD_AUDIO)", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = g.text)
+                Text(if (audioGranted) tr("ممنوحة ✅") else tr("غير ممنوحة ⚠️"), style = MaterialTheme.typography.labelSmall, color = if (audioGranted) g.success else g.warn)
+            }
+            if (!audioGranted) {
+                AlaisaiPillButton(
+                    text = tr("طلب الصلاحية"),
+                    onClick = { permsLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) },
+                    containerColor = g.accent,
+                    contentColor = g.accentInk,
+                    borderColor = g.accent,
+                )
+            }
+        }
+        AlaisaiPillButton(
+            text = tr("إعدادات التطبيق"),
+            onClick = {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                }
+                runCatching { context.startActivity(intent) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

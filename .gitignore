@@ -1,9 +1,39 @@
-node_modules/
+# Gradle / Android build outputs
+*.iml
+.gradle/
+.kotlin/
+build/
+*/build/
+*/*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+out/
+
+# Local SDK & machine configuration (never commit)
+local.properties
 .DS_Store
-*.log
-__pycache__/
-*.pyc
-tools/sectors/out/
-tools/sectors/shots/*.png
-relay-out/
-native/google-services.json
+Thumbs.db
+
+# IDE files
+.idea/
+*.ipr
+*.iws
+
+# Generated APK / AAB artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Secrets & signing keys (MUST NEVER be committed)
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+app/google-services.json
+google-services.json
+.env
+.env.*
+!.env.example

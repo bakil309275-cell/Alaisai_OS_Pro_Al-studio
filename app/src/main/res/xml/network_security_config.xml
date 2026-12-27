@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Enforces HTTPS everywhere (cleartextTrafficPermitted="false") without fragile leaf-cert pinning
+    on auto-rotated Cloudflare Workers (`*.workers.dev`) or Vercel relay certificates.
+    Uses Android system trust anchors; add CA-level backup pins here if a dedicated custom domain
+    with controlled certificate rotation is adopted later.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

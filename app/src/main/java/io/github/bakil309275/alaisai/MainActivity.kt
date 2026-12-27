@@ -1,0 +1,214 @@
+package io.github.bakil309275.alaisai
+
+import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.google.firebase.messaging.FirebaseMessaging
+import dagger.hilt.android.AndroidEntryPoint
+import io.github.bakil309275.alaisai.core.database.prefs.UserPreferences
+import io.github.bakil309275.alaisai.core.database.prefs.UserPreferencesDataStore
+import io.github.bakil309275.alaisai.core.design.theme.AlaisaiTheme
+import io.github.bakil309275.alaisai.core.design.theme.ThemeMode
+import io.github.bakil309275.alaisai.core.media.GlobalPipController
+import io.github.bakil309275.alaisai.core.media.PipGeometryMath
+import io.github.bakil309275.alaisai.core.media.VideoPlayerFactory
+import io.github.bakil309275.alaisai.core.network.fcm.FcmTokenRegistrar
+import io.github.bakil309275.alaisai.fcm.AlaisaiFirebaseMessagingService
+import io.github.bakil309275.alaisai.ui.AlaisaiMainShell
+import io.github.bakil309275.alaisai.ui.AlaisaiSplashOverlay
+import io.github.bakil309275.alaisai.ui.GlobalPipOverlay
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var preferencesDataStore: UserPreferencesDataStore
+
+    @Inject
+    lateinit var fcmTokenRegistrar: FcmTokenRegistrar
+
+    @Inject
+    lateinit var videoPlayerFactory: VideoPlayerFactory
+
+    @Inject
+    lateinit var globalPipController: GlobalPipController
+
+    private var isInSystemPip by mutableStateOf(false)
+    private var enterVerifiedTrigger by mutableStateOf(0)
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* Handled gracefully */ }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        requestNotificationPermissionIfNeeded()
+        syncFcmTokenSafely()
+        consumeDeviceActionIntent(intent)
+
+        setContent {
+            val prefs by preferencesDataStore.preferencesFlow
+                .collectAsStateWithLifecycle(initialValue = UserPreferences())
+            val pipState by globalPipController.state.collectAsStateWithLifecycle()
+            var showSplash by remember { mutableStateOf(true) }
+
+            LaunchedEffect(pipState.session, pipState.systemPipCandidate) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsSystemPip()) {
+                    val active = globalPipController.resolveSessionForSystemPip()
+                    runCatching {
+                        setPictureInPictureParams(
+                            buildSystemPipParams(
+                                aspectRatio = active?.aspectRatio ?: PipGeometryMath.DEFAULT_ASPECT_RATIO,
+                                autoEnter = active != null,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            val themeMode = runCatching { ThemeMode.valueOf(prefs.themeMode) }
+                .getOrDefault(ThemeMode.DARK)
+            val layoutDirection = if (prefs.language == "en") {
+                androidx.compose.ui.unit.LayoutDirection.Ltr
+            } else {
+                androidx.compose.ui.unit.LayoutDirection.Rtl
+            }
+
+            AlaisaiTheme(
+                themeMode = themeMode,
+                dynamicColor = prefs.dynamicColors,
+                layoutDirection = layoutDirection,
+            ) {
+                val activePipSession = pipState.session
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!(isInSystemPip && activePipSession != null)) {
+                        AlaisaiMainShell(
+                            prefs = prefs,
+                            onEnterPip = { enterPipSafely() },
+                            enterVerifiedTrigger = enterVerifiedTrigger,
+                            onConsumeEnterVerified = { enterVerifiedTrigger = 0 },
+                        )
+                    }
+                    if (activePipSession != null) {
+                        GlobalPipOverlay(
+                            session = activePipSession,
+                            muted = pipState.muted,
+                            isInSystemPip = isInSystemPip,
+                            videoPlayerFactory = videoPlayerFactory,
+                            onPlaybackChanged = globalPipController::updatePlayback,
+                            onEnterSystemPip = { enterPipSafely() },
+                            onClose = globalPipController::close,
+                        )
+                    }
+                    if (showSplash && !isInSystemPip) {
+                        AlaisaiSplashOverlay(onFinished = { showSplash = false })
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeDeviceActionIntent(intent)
+    }
+
+    private fun consumeDeviceActionIntent(intent: Intent?) {
+        val action = intent?.getStringExtra(AlaisaiFirebaseMessagingService.EXTRA_DEVICE_ACTION)
+        if (action == AlaisaiFirebaseMessagingService.ACTION_ENTER_VERIFIED_DEVICE) {
+            enterVerifiedTrigger += 1
+            intent.removeExtra(AlaisaiFirebaseMessagingService.EXTRA_DEVICE_ACTION)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !supportsSystemPip()) return
+        val active = globalPipController.promoteCandidateToPipIfNeeded() ?: return
+        enterPipSafely(active.aspectRatio)
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInSystemPip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            globalPipController.promoteCandidateToPipIfNeeded()
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private fun syncFcmTokenSafely() {
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (!token.isNullOrBlank()) {
+                    lifecycleScope.launch {
+                        fcmTokenRegistrar.registerToken(token)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun supportsSystemPip(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildSystemPipParams(aspectRatio: Float, autoEnter: Boolean): PictureInPictureParams {
+        val (num, den) = PipGeometryMath.clampAspectRatioForSystemPip(aspectRatio)
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(num, den))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+        }
+        return builder.build()
+    }
+
+    private fun enterPipSafely(explicitRatio: Float? = null) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        val session = globalPipController.promoteCandidateToPipIfNeeded()
+        val ratio = explicitRatio ?: session?.aspectRatio ?: PipGeometryMath.DEFAULT_ASPECT_RATIO
+        runCatching {
+            enterPictureInPictureMode(buildSystemPipParams(ratio, autoEnter = session != null))
+        }
+    }
+}

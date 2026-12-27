@@ -1,0 +1,64 @@
+{
+ "format": "alaisai-channel",
+ "version": 1,
+ "seq": 22,
+ "updated": 1797708123305,
+ "api": "https://alaisai-pro-api.bakil309275.workers.dev",
+ "contact": {
+  "whatsapp": "",
+  "telegram": "",
+  "email": "",
+  "facebook": "",
+  "note": ""
+ },
+ "pub": null,
+ "revoked": [],
+ "retain": {
+  "archiveDays": 60,
+  "deleteDays": 240
+ },
+ "addons": {
+  "الخدمات الزراعية": {
+   "state": "on",
+   "msg": "",
+   "account": false,
+   "sub": false
+  }
+ },
+ "items": [],
+ "apis": [
+  "https://alaisai-relay-vercel-v2-6hoz.vercel.app"
+ ],
+ "plans": [
+  {
+   "id": "week",
+   "label": "أسبوع",
+   "days": 7,
+   "price": "100"
+  },
+  {
+   "id": "month",
+   "label": "شهر",
+   "days": 30,
+   "price": "250"
+  },
+  {
+   "id": "quarter",
+   "label": "3 أشهر",
+   "days": 90,
+   "price": "500"
+  },
+  {
+   "id": "year",
+   "label": "سنة",
+   "days": 365,
+   "price": "1000"
+  },
+  {
+   "id": "life",
+   "label": "مدى الحياة",
+   "days": 0,
+   "price": "؟"
+  }
+ ]
+}

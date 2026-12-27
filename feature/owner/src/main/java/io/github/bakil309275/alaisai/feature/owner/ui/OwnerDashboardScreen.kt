@@ -1,0 +1,2089 @@
+package io.github.bakil309275.alaisai.feature.owner.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiDialogFrame
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiFieldInput
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
+import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
+import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
+import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.network.model.Batch20ParityHelper
+import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
+import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
+import io.github.bakil309275.alaisai.feature.owner.print.A4CardPdfPrinter
+
+/**
+ * Native Owner Dashboard screen styled with v2.33.2 Alaisai glass tokens.
+ * Preserves live stats, eco summary, FCM status, inbox, official post publisher,
+ * Claude AI toggle, subscription requests, Guard inbox, security alerts, and global search.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OwnerDashboardScreen(
+    modifier: Modifier = Modifier,
+    viewModel: OwnerViewModel = hiltViewModel(),
+) {
+    val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var keyInput by remember { mutableStateOf("") }
+    var postText by remember { mutableStateOf("") }
+    var postLink by remember { mutableStateOf("") }
+    var postPin by remember { mutableStateOf(true) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedPkgId by remember { mutableStateOf("") }
+    var batchQty by remember { mutableStateOf("5") }
+    var showCardsList by remember { mutableStateOf(false) }
+    var adjUid by remember { mutableStateOf("") }
+    var adjAmt by remember { mutableStateOf("") }
+    var adjTarget by remember { mutableStateOf("bal") }
+    var adjNote by remember { mutableStateOf("") }
+    var rejectPayoutId by remember { mutableStateOf<Int?>(null) }
+    var rejectNote by remember { mutableStateOf("") }
+    var showAddAgentDialog by remember { mutableStateOf(false) }
+    var agentName by remember { mutableStateOf("") }
+    var agentPhone by remember { mutableStateOf("") }
+    var agentUid by remember { mutableStateOf("") }
+    var agentNote by remember { mutableStateOf("") }
+    var showEcoSearch by remember { mutableStateOf(false) }
+    var ecoSearchQuery by remember { mutableStateOf("") }
+    var ledgerUidInput by remember { mutableStateOf("") }
+    var showAdminUsers by remember { mutableStateOf(false) }
+    var showEcoLedger by remember { mutableStateOf(false) }
+    var showAllInbox by remember { mutableStateOf(false) }
+    var testDevDid by remember { mutableStateOf("") }
+    var cfgCommission by remember(state.ecoConfig.commissionPct) { mutableStateOf(state.ecoConfig.commissionPct.toString()) }
+    var cfgAddonCommission by remember(state.ecoConfig.addonCommissionPct) { mutableStateOf(state.ecoConfig.addonCommissionPct.toString()) }
+    var cfgMinPayout by remember(state.ecoConfig.minPayout) { mutableStateOf(state.ecoConfig.minPayout.toInt().toString()) }
+    var cfgXferMax by remember(state.ecoConfig.xferMax) { mutableStateOf(state.ecoConfig.xferMax.toInt().toString()) }
+    var cfgXferDaily by remember(state.ecoConfig.xferDaily) { mutableStateOf(state.ecoConfig.xferDaily.toInt().toString()) }
+    var editingRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
+    var showRewardedAdDialog by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(g.panel),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = g.accent,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${tr("لوحة المالك")} (v2.33.2)",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                }
+                if (state.hasOwnerKey) {
+                    Row {
+                        IconButton(onClick = { showSearch = true }) {
+                            Icon(Icons.Rounded.Search, contentDescription = tr("بحث شامل"), tint = g.accent)
+                        }
+                        IconButton(onClick = viewModel::refresh, enabled = !state.loading) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = tr("تحديث"), tint = g.accent)
+                        }
+                        IconButton(onClick = viewModel::clearOwnerKey) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = tr("إزالة المفتاح"), tint = g.danger)
+                        }
+                    }
+                }
+            }
+        }
+
+        state.notice?.let { msg ->
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.success.copy(alpha = 0.14f),
+                    borderColor = g.success.copy(alpha = 0.4f),
+                    contentPadding = 10.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = g.success,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = viewModel::clearNotice, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.success, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        state.error?.let { err ->
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.danger.copy(alpha = 0.14f),
+                    borderColor = g.danger.copy(alpha = 0.4f),
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = g.danger,
+                    )
+                }
+            }
+        }
+
+        if (!state.hasOwnerKey) {
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.accent.copy(alpha = 0.45f),
+                    contentPadding = 16.dp,
+                ) {
+                    Text(
+                        text = tr("إدخال مفتاح المالك (يُحفظ مشفّراً)"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    AlaisaiFieldInput(
+                        value = keyInput,
+                        onValueChange = { keyInput = it },
+                        placeholder = "OWNER_KEY",
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    AlaisaiPillButton(
+                        text = tr("دخول إلى لوحة المالك"),
+                        onClick = { viewModel.saveOwnerKey(keyInput); keyInput = "" },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            return@LazyColumn
+        }
+
+        if (state.loading && state.stats == null) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    CircularProgressIndicator(color = g.accent)
+                }
+            }
+        }
+
+        // Separated Audience Stats: Users / Devices / Online (from /v1/admin/stats)
+        state.stats?.let { stats ->
+            item {
+                Text(
+                    text = tr("إحصائيات الجمهور الحقيقية"),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = g.text,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatKpiCard(
+                        title = tr("الحسابات المسجلة"),
+                        value = stats.users.toString(),
+                        icon = Icons.Rounded.Group,
+                        accent = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatKpiCard(
+                        title = tr("إجمالي الأجهزة"),
+                        value = stats.devices.toString(),
+                        icon = Icons.Rounded.Devices,
+                        accent = g.warn,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatKpiCard(
+                        title = tr("متصلون الآن"),
+                        value = stats.online.toString(),
+                        icon = Icons.Rounded.Wifi,
+                        accent = g.success,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Text(
+                        text = tr("تفصيل النشاط (آخر 10 دقائق / 24 ساعة / 7 أيام)"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text("• ${tr("متصلون بحساب:")} ${stats.onlineAcct}  ·  ${tr("زوار دون حساب:")} ${stats.onlineAnon}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("أجهزة نشطة (24 ساعة):")} ${stats.active24}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("أجهزة نشطة (7 أيام):")} ${stats.active7} (${tr("بحساب:")} ${stats.active7Acct} · ${tr("زوار:")} ${stats.active7Anon})", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("حسابات نشطة (7 أيام):")} ${stats.accountsActive7}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("التفاعلات:")} ${stats.reactions}  ·  ${tr("رسائل الوارد:")} ${stats.inbox}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                }
+            }
+        }
+
+        // Eco Summary
+        state.ecoSummary?.let { eco ->
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Text(
+                        text = tr("ملخص المحافظ والمالية"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text("• ${tr("أرصدة المستخدمين:")} ${eco.usersBal}$  ·  ${tr("أرباح المبدعين:")} ${eco.creatorsEarn}$", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("أرباح المنصة:")} ${eco.platformProfit}$  ·  ${tr("حصة المطورين:")} ${eco.devPool}$", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("الكروت:")} ${eco.cards.used}/${eco.cards.total} ${tr("مستخدم")} (${tr("غير مباع:")} ${eco.cards.unusedValue}$)", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text("• ${tr("طلبات السحب المعلقة:")} ${eco.payouts.pending} (${eco.payouts.pendingAmt}$)", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    AlaisaiPillButton(
+                        text = tr("تصدير النسخة الاحتياطية للحسابات (JSON)"),
+                        enabled = !state.financeBusy,
+                        onClick = {
+                            viewModel.exportEcoLedger { jsonText ->
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Alaisai Eco Backup JSON")
+                                    putExtra(Intent.EXTRA_TEXT, jsonText)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(share, "تصدير سجل المحافظ"))
+                                }
+                            }
+                        },
+                        containerColor = g.panel,
+                        contentColor = g.accent,
+                        borderColor = g.accent.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        // Owner Recharge Cards Generator & Revoke (commerce.js /v1/eco/owner/cards)
+        item {
+            val packages = state.ecoConfig.packages
+            val activePkg = selectedPkgId.ifBlank { packages.firstOrNull()?.id.orEmpty() }
+            AlaisaiPanel(
+                backgroundColor = g.panel2,
+                borderColor = g.border,
+                contentPadding = 14.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.ConfirmationNumber, contentDescription = null, tint = g.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = tr("إنتاج وإدارة كروت الشحن"),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                    }
+                    OwnerActionChip(if (showCardsList) tr("إخفاء") else "${tr("عرض")} (${state.ownerCards.size})", g.accent) {
+                        showCardsList = !showCardsList
+                    }
+                }
+                if (packages.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        packages.forEach { pkg ->
+                            OwnerFilterPill(
+                                label = "${pkg.name} (${pkg.price}$)",
+                                selected = pkg.id == activePkg,
+                            ) { selectedPkgId = pkg.id }
+                        }
+                    }
+                }
+                AlaisaiFieldInput(
+                    value = batchQty,
+                    onValueChange = { batchQty = it },
+                    placeholder = tr("العدد (1 إلى 100 كرت)"),
+                )
+                AlaisaiPillButton(
+                    text = if (state.financeBusy) tr("جارٍ التنفيذ...") else tr("إنتاج دفعة كروت"),
+                    enabled = !state.financeBusy && activePkg.isNotBlank(),
+                    onClick = { viewModel.generateCardBatch(activePkg, batchQty) },
+                    containerColor = g.accent,
+                    contentColor = g.accentInk,
+                    borderColor = g.accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.freshCards.isNotEmpty()) {
+                    AlaisaiPanel(
+                        backgroundColor = g.warn.copy(alpha = 0.12f),
+                        borderColor = g.warn.copy(alpha = 0.45f),
+                        contentPadding = 10.dp,
+                    ) {
+                        Text(
+                            text = tr("أرقام الكروت المنتَجة الآن (تظهر مرة واحدة فقط):"),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = g.warn,
+                        )
+                        state.freshCards.forEach { card ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${card.pkgName} | ${card.pin} | ${card.ref}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OwnerActionChip(tr("إلغاء"), g.danger) { viewModel.revokeCard(card.ref) }
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OwnerActionChip(tr("طباعة A4"), g.success) {
+                                A4CardPdfPrinter.printBatch(context, state.freshCards)
+                            }
+                            OwnerActionChip(tr("مشاركة / نسخ الكل"), g.accent) {
+                                val text = state.freshCards.joinToString("\n") { v ->
+                                    "${v.pkgName} (${v.price}$) | ${v.pin} | ${v.ref}"
+                                }
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(share, "مشاركة أرقام الكروت"))
+                                }
+                            }
+                            OwnerActionChip(tr("إخفاء الأرقام"), g.muted) { viewModel.clearFreshCards() }
+                        }
+                    }
+                }
+                if (showCardsList && state.ownerCards.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.ownerCards.take(30).forEach { card ->
+                            val statusText = when {
+                                card.isRevoked -> tr("ملغى")
+                                card.isUsed -> "مستخدم (#${card.used_by})"
+                                else -> tr("متاح")
+                            }
+                            val statusTint = when {
+                                card.isRevoked -> g.danger
+                                card.isUsed -> g.muted
+                                else -> g.success
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(g.panel)
+                                    .border(BorderStroke(1.dp, g.border), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${card.pkgname} (${card.price}$) · ••••••${card.hint}", style = MaterialTheme.typography.labelLarge, color = g.text)
+                                    Text("${card.ref} · $statusText", style = MaterialTheme.typography.labelSmall, color = statusTint)
+                                }
+                                if (!card.isUsed && !card.isRevoked && card.ref.isNotBlank()) {
+                                    OwnerActionChip(tr("إلغاء"), g.danger) { viewModel.revokeCard(card.ref) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Manual Wallet Adjustment (POST /v1/eco/owner/adjust)
+        item {
+            AlaisaiPanel(
+                backgroundColor = g.panel2,
+                borderColor = g.border,
+                contentPadding = 14.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = g.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = tr("تسوية مالية يدوية لحساب مستخدم"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OwnerFilterPill(tr("رصيد الشحن (bal)"), adjTarget == "bal") { adjTarget = "bal" }
+                    OwnerFilterPill(tr("أرباح المبدع (earn)"), adjTarget == "earn") { adjTarget = "earn" }
+                }
+                AlaisaiFieldInput(value = adjUid, onValueChange = { adjUid = it }, placeholder = tr("رقم المستخدم (UID)"))
+                AlaisaiFieldInput(value = adjAmt, onValueChange = { adjAmt = it }, placeholder = tr("المبلغ ($) — موجب يضيف، سالب يخصم"))
+                AlaisaiFieldInput(value = adjNote, onValueChange = { adjNote = it }, placeholder = tr("سبب التسوية (يُوثّق في السجل)"))
+                AlaisaiPillButton(
+                    text = tr("تنفيذ التسوية"),
+                    enabled = !state.financeBusy && adjUid.isNotBlank() && adjAmt.isNotBlank() && adjNote.isNotBlank(),
+                    onClick = {
+                        viewModel.adjustWallet(adjUid, adjAmt, adjTarget, adjNote)
+                        adjAmt = ""
+                        adjNote = ""
+                    },
+                    containerColor = g.panel,
+                    contentColor = g.accent,
+                    borderColor = g.accent.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Pending Creator Payouts (GET/POST /v1/eco/owner/payouts)
+        if (state.ownerPayouts.isNotEmpty()) {
+            item {
+                Text(
+                    text = "${tr("طلبات سحب الأرباح المعلّقة")} (${state.ownerPayouts.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = g.text,
+                )
+            }
+            items(state.ownerPayouts, key = { "payout_${it.id}" }) { po ->
+                AlaisaiPanel(
+                    backgroundColor = g.warn.copy(alpha = 0.11f),
+                    borderColor = g.warn.copy(alpha = 0.45f),
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        text = "#${po.id} · ${po.name ?: "مستخدم #${po.uid}"} — ${po.amt}$",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = "${po.method} · ${po.acct}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OwnerActionChip(tr("تأكيد الدفع"), g.success) { viewModel.actOnPayout(po.id, "paid") }
+                        OwnerActionChip(tr("رفض وإرجاع"), g.danger) {
+                            rejectPayoutId = po.id
+                            rejectNote = ""
+                        }
+                    }
+                }
+            }
+        }
+
+        // FCM Push Status (from GET /v1/eco/owner/push-status; note: src/push.js not bundled in reference repo)
+        state.pushStatus?.let { push ->
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = if (push.configured) g.success.copy(alpha = 0.4f) else g.warn.copy(alpha = 0.45f),
+                    contentPadding = 14.dp,
+                ) {
+                    Text(
+                        text = tr("حالة إشعارات Firebase (FCM)"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = if (push.configured) tr("• الخادم مهيّأ وجاهز للإرسال") else tr("• FCM_SERVICE_ACCOUNT غير مضبوط على Cloudflare"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (push.configured) g.success else g.warn,
+                    )
+                    Text(
+                        text = "${tr("• أجهزة المالك المسجّلة:")} ${push.owner}  ·  ${tr("أجهزة المستخدمين:")} ${push.users}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                }
+            }
+        }
+
+        // Inbox & Pending Requests Summary (GET /v1/admin/inbox)
+        state.inboxSummary?.let { inbox ->
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Inbox, contentDescription = null, tint = g.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = tr("الوارد والطلبات الجديدة"),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("${tr("الاشتراكات:")} ${inbox.subreq}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                        Text("${tr("البلاغات:")} ${inbox.reports}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                        Text("${tr("الرسائل:")} ${inbox.inbox}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                        Text("${tr("الأعطال:")} ${inbox.bugs}", style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    }
+                    if (state.inboxMessages.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        val visibleMessages = if (showAllInbox) state.inboxMessages else state.inboxMessages.take(3)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleMessages.forEach { msg ->
+                                AlaisaiPanel(
+                                    backgroundColor = g.panel,
+                                    borderColor = g.border,
+                                    contentPadding = 10.dp,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${tr(Batch20ParityHelper.inboxKindLabel(msg.kind))} · #${msg.id}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.accent,
+                                        )
+                                        OwnerActionChip(tr("حذف"), g.danger) {
+                                            viewModel.deleteInboxMessage(msg.id)
+                                        }
+                                    }
+                                    if (msg.subject.isNotBlank()) {
+                                        Text(
+                                            text = msg.subject,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = g.text,
+                                        )
+                                    }
+                                    val meta = listOfNotNull(
+                                        msg.name.takeIf { it.isNotBlank() },
+                                        msg.phone.takeIf { it.isNotBlank() },
+                                    ).joinToString(" · ")
+                                    if (meta.isNotBlank()) {
+                                        Text(text = meta, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                    }
+                                    Text(text = msg.text, style = MaterialTheme.typography.bodySmall, color = g.text)
+                                }
+                            }
+                            if (state.inboxMessages.size > 3) {
+                                OwnerActionChip(
+                                    label = if (showAllInbox) tr("إخفاء") else "${tr("عرض الكل")} (${state.inboxMessages.size})",
+                                    tint = g.accent,
+                                ) { showAllInbox = !showAllInbox }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Publish Official Post (POST /v1/admin/post)
+        item {
+            AlaisaiPanel(
+                backgroundColor = g.panel2,
+                borderColor = g.border,
+                contentPadding = 14.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Campaign, contentDescription = null, tint = g.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = tr("نشر منشور رسمي في الموجز"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                }
+                AlaisaiFieldInput(
+                    value = postText,
+                    onValueChange = { postText = it },
+                    placeholder = tr("نص المنشور الرسمي"),
+                    singleLine = false,
+                    minLines = 2,
+                )
+                AlaisaiFieldInput(
+                    value = postLink,
+                    onValueChange = { postLink = it },
+                    placeholder = tr("رابط اختياري (https://...)"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tr("تثبيت المنشور في الأعلى"), style = MaterialTheme.typography.bodyMedium, color = g.text)
+                    Switch(
+                        checked = postPin,
+                        onCheckedChange = { postPin = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = g.accentInk,
+                            checkedTrackColor = g.accent,
+                            uncheckedTrackColor = g.panel,
+                            uncheckedBorderColor = g.border,
+                        ),
+                    )
+                }
+                AlaisaiPillButton(
+                    text = if (state.publishing) tr("جارٍ النشر...") else tr("نشر المنشور الرسمي"),
+                    enabled = !state.publishing && postText.isNotBlank(),
+                    onClick = {
+                        viewModel.publishOfficialPost(postText, postLink, postPin) {
+                            postText = ""
+                            postLink = ""
+                        }
+                    },
+                    containerColor = g.accent,
+                    contentColor = g.accentInk,
+                    borderColor = g.accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Claude AI Status Toggle (/v1/admin/claude)
+        state.claudeStatus?.let { cl ->
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr("مساعد كلود (Workers AI)"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                            Text(
+                                text = "${tr("مواضيع:")} ${cl.topics} · ${tr("أسئلة اليوم:")} ${cl.asked} · ${tr("رصد جديد:")} ${cl.newFlags}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.muted,
+                            )
+                        }
+                        Switch(
+                            checked = cl.ai.on,
+                            enabled = cl.ai.bound,
+                            onCheckedChange = viewModel::toggleClaudeAi,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = g.accentInk,
+                                checkedTrackColor = g.accent,
+                                uncheckedTrackColor = g.panel,
+                                uncheckedBorderColor = g.border,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Pending Subscription Requests (GET/POST /v1/admin/subreq + POST /v1/admin/subreq/clear)
+        if (state.subRequests.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${tr("طلبات الاشتراك المعلّقة")} (${state.subRequests.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    OwnerActionChip(tr("تنظيف المعالَجة"), g.warn) { viewModel.clearProcessedSubRequests() }
+                }
+            }
+            items(state.subRequests, key = { "sub_${it.id}" }) { req ->
+                AlaisaiPanel(
+                    backgroundColor = g.warn.copy(alpha = 0.11f),
+                    borderColor = g.warn.copy(alpha = 0.45f),
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        text = "#${req.id} · ${req.name} (${req.phone})",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = "${req.addon.ifBlank { req.itemname }} · ${req.plan.ifBlank { req.kind }} · ${req.status}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OwnerActionChip(tr("اعتماد"), g.success) { viewModel.updateSubRequest(req.id, status = "approved") }
+                        OwnerActionChip(tr("رفض"), g.warn) { viewModel.updateSubRequest(req.id, status = "rejected") }
+                        OwnerActionChip(tr("حذف"), g.danger) { viewModel.updateSubRequest(req.id, delete = true) }
+                    }
+                }
+            }
+        }
+
+        // Guard Alerts / Escalated Support Requests (GET/POST /v1/admin/guard)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.ReportProblem,
+                            contentDescription = null,
+                            tint = if (state.guardItems.isNotEmpty()) g.warn else g.success,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${tr("صندوق الحارس والدعم")} (${state.guardItems.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                    }
+                    if (state.guardView == "archived" && state.guardItems.isNotEmpty()) {
+                        OwnerActionChip(tr("تفريغ"), g.danger) { viewModel.clearArchivedGuard() }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OwnerFilterPill(tr("جديد"), state.guardView == "new") { viewModel.setGuardFilter(view = "new") }
+                    OwnerFilterPill(tr("المؤرشف"), state.guardView == "archived") { viewModel.setGuardFilter(view = "archived") }
+                    listOf("" to tr("الكل"), "help" to tr("مساعدة"), "claude" to tr("كلود"), "dev" to tr("أجهزة"), "atk" to tr("هجمات")).forEach { (k, lbl) ->
+                        OwnerFilterPill(lbl, state.guardCat == k) { viewModel.setGuardFilter(cat = k) }
+                    }
+                }
+            }
+        }
+
+        if (state.guardItems.isEmpty()) {
+            item {
+                Text(
+                    text = tr("لا توجد بلاغات أو طلبات دعم في هذا القسم."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = g.muted,
+                )
+            }
+        } else {
+            items(state.guardItems, key = { "guard_${it.id}" }) { guard ->
+                val isArchived = state.guardView == "archived" || guard.st == "done" || guard.st == "dismissed"
+                val isNewDevice = guard.kind == "newdevice" || guard.kind == "newdev"
+                val isPwReset = guard.kind == "pwreset"
+                val canApprove = !isArchived && (isNewDevice || isPwReset) &&
+                    (guard.chal.isBlank() || guard.chal == "pending")
+                val borderTint = when {
+                    canApprove -> g.accent.copy(alpha = 0.7f)
+                    guard.sev >= 2 -> g.danger.copy(alpha = 0.6f)
+                    else -> g.border
+                }
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = borderTint,
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        text = "${guard.uname ?: "مستخدم #${guard.uid}"} · ${guard.cat.ifBlank { guard.kind }} (خطورة ${guard.sev})",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    if (isNewDevice || isPwReset) {
+                        val chalLabel = when (guard.chal) {
+                            "ok" -> tr("✅ تم الاعتماد")
+                            "no" -> tr("⛔ مرفوض")
+                            "done" -> tr("✓ تم الدخول والاستخدام")
+                            else -> tr("⏳ بانتظار اعتماد المالك")
+                        }
+                        val chalColor = when (guard.chal) {
+                            "ok", "done" -> g.success
+                            "no" -> g.danger
+                            else -> g.warn
+                        }
+                        Text(
+                            text = chalLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = chalColor,
+                        )
+                    }
+                    if (guard.text.isNotBlank()) {
+                        Text(
+                            text = guard.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.text,
+                        )
+                    }
+                    if (guard.note.isNotBlank()) {
+                        Text(
+                            text = guard.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    }
+                    if (guard.ip.isNotBlank()) {
+                        Text(
+                            text = "IP: ${guard.ip}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.muted,
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (canApprove) {
+                            val approveLabel = if (isPwReset) tr("✅ اعتماد الاستعادة") else tr("✅ اعتماد الجهاز")
+                            OwnerActionChip(approveLabel, g.success) { viewModel.actOnGuard(guard.id, "approve") }
+                            OwnerActionChip(tr("✖ رفض"), g.danger) { viewModel.actOnGuard(guard.id, "deny") }
+                        }
+                        if (state.guardView == "new") {
+                            OwnerActionChip(tr("أرشفة"), g.accent) { viewModel.actOnGuard(guard.id, "archive") }
+                        } else {
+                            OwnerActionChip(tr("استرجاع"), g.accent) { viewModel.actOnGuard(guard.id, "restore") }
+                        }
+                        if (guard.uid > 0 && guard.kind != "support") {
+                            if (guard.ufrozen > System.currentTimeMillis()) {
+                                OwnerActionChip(tr("فك التجميد"), g.success) { viewModel.actOnGuard(guard.id, "unfreeze") }
+                            } else {
+                                OwnerActionChip(tr("تجميد 7 أيام"), g.warn) { viewModel.actOnGuard(guard.id, "freeze", days = 7) }
+                            }
+                            if (guard.ubanned == 1) {
+                                OwnerActionChip(tr("رفع الحظر"), g.success) { viewModel.actOnGuard(guard.id, "unban") }
+                            } else {
+                                OwnerActionChip(tr("حظر"), g.danger) { viewModel.actOnGuard(guard.id, "ban") }
+                            }
+                        }
+                        if (guard.ip.isNotBlank() && guard.kind != "support") {
+                            if (guard.ipuntil > System.currentTimeMillis()) {
+                                OwnerActionChip(tr("فك حظر العنوان"), g.success) { viewModel.actOnGuard(guard.id, "unblockip") }
+                            } else {
+                                OwnerActionChip(tr("حظر العنوان"), g.warn) { viewModel.actOnGuard(guard.id, "blockip") }
+                            }
+                        }
+                        if (guard.hasshot > 0) {
+                            OwnerActionChip(tr("🖼 اللقطة"), g.accent) { viewModel.loadGuardScreenshot(guard.id) }
+                        }
+                        OwnerActionChip(tr("حذف"), g.danger) { viewModel.actOnGuard(guard.id, "delete") }
+                    }
+                }
+            }
+        }
+
+        // Security / Rate-Limit Alerts from eco_audit
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = if (state.alertCount > 0) g.danger else g.success,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${tr("تنبيهات الأمان وتجاوز الحد")} (${state.alertCount})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = g.text,
+                )
+            }
+        }
+
+        if (state.alerts.isEmpty()) {
+            item {
+                Text(
+                    text = tr("لا توجد تنبيهات نشاط غير معتاد حالياً."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = g.muted,
+                )
+            }
+        } else {
+            items(state.alerts, key = { it.id }) { alert ->
+                AlaisaiPanel(
+                    backgroundColor = g.danger.copy(alpha = 0.11f),
+                    borderColor = g.danger.copy(alpha = 0.45f),
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        text = alert.who,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = alert.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                }
+            }
+        }
+
+        // Batch 20: Test Devices Manager (GET/POST /v1/eco/owner/testdev — v2.33.0)
+        if (state.hasOwnerKey) {
+            item {
+                val td = state.testDevStatus
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Devices, contentDescription = null, tint = g.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = tr("🧪 أجهزة الاختبار (مستثناة من الإحصاءات)"),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                    }
+                    Text(
+                        text = "${tr("الموسومة حالياً:")} ${td?.count ?: 0}  ·  ${tr("التلقائية:")} ${td?.auto ?: 0}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    AlaisaiFieldInput(
+                        value = testDevDid,
+                        onValueChange = { testDevDid = it },
+                        placeholder = tr("معرّف الجهاز (did — 16..64 حرفاً)"),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OwnerActionChip(tr("وسم كاختبار"), g.warn) {
+                            viewModel.markTestDevice(testDevDid, isTest = true)
+                            testDevDid = ""
+                        }
+                        OwnerActionChip(tr("إزالة الوسم"), g.success) {
+                            viewModel.markTestDevice(testDevDid, isTest = false)
+                            testDevDid = ""
+                        }
+                        OwnerActionChip(tr("وسم الجلسة الواحدة"), g.accent) {
+                            viewModel.markTestDevicesBulk("oneshot")
+                        }
+                        OwnerActionChip(tr("مسح الوسم التلقائي"), g.danger) {
+                            viewModel.markTestDevicesBulk("clear")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Batch 8: Eco Config Editor (POST /v1/eco/owner/config)
+        if (state.hasOwnerKey) {
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Text(
+                        text = tr("إعدادات الاقتصاد والعمولات"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("عمولة المنصة % (0..90)"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            AlaisaiFieldInput(value = cfgCommission, onValueChange = { cfgCommission = it }, placeholder = "25")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("عمولة الإضافات % (0..90)"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            AlaisaiFieldInput(value = cfgAddonCommission, onValueChange = { cfgAddonCommission = it }, placeholder = "20")
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("أدنى سحب $"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            AlaisaiFieldInput(value = cfgMinPayout, onValueChange = { cfgMinPayout = it }, placeholder = "5")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("حد التحويل $"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            AlaisaiFieldInput(value = cfgXferMax, onValueChange = { cfgXferMax = it }, placeholder = "100")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("اليومي $"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            AlaisaiFieldInput(value = cfgXferDaily, onValueChange = { cfgXferDaily = it }, placeholder = "200")
+                        }
+                    }
+                    AlaisaiPillButton(
+                        text = if (state.financeBusy) tr("جارٍ الحفظ...") else tr("حفظ إعدادات الاقتصاد"),
+                        enabled = !state.financeBusy,
+                        onClick = {
+                            viewModel.updateEcoConfig(
+                                rawCommissionPct = cfgCommission,
+                                rawAddonCommissionPct = cfgAddonCommission,
+                                rawMinPayout = cfgMinPayout,
+                                rawXferMax = cfgXferMax,
+                                rawXferDaily = cfgXferDaily,
+                            )
+                        },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Batch 22: Rewarded Video Ads (upload / url / banner + gift / balance)
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("🎬 إعلانات الفيديو والمكافآت")} (${state.ecoConfig.rewardedAds.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        OwnerActionChip(tr("➕ إضافة إعلان / فيديو"), g.accent) {
+                            editingRewardedAd = null
+                            showRewardedAdDialog = true
+                        }
+                    }
+                    if (state.ecoConfig.rewardedAds.isEmpty()) {
+                        Text(
+                            text = tr("لا توجد إعلانات فيديو مضافة بعد."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    } else {
+                        state.ecoConfig.rewardedAds.forEach { ad ->
+                            AlaisaiPanel(
+                                backgroundColor = g.panel,
+                                borderColor = g.border,
+                                contentPadding = 10.dp,
+                            ) {
+                                Text(
+                                    text = ad.title,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = listOfNotNull(
+                                        ad.sponsor.takeIf { it.isNotBlank() },
+                                        RewardedAdHelper.mediaSummaryLabel(ad),
+                                        "${ad.duration}s",
+                                        RewardedAdHelper.rewardSummaryLabel(ad),
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    OwnerActionChip(tr("تعديل"), g.accent) {
+                                        editingRewardedAd = ad
+                                        showRewardedAdDialog = true
+                                    }
+                                    OwnerActionChip(tr("حذف"), g.danger) {
+                                        viewModel.deleteRewardedAd(ad.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Batch 8: Agents Management (GET/POST /v1/eco/owner/agents + POST /v1/eco/owner/agents/{id})
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("إدارة الوكلاء")} (${state.ownerAgents.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        OwnerActionChip(tr("+ إضافة وكيل"), g.accent) { showAddAgentDialog = true }
+                    }
+                    if (state.ownerAgents.isEmpty()) {
+                        Text(
+                            text = tr("لا يوجد وكلاء مسجّلون حالياً."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    } else {
+                        state.ownerAgents.take(20).forEach { agent ->
+                            AlaisaiPanel(
+                                backgroundColor = g.panel,
+                                borderColor = if (agent.st == "pending") g.warn.copy(alpha = 0.55f) else g.border,
+                                contentPadding = 10.dp,
+                            ) {
+                                Text(
+                                    text = "${agent.name}${if (agent.isVerified) " ✅" else ""} · ${agent.st} (#${agent.id})",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = "${agent.phone}${if (agent.note.isNotBlank()) " · ${agent.note}" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (agent.st != "active") {
+                                        OwnerActionChip(tr("تفعيل"), g.success) { viewModel.actOnOwnerAgent(agent.id, st = "active") }
+                                    } else {
+                                        OwnerActionChip(tr("إيقاف"), g.warn) { viewModel.actOnOwnerAgent(agent.id, st = "off") }
+                                    }
+                                    OwnerActionChip(
+                                        label = if (agent.isVerified) tr("إلغاء التوثيق") else tr("توثيق"),
+                                        tint = g.accent,
+                                    ) { viewModel.actOnOwnerAgent(agent.id, vf = !agent.isVerified) }
+                                    OwnerActionChip(tr("حذف"), g.danger) { viewModel.actOnOwnerAgent(agent.id, del = true) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Batch 8: Financial Ledger & Eco Search (GET /v1/eco/owner/ledger + GET /v1/eco/owner/search)
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("سجل الحركات المالي")} (${state.ownerLedger.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OwnerActionChip(tr("بحث مالي"), g.accent) { showEcoSearch = true }
+                            OwnerActionChip(if (showEcoLedger) tr("إخفاء") else tr("عرض"), g.muted) { showEcoLedger = !showEcoLedger }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AlaisaiFieldInput(
+                            value = ledgerUidInput,
+                            onValueChange = { ledgerUidInput = it },
+                            placeholder = tr("تصفية برقم المستخدم (UID)"),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OwnerActionChip(tr("تصفية"), g.accent) {
+                            viewModel.loadOwnerLedger(ledgerUidInput)
+                            showEcoLedger = true
+                        }
+                    }
+                    if (showEcoLedger) {
+                        if (state.ownerLedger.isEmpty()) {
+                            Text(tr("لا توجد حركات مالية مطابقة."), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                        } else {
+                            state.ownerLedger.take(25).forEach { entry ->
+                                Text(
+                                    text = "#${entry.id} · ${entry.kind} · uid:${entry.uid ?: 0} · ${tr("رصيد:")}${entry.bal}$ · ${tr("أرباح:")}${entry.earn}$${if (entry.meta.isNotBlank()) " · ${entry.meta}" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.text,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Batch 8: R2 Storage Toggle & Read-Only Providers Status (GET/POST /v1/admin/storage + GET /v1/admin/providers)
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Text(
+                        text = tr("التخزين السحابي ومزودو التحقق"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    state.adminStorage?.let { st ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (st.bound) "حاوية R2 مرتبطة (${st.limitMB.r2.toInt()} MB)" else "حاوية R2 غير مرتبطة (D1 فقط: ${st.limitMB.d1.toInt()} MB)",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = if (st.on) tr("مفعّل حالياً") else tr("متوقف"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (st.on) g.success else g.muted,
+                                )
+                            }
+                            Switch(
+                                checked = st.on,
+                                enabled = st.bound,
+                                onCheckedChange = viewModel::toggleR2Storage,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = g.accentInk,
+                                    checkedTrackColor = g.accent,
+                                    uncheckedTrackColor = g.panel,
+                                    uncheckedBorderColor = g.border,
+                                ),
+                            )
+                        }
+                    }
+                    state.adminProviders?.let { pv ->
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OwnerActionChip(
+                                label = "${tr("البريد:")} ${if (pv.email.ready || pv.envMail) tr("جاهز") else tr("غير مهيأ")}",
+                                tint = if (pv.email.ready || pv.envMail) g.success else g.muted,
+                            ) {}
+                            OwnerActionChip(
+                                label = "SMS: ${if (pv.sms.ready) tr("جاهز") else tr("غير مهيأ")}",
+                                tint = if (pv.sms.ready) g.success else g.muted,
+                            ) {}
+                            OwnerActionChip(
+                                label = "Google: ${if (pv.google.ready) tr("جاهز") else tr("غير مهيأ")}",
+                                tint = if (pv.google.ready) g.success else g.muted,
+                            ) {}
+                        }
+                    }
+                }
+            }
+
+            // Batch 8: Admin Users Directory (GET /v1/admin/users)
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("إدارة المستخدمين")} (${state.adminUsers.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OwnerActionChip(tr("تحديث"), g.accent) { viewModel.loadAdminUsers() }
+                            OwnerActionChip(if (showAdminUsers) tr("إخفاء") else tr("عرض"), g.muted) { showAdminUsers = !showAdminUsers }
+                        }
+                    }
+                    if (state.adminReports.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = tr("منشورات عليها بلاغات"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = g.warn,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                state.adminReports.take(10).forEach { r ->
+                                    OwnerActionChip(
+                                        label = "#${r.post} (${r.n}) · ${tr("مسح البلاغات")}",
+                                        tint = g.warn,
+                                    ) { viewModel.clearPostReports(r.post) }
+                                }
+                            }
+                        }
+                    }
+                    if (showAdminUsers) {
+                        state.adminUsers.take(30).forEach { u ->
+                            AlaisaiPanel(
+                                backgroundColor = g.panel,
+                                borderColor = if (u.isBanned) g.danger.copy(alpha = 0.5f) else g.border,
+                                contentPadding = 10.dp,
+                            ) {
+                                Text(
+                                    text = "${u.name} (#${u.id})${if (u.isBanned) " [${tr("محظور")}]" else ""}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(u.ident, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OwnerActionChip(
+                                        label = if (u.isBanned) tr("رفع الحظر") else tr("حظر"),
+                                        tint = if (u.isBanned) g.success else g.warn,
+                                    ) { viewModel.banUser(u.id, unban = u.isBanned) { viewModel.loadAdminUsers() } }
+                                    OwnerActionChip(tr("حذف"), g.danger) {
+                                        viewModel.deleteUser(u.id) { viewModel.loadAdminUsers() }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Batch 12: Real Server Backups (GET /v1/eco/owner/backups)
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("النسخ الاحتياطية على الخادم")} (${state.ownerBackups.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        OwnerActionChip(tr("تحديث"), g.accent) { viewModel.loadOwnerBackups() }
+                    }
+                    if (state.ownerBackups.isEmpty()) {
+                        Text(
+                            text = tr("لا توجد نسخ احتياطية مسجّلة على الخادم حالياً."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    } else {
+                        state.ownerBackups.take(15).forEach { bk ->
+                            val kb = (bk.size / 1024L).coerceAtLeast(1L)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(g.panel)
+                                    .border(BorderStroke(1.dp, g.border), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "#${bk.id} · ${bk.kind.ifBlank { tr("نسخة احتياطية") }}",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = g.text,
+                                    )
+                                    if (bk.ts > 0L) {
+                                        val millis = if (bk.ts < 10_000_000_000L) bk.ts * 1000L else bk.ts
+                                        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                                            .format(java.util.Date(millis))
+                                        Text(stamp, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                    }
+                                }
+                                Text(
+                                    text = "$kb ${tr("ك.ب")}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.accent,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Owner Global Search Dialog (1:1 port of src/ownersearch.js -> /v1/admin/search)
+    if (showSearch) {
+        Dialog(
+            onDismissRequest = {
+                showSearch = false
+                viewModel.clearSearch()
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .clickable {
+                        showSearch = false
+                        viewModel.clearSearch()
+                    }
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
+                    Text(
+                        text = tr("بحث شامل للمالك"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiFieldInput(
+                            value = searchQuery,
+                            onValueChange = {
+                                searchQuery = it
+                                viewModel.runGlobalSearch(it)
+                            },
+                            placeholder = tr("اسم، بريد، رقم، طلب، بلاغ، منشور..."),
+                        )
+                        if (state.searchLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = g.accent)
+                        }
+                        state.searchResults?.let { res ->
+                            if (res.users.isNotEmpty()) {
+                                Text("${tr("الحسابات")} (${res.users.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.users.forEach { u ->
+                                    AlaisaiPanel(backgroundColor = g.panel2, borderColor = g.border, contentPadding = 10.dp) {
+                                        Text("${u.name} (#${u.id}) ${if (u.banned != 0) tr("[محظور]") else ""}", fontWeight = FontWeight.Bold, color = g.text)
+                                        Text(u.ident, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OwnerActionChip(
+                                                label = if (u.banned != 0) tr("رفع الحظر") else tr("حظر"),
+                                                tint = if (u.banned != 0) g.success else g.warn,
+                                            ) { viewModel.banUser(u.id, unban = u.banned != 0) { viewModel.runGlobalSearch(searchQuery) } }
+                                            OwnerActionChip(tr("حذف"), g.danger) { viewModel.deleteUser(u.id) { viewModel.runGlobalSearch(searchQuery) } }
+                                        }
+                                    }
+                                }
+                            }
+                            if (res.subs.isNotEmpty()) {
+                                Text("${tr("طلبات الاشتراك")} (${res.subs.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.subs.forEach { s ->
+                                    AlaisaiPanel(backgroundColor = g.panel2, borderColor = g.border, contentPadding = 10.dp) {
+                                        Text("#${s.id} ${s.name} · ${s.status}", fontWeight = FontWeight.Bold, color = g.text)
+                                        Text("${s.addon} · ${s.plan} · ${s.phone}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                    }
+                                }
+                            }
+                            if (res.guard.isNotEmpty()) {
+                                Text("${tr("رسائل الحارس")} (${res.guard.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.guard.forEach { gr ->
+                                    AlaisaiPanel(backgroundColor = g.panel2, borderColor = g.border, contentPadding = 10.dp) {
+                                        Text("#${gr.id} ${gr.kind} (${gr.st})", fontWeight = FontWeight.Bold, color = g.text)
+                                        Text(gr.text, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                    }
+                                }
+                            }
+                            if (res.posts.isNotEmpty()) {
+                                Text("${tr("المنشورات العامة")} (${res.posts.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.posts.forEach { p ->
+                                    AlaisaiPanel(backgroundColor = g.panel2, borderColor = g.border, contentPadding = 10.dp) {
+                                        Text("#${p.id} ${if (p.hidden != 0) tr("[مخفي]") else ""} ${if (p.rep > 0) "${tr("بلاغات:")} ${p.rep}" else ""}", fontWeight = FontWeight.Bold, color = g.text)
+                                        Text(p.text, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OwnerActionChip(if (p.hidden != 0) tr("إظهار") else tr("إخفاء"), g.accent) {
+                                                viewModel.hidePost(p.id, unhide = p.hidden != 0) { viewModel.runGlobalSearch(searchQuery) }
+                                            }
+                                            OwnerActionChip(tr("حذف"), g.danger) {
+                                                viewModel.deletePost(p.id) { viewModel.runGlobalSearch(searchQuery) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (res.groups.isNotEmpty()) {
+                                Text("${tr("المجموعات")} (${res.groups.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.groups.forEach { grp ->
+                                    Text("• ${grp.name} (#${grp.id})", style = MaterialTheme.typography.bodySmall, color = g.text)
+                                }
+                            }
+                            if (res.users.isEmpty() && res.subs.isEmpty() && res.guard.isEmpty() && res.posts.isEmpty() && res.groups.isEmpty()) {
+                                Text(tr("لا توجد نتائج مطابقة."), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                            }
+                        }
+                    }
+                    AlaisaiPillButton(
+                        text = tr("إغلاق"),
+                        onClick = {
+                            showSearch = false
+                            viewModel.clearSearch()
+                        },
+                        containerColor = g.panel2,
+                        contentColor = g.text,
+                        borderColor = g.border,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    // Reject Payout Note Dialog
+    rejectPayoutId?.let { targetId ->
+        Dialog(
+            onDismissRequest = { rejectPayoutId = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .clickable { rejectPayoutId = null }
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
+                    Text(
+                        text = "${tr("رفض طلب السحب")} #$targetId",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    AlaisaiFieldInput(
+                        value = rejectNote,
+                        onValueChange = { rejectNote = it },
+                        placeholder = tr("سبب الرفض (يراه صاحب الطلب)"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = tr("إلغاء"),
+                            onClick = { rejectPayoutId = null },
+                            containerColor = g.panel2,
+                            contentColor = g.text,
+                            borderColor = g.border,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("رفض وإرجاع المبلغ"),
+                            onClick = {
+                                viewModel.actOnPayout(targetId, "reject", rejectNote)
+                                rejectPayoutId = null
+                            },
+                            enabled = rejectNote.isNotBlank(),
+                            containerColor = g.dangerBtn,
+                            contentColor = Color.White,
+                            borderColor = g.danger,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Add Agent Dialog (POST /v1/eco/owner/agents)
+    if (showAddAgentDialog) {
+        Dialog(
+            onDismissRequest = { showAddAgentDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .clickable { showAddAgentDialog = false }
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
+                    Text(
+                        text = tr("إضافة وكيل معتمد"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    AlaisaiFieldInput(value = agentName, onValueChange = { agentName = it }, placeholder = tr("اسم الوكيل"))
+                    AlaisaiFieldInput(value = agentPhone, onValueChange = { agentPhone = it }, placeholder = tr("رقم الهاتف"))
+                    AlaisaiFieldInput(value = agentUid, onValueChange = { agentUid = it }, placeholder = tr("رقم الحساب (UID اختياري)"))
+                    AlaisaiFieldInput(value = agentNote, onValueChange = { agentNote = it }, placeholder = tr("ملاحظة / مدينة (اختياري)"))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlaisaiPillButton(
+                            text = tr("إلغاء"),
+                            onClick = { showAddAgentDialog = false },
+                            containerColor = g.panel2,
+                            contentColor = g.text,
+                            borderColor = g.border,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("حفظ الوكيل"),
+                            onClick = {
+                                viewModel.upsertOwnerAgent(
+                                    name = agentName,
+                                    phone = agentPhone,
+                                    rawUid = agentUid,
+                                    note = agentNote,
+                                    status = "active",
+                                    onDone = {
+                                        agentName = ""
+                                        agentPhone = ""
+                                        agentUid = ""
+                                        agentNote = ""
+                                        showAddAgentDialog = false
+                                    },
+                                )
+                            },
+                            enabled = agentName.isNotBlank() && agentPhone.isNotBlank(),
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Eco Financial Search Dialog (GET /v1/eco/owner/search)
+    if (showEcoSearch) {
+        Dialog(
+            onDismissRequest = {
+                showEcoSearch = false
+                viewModel.clearEcoSearch()
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .clickable {
+                        showEcoSearch = false
+                        viewModel.clearEcoSearch()
+                    }
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
+                    Text(
+                        text = tr("بحث مالي شامل"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiFieldInput(
+                            value = ecoSearchQuery,
+                            onValueChange = {
+                                ecoSearchQuery = it
+                                viewModel.searchOwnerEco(it)
+                            },
+                            placeholder = tr("معرّف، اسم، مرجع كرت، رقم سحب..."),
+                        )
+                        if (state.ecoSearchLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = g.accent)
+                        }
+                        state.ecoSearchResults?.let { res ->
+                            if (res.users.isNotEmpty()) {
+                                Text("${tr("محافظ")} (${res.users.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.users.forEach { u ->
+                                    Text("• #${u.id} ${u.name} · ${tr("رصيد")} ${u.bal}$ · ${tr("أرباح:")} ${u.earn}$", style = MaterialTheme.typography.labelSmall, color = g.text)
+                                }
+                            }
+                            if (res.cards.isNotEmpty()) {
+                                Text("${tr("كروت")} (${res.cards.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.cards.forEach { c ->
+                                    Text("• ${c.ref} (${c.pkgname}) ${c.price}$ ${if (c.isRevoked) tr("[ملغى]") else if (c.isUsed) tr("[مستخدم]") else tr("[متاح]")}", style = MaterialTheme.typography.labelSmall, color = g.text)
+                                }
+                            }
+                            if (res.payouts.isNotEmpty()) {
+                                Text("${tr("سحوبات")} (${res.payouts.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.payouts.forEach { p ->
+                                    Text("• #${p.id} ${p.amt}$ · ${p.method} · ${p.st}", style = MaterialTheme.typography.labelSmall, color = g.text)
+                                }
+                            }
+                            if (res.ledger.isNotEmpty()) {
+                                Text("${tr("حركات")} (${res.ledger.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                                res.ledger.forEach { l ->
+                                    Text("• #${l.id} ${l.kind} · uid:${l.uid ?: 0} · ${l.bal}$", style = MaterialTheme.typography.labelSmall, color = g.text)
+                                }
+                            }
+                            if (res.users.isEmpty() && res.cards.isEmpty() && res.payouts.isEmpty() && res.ledger.isEmpty()) {
+                                Text(tr("لا توجد نتائج مالية مطابقة."), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                            }
+                        }
+                    }
+                    AlaisaiPillButton(
+                        text = tr("إغلاق"),
+                        onClick = {
+                            showEcoSearch = false
+                            viewModel.clearEcoSearch()
+                        },
+                        containerColor = g.panel2,
+                        contentColor = g.text,
+                        borderColor = g.border,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showRewardedAdDialog) {
+        RewardedAdEditorDialog(
+            initial = editingRewardedAd,
+            busy = state.financeBusy,
+            onDismiss = {
+                showRewardedAdDialog = false
+                editingRewardedAd = null
+            },
+            onSave = { draft ->
+                viewModel.saveRewardedAd(draft) {
+                    showRewardedAdDialog = false
+                    editingRewardedAd = null
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun OwnerFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    Text(
+        text = label,
+        color = if (selected) g.accentInk else g.text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) g.accent else g.panel2)
+            .border(BorderStroke(1.dp, if (selected) g.accent else g.border), RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun OwnerActionChip(
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        color = tint,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .border(BorderStroke(1.dp, tint.copy(alpha = 0.4f)), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun StatKpiCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val g = LocalAlaisaiGlass.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(g.panel2)
+            .border(BorderStroke(1.dp, accent.copy(alpha = 0.4f)), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = accent,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = g.muted,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RewardedAdEditorDialog(
+    initial: EcoRewardedAdDto?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (EcoRewardedAdDto) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var sponsor by remember(initial?.id) { mutableStateOf(initial?.sponsor.orEmpty()) }
+    var mediaMode by remember(initial?.id) { mutableStateOf(RewardedAdHelper.normalizeMediaMode(initial?.mediaMode.orEmpty())) }
+    var videoUrl by remember(initial?.id) { mutableStateOf(initial?.videoUrl.orEmpty()) }
+    var videoName by remember(initial?.id) { mutableStateOf(initial?.videoName.orEmpty()) }
+    var durationText by remember(initial?.id) {
+        mutableStateOf((initial?.duration ?: RewardedAdHelper.DEFAULT_DURATION_SEC).toString())
+    }
+    var rewardType by remember(initial?.id) { mutableStateOf(RewardedAdHelper.normalizeRewardType(initial?.rewardType.orEmpty())) }
+    var giftId by remember(initial?.id) { mutableStateOf(initial?.giftId.orEmpty()) }
+    var amountText by remember(initial?.id) {
+        mutableStateOf(if ((initial?.amount ?: 0.0) > 0.0) initial?.amount.toString() else "0.50")
+    }
+    var rewardLabel by remember(initial?.id) { mutableStateOf(initial?.rewardLabel.orEmpty()) }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val resolvedName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment.orEmpty().ifBlank { "video.mp4" } }
+            videoName = resolvedName.take(RewardedAdHelper.MAX_VIDEO_NAME_LEN)
+            mediaMode = "upload"
+        }
+    }
+
+    val urlInvalid = mediaMode == "url" && videoUrl.isNotBlank() && !RewardedAdHelper.isValidVideoUrl(videoUrl)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        AlaisaiDialogFrame {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (initial == null) tr("إضافة إعلان فيديو") else tr("تعديل إعلان الفيديو"),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = g.text,
+                )
+                AlaisaiFieldInput(value = title, onValueChange = { title = it }, placeholder = tr("عنوان الإعلان"))
+                AlaisaiFieldInput(value = sponsor, onValueChange = { sponsor = it }, placeholder = tr("اسم الراعي (اختياري)"))
+
+                Text(tr("نوع الوسائط"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "upload" to tr("🎥 رفع فيديو"),
+                        "url" to tr("🔗 رابط فيديو"),
+                        "banner" to tr("🖼️ بطاقة إعلان"),
+                    ).forEach { (mode, label) ->
+                        OwnerFilterPill(label = label, selected = mediaMode == mode) { mediaMode = mode }
+                    }
+                }
+
+                when (mediaMode) {
+                    "upload" -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OwnerActionChip(tr("اختيار ملف فيديو"), g.accent) { videoPicker.launch("video/*") }
+                            Text(
+                                text = videoName.ifBlank { tr("لم يتم اختيار ملف فيديو") },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (videoName.isNotBlank()) g.success else g.muted,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        AlaisaiFieldInput(
+                            value = videoUrl,
+                            onValueChange = { videoUrl = it },
+                            placeholder = tr("رابط الفيديو HTTPS بعد الرفع (اختياري)"),
+                        )
+                    }
+                    "url" -> {
+                        AlaisaiFieldInput(
+                            value = videoUrl,
+                            onValueChange = { videoUrl = it },
+                            placeholder = "https://example.com/ad.mp4",
+                        )
+                        if (urlInvalid) {
+                            Text(
+                                text = tr("يجب أن يبدأ رابط الفيديو بـ https://"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.danger,
+                            )
+                        }
+                    }
+                }
+
+                AlaisaiFieldInput(
+                    value = durationText,
+                    onValueChange = { durationText = it.filter(Char::isDigit).take(3) },
+                    placeholder = tr("مدة المشاهدة بالثواني (3..120)"),
+                )
+
+                Text(tr("نوع المكافأة"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OwnerFilterPill(label = tr("هدية مجانية"), selected = rewardType == "gift") { rewardType = "gift" }
+                    OwnerFilterPill(label = tr("رصيد محفظة"), selected = rewardType == "balance") { rewardType = "balance" }
+                }
+
+                if (rewardType == "gift") {
+                    AlaisaiFieldInput(value = giftId, onValueChange = { giftId = it }, placeholder = tr("معرّف الهدية (اختياري)"))
+                } else {
+                    AlaisaiFieldInput(value = amountText, onValueChange = { amountText = it }, placeholder = tr("قيمة المكافأة $"))
+                }
+                AlaisaiFieldInput(value = rewardLabel, onValueChange = { rewardLabel = it }, placeholder = tr("وصف المكافأة (اختياري)"))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    AlaisaiPillButton(
+                        text = tr("إلغاء"),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(
+                        text = if (busy) tr("جارٍ الحفظ...") else tr("حفظ الإعلان"),
+                        enabled = !busy && title.isNotBlank() && !urlInvalid,
+                        onClick = {
+                            val dur = RewardedAdHelper.normalizeDurationSeconds(
+                                durationText.toIntOrNull() ?: RewardedAdHelper.DEFAULT_DURATION_SEC,
+                            )
+                            val amt = amountText.trim().toDoubleOrNull() ?: 0.0
+                            onSave(
+                                EcoRewardedAdDto(
+                                    id = initial?.id ?: RewardedAdHelper.generateAdId(),
+                                    title = title.trim(),
+                                    sponsor = sponsor.trim(),
+                                    mediaMode = mediaMode,
+                                    videoUrl = videoUrl.trim(),
+                                    videoName = videoName.trim(),
+                                    duration = dur,
+                                    rewardType = rewardType,
+                                    giftId = giftId.trim(),
+                                    amount = amt,
+                                    rewardLabel = rewardLabel.trim(),
+                                ),
+                            )
+                        },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,87 @@
+package io.github.bakil309275.alaisai.core.network
+
+import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
+import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RewardedAdHelperTest {
+
+    @Test
+    fun id_and_videoUrl_validation_matchEcoJs() {
+        assertTrue(RewardedAdHelper.isValidAdId("rad-101_a"))
+        assertFalse(RewardedAdHelper.isValidAdId(""))
+        assertFalse(RewardedAdHelper.isValidAdId("bad id!"))
+        assertFalse(RewardedAdHelper.isValidAdId("x".repeat(41)))
+
+        assertTrue(RewardedAdHelper.isValidVideoUrl("https://cdn.example.com/ad.mp4"))
+        assertFalse(RewardedAdHelper.isValidVideoUrl("http://insecure.example.com/ad.mp4"))
+        assertFalse(RewardedAdHelper.isValidVideoUrl("javascript:alert(1)"))
+        assertFalse(RewardedAdHelper.isValidVideoUrl(""))
+    }
+
+    @Test
+    fun sanitizeRewardedAd_clampsDurationAndDropsInvalidUrls() {
+        val raw = EcoRewardedAdDto(
+            id = "rad-1",
+            title = "  عرض الصيف  ",
+            sponsor = "  متجر النور ",
+            mediaMode = "url",
+            videoUrl = "http://not-https.example.com/v.mp4",
+            videoName = "should-clear.mp4",
+            duration = 999,
+            rewardType = "balance",
+            amount = 1.236,
+        )
+        val clean = RewardedAdHelper.sanitizeRewardedAd(raw)
+        assertNotNull(clean)
+        assertEquals("عرض الصيف", clean?.title)
+        assertEquals("متجر النور", clean?.sponsor)
+        assertEquals("", clean?.videoUrl)
+        assertEquals("", clean?.videoName)
+        assertEquals(120, clean?.duration)
+        assertEquals(1.24, clean?.amount ?: 0.0, 0.001)
+        assertEquals("1.24$", clean?.rewardLabel)
+
+        assertNull(RewardedAdHelper.sanitizeRewardedAd(raw.copy(id = "bad id")))
+        assertNull(RewardedAdHelper.sanitizeRewardedAd(raw.copy(title = "   ")))
+    }
+
+    @Test
+    fun sanitizeRewardedAd_uploadMode_preservesVideoNameAndSummary() {
+        val ad = EcoRewardedAdDto(
+            id = "rad-up",
+            title = "فيديو ترويجي",
+            mediaMode = "upload",
+            videoName = "promo.mp4",
+            videoUrl = "https://cdn.example.com/promo.mp4",
+            duration = 1,
+            rewardType = "gift",
+            giftId = "g-1",
+        )
+        val clean = requireNotNull(RewardedAdHelper.sanitizeRewardedAd(ad))
+        assertEquals(3, clean.duration)
+        assertEquals("promo.mp4", clean.videoName)
+        assertEquals("🎥 promo.mp4", RewardedAdHelper.mediaSummaryLabel(clean))
+        assertEquals("هدية مجانية", RewardedAdHelper.rewardSummaryLabel(clean))
+
+        val urlAd = ad.copy(mediaMode = "url", videoUrl = "https://cdn.example.com/a.mp4")
+        assertEquals("🔗 رابط فيديو", RewardedAdHelper.mediaSummaryLabel(urlAd))
+
+        val bannerAd = ad.copy(mediaMode = "banner")
+        assertEquals("🖼️ بطاقة إعلان", RewardedAdHelper.mediaSummaryLabel(bannerAd))
+    }
+
+    @Test
+    fun sanitizeRewardedAdsList_filtersInvalidAndCapsAt60() {
+        val list = (1..65).map { idx ->
+            EcoRewardedAdDto(id = "rad-$idx", title = "إعلان $idx")
+        } + EcoRewardedAdDto(id = "invalid!", title = "drop")
+        val sanitized = RewardedAdHelper.sanitizeRewardedAdsList(list)
+        assertEquals(60, sanitized.size)
+    }
+}

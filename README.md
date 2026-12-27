@@ -1,43 +1,32 @@
-# العيسائي برو (Alaisai OS Pro)
+# Alaisai OS Pro — Native Android (`Alaisai_OS_Pro_Native`)
 
-سطح مكتب تطبيقات يعمل في المتصفح ودون اتصال (PWA)، بياناتك عندك وحدك.
+**مستودع Android Native مستقل** مبني بالكامل بـ **Kotlin + Jetpack Compose + Material 3 (RTL) + Hilt + Room + Paging 3 + Media3/ExoPlayer + WorkManager + FCM**.
 
-## التشغيل
-```bash
-python3 -m http.server 8765   # ثم افتح http://localhost:8765
-```
-(ميزات التشفير وService Worker تتطلب HTTPS أو localhost.)
+> **تنبيه الاستقلالية:** هذا المستودع (`https://github.com/bakil309275-cell/Alaisai_OS_Pro_Native`) نسخة **Native مستقلة** عن المستودع الأصلي (`Alaisai_OS_Pro`)، ومحتوى مجلد `/android-native/` هنا يمثّل **جذر المستودع مباشرةً**.
 
-## الميزات
-- **الإضافات الحقيقية**: مجلد (`manifest.json` + `index.html` + `main.js` + `style.css`) يتحوّل إلى تطبيق على سطح المكتب يعمل في بيئة معزولة، ويستخدم واجهة `Alaisai` (`toast/get/set/remove/keys`). تصدير/استيراد كملف `.alaisai-addon.json`.
-- **متجر الإضافات**: النظام نظيف لا يشحن إضافات؛ يعرض ما تنشره في `addons/<الاسم>/` (أي اسم بأي لغة، ومجلدات متداخلة). شغّل `node tools/build-catalog.mjs`، فتصل لكل المستخدمين مع تحديثاتها.
-- **مزامنة GitHub**: نسخة مشفّرة (AES-GCM) في مستودع خاص، يدوية أو تلقائية، مع كشف التعارضات.
-- **الأمان**: كلمة مرور مجزّأة، sandbox لكل تطبيق، نسخ احتياطي دوّار ومشفّر.
-- **PWA/المتاجر**: انظر [`STORE_GUIDE.md`](STORE_GUIDE.md).
+- **Package / Application ID:** `io.github.bakil309275.alaisai`
+- **الإصدار المرجعي:** `2.33.2` (`versionName = 2.33.2-native-alpha1`, `versionCode = 23320`)
+- **Firebase Project:** `Alaisai-Pro` (FCM بدلاً من Web Push)
+- **مواءمة المرجع:** يتطابق `src/version.js` في النسخة المرجعية الحالية عند `2.33.2`.
+- **مطابقة `push.js`:** ملف `tools/worker/push.js` (`71` سطراً) متوفر في النسخة المرجعية وتطابقه واجهة `PushApi.kt` حرفياً (يلزم فقط أسرار Firebase للتسليم الحي).
 
-## كتابة إضافة
-```js
-// main.js داخل الإضافة
-const n = ((await Alaisai.get("opens")) || 0) + 1;   // تخزين خاص بالإضافة (256KB)
-await Alaisai.set("opens", n);
-Alaisai.toast("أهلاً");                               // إشعار
-Alaisai.env.theme;                                    // "dark" | "light"
-```
-متغيرات CSS جاهزة: `--bg --fg --muted --card --line --accent --accent-fg --danger`.
+## الوحدات الـ 13 المربوطة داخل `:app`
+- **النواة (`:core:*`):** `:core:design` (`Tajawal` + `AlaisaiI18n` `RTL`/`LTR` — **1,175** مفتاح ترجمة فريداً)، `:core:security` (Android Keystore + Google Tink `1.16.0` + DataStore + `AlaisaiCryptoEngine` PBKDF2 `600k` / `alaisai-backup v2` + `NativeUpdateEngine` + `AppVersionInfo`)، `:core:network` (**126** دالة Retrofit + `DeviceVerificationLogic` + `ProfileParityHelper` + `Batch20ParityHelper` + `RewardedAdHelper` + `RelayFailoverInterceptor`)، `:core:database` (Room `v3` — 12 جدولاً + `MIGRATION_2_3`)، `:core:media` (Media3/ExoPlayer + `GlobalPipController` للنافذة العائمة فوق التطبيق وزر الرئيسية + كاش محلي + `ResumableUploadEngine` + `UploadWorkScheduler`).
+- **الميزات (`:feature:*`):** `:feature:feed` (الموجز + `ChatModels`/`ChatController`/`ChatScreen`)، `:feature:wallet` (المحفظة، الهدايا، الوكلاء، الإعلانات الممولة والمكافآت وإعلانات الفيديو، المتجر والباقات المدفوعة `v1/eco/spend`)، `:feature:owner` (الرقابة واعتماد أجهزة الدخول الجديدة `newdevice`، صندوق الوارد الكامل `v1/inbox`، أجهزة الاختبار `testdev`، إعلانات الفيديو والمكافآت، مسح البلاغات، النسخ الاحتياطية على الخادم، الاقتصاد، طباعة الكروت A4 PDF)، `:feature:explorer` (المستكشف + شجرة 5 مستويات + `SafeZipExtractor`)، `:feature:addons` (`AddonPackageValidator` + `VaultStorageEngine` + `Native Plugin SDK v1`)، `:feature:sync` (GitHub / GitFlash × سحابة العيسائي / RepoAddons + `MultiCloudHub` + متصفح WebDAV وSAF + `MirrorPolicyEngine` + `SyncWorkScheduler`)، `:feature:compat-runtime` (`WebViewAssetLoader` المعزول لتشغيل الإضافات القديمة فقط).
 
-## الاختبارات
-```bash
-node tests/run.mjs                      # وحدات
-python3 -m http.server 8765 &           # ثم:
-python3 tests/e2e.py                    # المتصفح: الأساسيات والأمان
-python3 tests/e2e2.py                   # الإضافات والمتجر والمزامنة (GitHub وهمي)
-python3 tests/audit.py                  # تثبيت، SEO، وصول، أداء
-```
+## البناء والاختبارات عبر GitHub Actions
+توجد **3** مسارات عمل جاهزة داخل `.github/workflows/`:
+1. **`.github/workflows/android-ci.yml`** — يعمل تلقائياً عند `push` / `pull_request` / `workflow_dispatch`:
+   - يحرس خلو `gradle/libs.versions.toml` من التبعيات غير المستقرة (`alpha`/`beta`/`rc`) ومن مراجع `security-crypto` المهملة.
+   - يجمّع `:app` والوحدات الـ 13، ويشغّل `lintDebug`، ويتحقق صراحةً من تقارير XML لحزم الاختبار الـ **33** كافة (بما فيها `RewardedAdHelperTest` و`AlaisaiCloudGitFlashEngineTest` و`Batch20ParityHelperTest` و`ProfileParityHelperTest` و`DeviceVerificationLogicTest` و`GlobalPipGeometryAndControllerTest` و`MockWebServer` للعقود واعتماد المالك و`RelayFailover` وWebDAV وAlaisai Cloud وGitHub/GitFlash واختبارات المتجر والمكافآت وطباعة الكروت A4 — انظر [`TEST_PARITY_MAP.md`](./TEST_PARITY_MAP.md)).
+2. **`.github/workflows/native-apk.yml`** — بناء APK (`debug` أو `release` موقّع + `.aab`) ورفع المخرج كـ Artifact باسم `alaisai-native-android`.
+3. **`.github/workflows/native-screenshots.yml`** — تشغيل اختبارات واجهة Compose التفاعلية **`AlaisaiComposeUiInteractionTest`** (Robolectric، دون محاكي) + تسجيل **19** لقطة Compose حقيقية عبر Roborazzi + Robolectric (الوضع الداكن والفاتح، جوال وعريض، عربي `RTL` وإنجليزي `LTR`، بالإضافة إلى `s16` لرأس المنصة المضغوط و`s17` لشريط زمن الفيديو `LTR` و`s18` لسياسة الخصوصية و`s19` لدليل حذف الحساب).
 
-## الهيكل
-`index.html` · `assets/{css,fonts,images,screenshots}` · `src/*.js` · `catalog/` · `tools/` · `store/` · `tests/` · `.github/workflows/`
+### الأسرار المطلوبة في GitHub Secrets (لا تُرفع في Git أبداً)
+- `FIREBASE_GOOGLE_SERVICES_B64`: ملف `app/google-services.json` مرمّزاً بـ Base64 (يُفكّ مؤقتاً أثناء البناء ثم يُحذف).
+- لإصدارات `release` الموقّعة: `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 
-## الإضافات والمستودع (v2.2)
-- **من التطبيق إلى المستودع:** مع كل مزامنة تُنشر ملفات إضافاتك (غير المشفّرة) في `addons/<الاسم>/`. يمكن إيقاف ذلك من لوحة المزامنة.
-- **من المستودع إلى التطبيق:** ضع مجلداً فيه `manifest.json` و`index.html` داخل `addons/<الاسم>/` فيظهر في «متجر الإضافات» بشارة «جديد».
-- **لكل من ينزّل التطبيق:** عند الدفع إلى `main` يبني سير النشر الكتالوج العام من `catalog/src` و`addons/` تلقائياً.
+## التشغيل محلياً عبر Android Studio
+- افتح جذر المستودع مباشرةً في Android Studio (JDK 17، Android SDK 35+، `minSdk = 24`, `targetSdk = 35`).
+- راجع الوثائق المرجعية: [`BASELINE.md`](./BASELINE.md) · [`PARITY_MATRIX.md`](./PARITY_MATRIX.md) · [`CHANGELOG.md`](./CHANGELOG.md) · [`TEST_PARITY_MAP.md`](./TEST_PARITY_MAP.md) · [`NATIVE_PLUGIN_SDK.md`](./NATIVE_PLUGIN_SDK.md).
+- أبقِ `FCM_SERVICE_ACCOUNT` حصراً في أسرار Cloudflare Worker.
