@@ -1,0 +1,400 @@
+name: Android Native CI
+
+on:
+  push:
+    branches: ['main', 'master']
+  pull_request:
+    branches: ['main', 'master']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Detect project directory
+        id: proj
+        run: |
+          SETTINGS=$(find . -maxdepth 4 -name "settings.gradle.kts" -not -path "*/.git/*" | sort | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::لم يُعثر على ملف settings.gradle.kts في المستودع."
+            exit 1
+          fi
+          PROJ_DIR=$(dirname "$SETTINGS")
+          PROJ_DIR="${PROJ_DIR#./}"
+          [ -z "$PROJ_DIR" ] && PROJ_DIR="."
+          echo "dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+          echo "✓ مشروع Gradle في: $PROJ_DIR"
+
+      - name: Guard against alpha/beta/rc dependencies in libs.versions.toml
+        run: |
+          TOML="${{ steps.proj.outputs.dir }}/gradle/libs.versions.toml"
+          if grep -niE -- '-(alpha|beta|rc)[0-9]*' "$TOML"; then
+            echo "::error::تم اكتشاف تبعية غير مستقرة (alpha/beta/rc) في libs.versions.toml!"
+            exit 1
+          fi
+          echo "✓ جميع الإصدارات في libs.versions.toml مستقرة (لا توجد alpha/beta/rc)"
+
+      - name: Guard against deprecated security-crypto imports
+        run: |
+          python3 - "${{ steps.proj.outputs.dir }}" <<'PY'
+          import os, re, sys
+
+          proj = sys.argv[1]
+          CODE_PAT = re.compile(
+              r'androidx\.security\.crypto|androidx\.security:security-crypto|EncryptedSharedPreferences|\bMasterKey\b|security-crypto|securityCrypto'
+          )
+          STRING_PAT = re.compile(
+              r'androidx\.security\.crypto|androidx\.security:security-crypto'
+          )
+
+          def strip_comments_kt(src):
+              """Return (code_only, string_literals) preserving line numbers."""
+              code, strings = [], []
+              i, n, line = 0, len(src), 1
+              block_depth = 0
+              while i < n:
+                  ch = src[i]
+                  nxt = src[i:i+2]
+                  if block_depth > 0:
+                      if nxt == '/*':
+                          block_depth += 1
+                          i += 2
+                      elif nxt == '*/':
+                          block_depth -= 1
+                          i += 2
+                      else:
+                          if ch == '\n':
+                              code.append('\n')
+                              line += 1
+                          i += 1
+                      continue
+                  if nxt == '//':
+                      while i < n and src[i] != '\n':
+                          i += 1
+                      continue
+                  if nxt == '/*':
+                      block_depth = 1
+                      i += 2
+                      continue
+                  if src[i:i+3] == '"""':
+                      start_line = line
+                      i += 3
+                      buf = []
+                      while i < n and src[i:i+3] != '"""':
+                          if src[i] == '\n':
+                              code.append('\n')
+                              line += 1
+                          buf.append(src[i])
+                          i += 1
+                      strings.append((start_line, ''.join(buf)))
+                      code.append('""')
+                      i += 3
+                      continue
+                  if ch == '"':
+                      start_line = line
+                      i += 1
+                      buf = []
+                      while i < n and src[i] != '"':
+                          if src[i] == '\\' and i + 1 < n:
+                              buf.append(src[i:i+2])
+                              if src[i+1] == '\n':
+                                  code.append('\n')
+                                  line += 1
+                              i += 2
+                              continue
+                          if src[i] == '\n':
+                              code.append('\n')
+                              line += 1
+                          buf.append(src[i])
+                          i += 1
+                      strings.append((start_line, ''.join(buf)))
+                      code.append('""')
+                      i += 1
+                      continue
+                  if ch == "'":
+                      i += 1
+                      while i < n and src[i] != "'":
+                          if src[i] == '\\' and i + 1 < n:
+                              i += 2
+                              continue
+                          if src[i] == '\n':
+                              code.append('\n')
+                              line += 1
+                          i += 1
+                      code.append("''")
+                      i += 1
+                      continue
+                  if ch == '\n':
+                      line += 1
+                  code.append(ch)
+                  i += 1
+              return ''.join(code), strings
+
+          def strip_comments_toml(src):
+              out = []
+              for raw in src.splitlines():
+                  in_sq = in_dq = False
+                  esc = False
+                  buf = []
+                  for ch in raw:
+                      if esc:
+                          buf.append(ch)
+                          esc = False
+                          continue
+                      if ch == '\\' and in_dq:
+                          buf.append(ch)
+                          esc = True
+                          continue
+                      if ch == '"' and not in_sq:
+                          in_dq = not in_dq
+                      elif ch == "'" and not in_dq:
+                          in_sq = not in_sq
+                      elif ch == '#' and not in_sq and not in_dq:
+                          break
+                      buf.append(ch)
+                  out.append(''.join(buf))
+              return '\n'.join(out)
+
+          hits = []
+          for root, dirs, files in os.walk(proj):
+              dirs[:] = [d for d in dirs if d not in {'build', '.gradle', '.git', '.idea'}]
+              for fn in sorted(files):
+                  ext = os.path.splitext(fn)[1].lower()
+                  if ext not in {'.kt', '.kts', '.toml'}:
+                      continue
+                  path = os.path.join(root, fn)
+                  src = open(path, encoding='utf-8').read()
+                  if ext == '.toml':
+                      cleaned = strip_comments_toml(src)
+                      for idx, ln in enumerate(cleaned.splitlines(), 1):
+                          if CODE_PAT.search(ln):
+                              hits.append(f"{path}:{idx}: {ln.strip()}")
+                  elif ext == '.kts':
+                      code, strings = strip_comments_kt(src)
+                      for idx, ln in enumerate(code.splitlines(), 1):
+                          if CODE_PAT.search(ln):
+                              hits.append(f"{path}:{idx}: {ln.strip()}")
+                      for sline, sval in strings:
+                          if CODE_PAT.search(sval):
+                              hits.append(f"{path}:{sline}: (string) {sval.strip()}")
+                  else:
+                      code, strings = strip_comments_kt(src)
+                      for idx, ln in enumerate(code.splitlines(), 1):
+                          if CODE_PAT.search(ln):
+                              hits.append(f"{path}:{idx}: {ln.strip()}")
+                      for sline, sval in strings:
+                          if STRING_PAT.search(sval):
+                              hits.append(f"{path}:{sline}: (string) {sval.strip()}")
+
+          if hits:
+              for h in hits:
+                  print(h)
+              print("::error::تم اكتشاف استخدام فعلي لمكتبة security-crypto المهملة!")
+              sys.exit(1)
+          print("✓ لا يوجد أي استخدام فعلي لمكتبة security-crypto المهملة (مع استثناء التعليقات التوثيقية ونصوص سجل التغييرات)")
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify Android SDK 35 & write local.properties
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "::error::لم يُعثر على Android SDK في $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_DIR" > "${{ steps.proj.outputs.dir }}/local.properties"
+
+          if [ ! -d "$SDK_DIR/platforms/android-35" ] || [ ! -d "$SDK_DIR/build-tools/35.0.0" ]; then
+            SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | sort -V | tail -n 1)
+            [ -z "$SDKMANAGER" ] && SDKMANAGER=$(command -v sdkmanager || true)
+            [ -z "$SDKMANAGER" ] && { echo "::error::لم يُعثر على sdkmanager"; exit 1; }
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Configure Maven Central mirror (prevent HTTP 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def fix = { repo ->
+            if (repo instanceof MavenArtifactRepository) {
+              def u = repo.url.toString()
+              if (u.startsWith('https://repo.maven.apache.org/maven2') || u.startsWith('https://repo1.maven.org/maven2')) {
+                repo.url = mirror
+              }
+            }
+          }
+          gradle.beforeSettings { it.pluginManagement.repositories.configureEach(fix) }
+          gradle.allprojects {
+            buildscript.repositories.configureEach(fix)
+            repositories.configureEach(fix)
+          }
+          EOF
+
+      - name: Verify Gradle modules, Unit Tests, and Lint
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          LOG_FILE="$RUNNER_TEMP/ci-gradle.log"
+          set +e
+          gradle projects :core:security:testDebugUnitTest :core:network:testDebugUnitTest \
+            :feature:addons:testDebugUnitTest \
+            :feature:compat-runtime:testDebugUnitTest :feature:sync:testDebugUnitTest \
+            :core:media:testDebugUnitTest :feature:explorer:testDebugUnitTest \
+            :feature:feed:testDebugUnitTest :feature:wallet:testDebugUnitTest \
+            :feature:owner:testDebugUnitTest \
+            :core:database:compileDebugKotlin :core:media:compileDebugKotlin \
+            :feature:feed:compileDebugKotlin :feature:wallet:compileDebugKotlin \
+            :feature:owner:compileDebugKotlin \
+            :app:lintDebug :core:security:lintDebug :core:media:lintDebug \
+            :feature:addons:lintDebug :feature:compat-runtime:lintDebug \
+            :feature:sync:lintDebug :feature:explorer:lintDebug \
+            :feature:feed:lintDebug :feature:wallet:lintDebug \
+            :feature:owner:lintDebug \
+            :feature:explorer:compileDebugKotlin :feature:addons:compileDebugKotlin \
+            :feature:sync:compileDebugKotlin :feature:compat-runtime:compileDebugKotlin \
+            :app:compileDebugKotlin \
+            --no-daemon --console=plain --max-workers=2 --stacktrace 2>&1 | tee "$LOG_FILE"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$STATUS" -ne 0 ]; then
+            echo ""
+            echo "===================================================="
+            echo "=== ملخص فشل CI (للقراءة السريعة من الجوال) ==="
+            echo "===================================================="
+            grep -nE "(^FAILURE:|^e: |^error:|^> Task .* FAILED|^\* What went wrong:|^Caused by:|^Execution failed for task| > .* FAILED$|AssertionError|Expected |Actual |: Error:)" "$LOG_FILE" | head -n 80 || tail -n 80 "$LOG_FILE"
+            for LINT_TXT in $(find . -path '*/build/reports/lint-results-*.txt' 2>/dev/null | sort); do
+              if grep -qE ": Error:" "$LINT_TXT" 2>/dev/null; then
+                echo "--- Lint Errors: $LINT_TXT ---"
+                grep -nE -A 2 ": Error:" "$LINT_TXT" | head -n 60
+              fi
+            done
+            echo "===================================================="
+            exit "$STATUS"
+          fi
+
+      - name: Verify Native Plugin SDK test suite executed
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          REPORT="feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.sdk.NativePluginSdkTest.xml"
+          if [ ! -f "$REPORT" ]; then
+            echo "::error::لم يُعثر على تقرير اختبارات Native Plugin SDK: $REPORT"
+            exit 1
+          fi
+          echo "✓ تم تشغيل وتمرير اختبارات Native Plugin SDK وlint بنجاح"
+
+      - name: Verify Multi-Cloud Hub test suite executed
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          REPORT="feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.MultiCloudHubTest.xml"
+          if [ ! -f "$REPORT" ]; then
+            echo "::error::لم يُعثر على تقرير اختبارات MultiCloudHubTest: $REPORT"
+            exit 1
+          fi
+          echo "✓ تم تشغيل وتمرير اختبارات Multi-Cloud Hub (9c) بنجاح"
+
+      - name: Verify Upload & Media State test suite executed
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          REPORT="core/media/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.media.UploadAndMediaStateTest.xml"
+          if [ ! -f "$REPORT" ]; then
+            echo "::error::لم يُعثر على تقرير اختبارات UploadAndMediaStateTest: $REPORT"
+            exit 1
+          fi
+          echo "✓ تم تشغيل وتمرير اختبارات UploadAndMediaStateTest (الدفعة 8) بنجاح"
+
+      - name: Verify Explorer & Tools test suite executed
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          REPORT="feature/explorer/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.explorer.ExplorerAndToolsTest.xml"
+          if [ ! -f "$REPORT" ]; then
+            echo "::error::لم يُعثر على تقرير اختبارات ExplorerAndToolsTest: $REPORT"
+            exit 1
+          fi
+          echo "✓ تم تشغيل وتمرير اختبارات ExplorerAndToolsTest (الدفعة 9) بنجاح"
+
+      - name: Verify Batch 10 parity, chat, and mirror test suites executed
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          for REPORT in \
+            "core/security/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.security.parity.Batch10SecurityAndParityTest.xml" \
+            "feature/feed/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.feed.chat.ChatLayerTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.mirror.MirrorPolicyEngineTest.xml"; do
+            if [ ! -f "$REPORT" ]; then
+              echo "::error::لم يُعثر على تقرير اختبار الدفعة 10: $REPORT"
+              exit 1
+            fi
+          done
+          echo "✓ تم تشغيل وتمرير اختبارات الدفعة 10 (الأمان/التحديث/الإصدار/legacy-v1، المحادثة، المرآة) بنجاح"
+
+      - name: Verify all 33 JVM unit test suite reports exist
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          for REPORT in \
+            "core/security/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngineTest.xml" \
+            "core/security/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.security.parity.Batch10SecurityAndParityTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.Batch8ContractAndGuardTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.ApiMockWebServerTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.RelayFailoverMockWebServerTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.DeviceVerificationLogicTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.ProfileParityHelperTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.Batch20ParityHelperTest.xml" \
+            "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.RewardedAdHelperTest.xml" \
+            "core/media/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.media.UploadAndMediaStateTest.xml" \
+            "core/media/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.media.FileUploadCheckpointStoreTest.xml" \
+            "core/media/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.media.GlobalPipGeometryAndControllerTest.xml" \
+            "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.AddonPackageValidatorTest.xml" \
+            "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.VaultStorageEngineTest.xml" \
+            "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.ValidatedAddonSandboxLauncherTest.xml" \
+            "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.LocalAddonAndKvStoreTest.xml" \
+            "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.sdk.NativePluginSdkTest.xml" \
+            "feature/compat-runtime/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.compat.CompatRuntimeSecurityTest.xml" \
+            "feature/explorer/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.explorer.ExplorerAndToolsTest.xml" \
+            "feature/feed/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.feed.chat.ChatLayerTest.xml" \
+            "feature/feed/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.feed.ui.FeedFilterHelperTest.xml" \
+            "feature/wallet/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.wallet.WalletRulesTest.xml" \
+            "feature/owner/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.owner.A4CardGridLayoutTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.SyncFeatureEnginesTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.SyncConfigHelperTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.RollingBackupStoreTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.GitFlashTreeHelperTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.GitHubSyncMockWebServerTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.MultiCloudHubTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.WebDavMockWebServerTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.AlaisaiCloudMockWebServerTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.AlaisaiCloudGitFlashEngineTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.mirror.MirrorPolicyEngineTest.xml"; do
+            if [ ! -f "$REPORT" ]; then
+              echo "::error::تقرير اختبار مفقود من الحزم الـ 33: $REPORT"
+              exit 1
+            fi
+          done
+          echo "✓ جميع تقارير حزم الاختبار الـ 33 موجودة ومفعّلة في CI"
+
+      - name: Upload CI failure log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ci-failure-log
+          path: ${{ runner.temp }}/ci-gradle.log
+          if-no-files-found: ignore

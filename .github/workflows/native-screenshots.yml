@@ -1,0 +1,156 @@
+# Local GitHub Actions workflow for REAL Native Android Jetpack Compose Screenshot Verification.
+# Uses Roborazzi 1.48.0 + Robolectric 4.14.1 NATIVE graphics mode on ubuntu-latest (no emulator/KVM needed).
+#
+# IMPORTANT:
+# - Prepared LOCALLY inside android-native/.github/workflows/ ONLY.
+# - Do NOT push to or modify the original repository `Alaisai_OS_Pro`.
+# - Use ONLY in your separate standalone native repo (e.g., `Alaisai_OS_Pro_Native_v230`).
+# - Documented constraint: `src/push.js` does not exist in upstream v2.33.2 (FCM lives in `tools/worker/push.js`).
+
+name: Native Android Screenshots (Roborazzi)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main', 'master']
+    paths:
+      - 'android-native/**'
+      - 'app/**'
+      - 'core/design/**'
+      - 'gradle/libs.versions.toml'
+      - '.github/workflows/native-screenshots.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Record Native Compose Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Gradle/Kotlin project directory
+        id: proj
+        run: |
+          if [ -f "android-native/settings.gradle.kts" ]; then
+            PROJ_DIR="android-native"
+          elif [ -f "settings.gradle.kts" ]; then
+            PROJ_DIR="."
+          else
+            echo "::error::settings.gradle.kts not found in root or android-native/"
+            exit 1
+          fi
+          echo "dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+          echo "Detected native project directory: $PROJ_DIR"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (API 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: false
+
+      - name: Set up Python & Pillow (for side-by-side comparisons)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow
+        run: pip install --quiet pillow
+
+      - name: Run unit tests (core security parity + clock formatting + Compose UI interactions)
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          set -o pipefail
+          rm -f /tmp/screenshots.log
+          if ! (
+            gradle :core:security:testDebugUnitTest --stacktrace --no-daemon &&
+            gradle :app:testDebugUnitTest --tests "io.github.bakil309275.alaisai.screenshot.AlaisaiClockFormattingTest" --tests "io.github.bakil309275.alaisai.screenshot.AlaisaiComposeUiInteractionTest" --stacktrace --no-daemon
+          ) 2>&1 | tee /tmp/screenshots.log; then
+            echo "===================================================="
+            echo "=== ملخص سبب الفشل (للقراءة السريعة من الجوال) ==="
+            echo "===================================================="
+            grep -nE "(^e:|^> Task .*FAILED|^FAILURE:|^BUILD FAILED|^Caused by:| > .* FAILED$|AssertionError|Expected |Actual |.*Exception:|.*Error:)" /tmp/screenshots.log | tail -n 50 || tail -n 50 /tmp/screenshots.log
+            echo "===================================================="
+            exit 1
+          fi
+
+      - name: Record real native Compose screenshots via Roborazzi
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          set -o pipefail
+          rm -f /tmp/roborazzi.log
+          if ! gradle :app:recordRoborazziDebug --tests "io.github.bakil309275.alaisai.screenshot.AlaisaiPhase1ScreenshotTest" --stacktrace --no-daemon 2>&1 | tee /tmp/roborazzi.log; then
+            echo "===================================================="
+            echo "=== ملخص سبب الفشل (للقراءة السريعة من الجوال) ==="
+            echo "===================================================="
+            grep -nE "^(e:|> Task .*FAILED|FAILURE:|BUILD FAILED|Caused by:|.*Exception:|.*Error:)" /tmp/roborazzi.log | tail -n 30 || tail -n 30 /tmp/roborazzi.log
+            echo "===================================================="
+            exit 1
+          fi
+
+      - name: List generated native PNGs
+        id: pngs
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          mkdir -p app/build/outputs/roborazzi
+          ls -la app/build/outputs/roborazzi/
+          COUNT=$(find app/build/outputs/roborazzi -maxdepth 1 -name '*.png' | wc -l)
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "Generated $COUNT native PNG screenshots."
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::error::No Roborazzi PNG screenshots were generated!"
+            exit 1
+          fi
+
+      - name: Generate side-by-side comparisons (when original reference screenshots are present)
+        run: |
+          PROJ_DIR="${{ steps.proj.outputs.dir }}"
+          REF_DIR=""
+          if [ -d "$PROJ_DIR/reference-screenshots" ]; then
+            REF_DIR="$PROJ_DIR/reference-screenshots"
+          elif [ -d "reference-screenshots" ]; then
+            REF_DIR="reference-screenshots"
+          elif [ -d "reference/Alaisai_OS_Pro_v2.33.2/assets/screenshots" ]; then
+            REF_DIR="reference/Alaisai_OS_Pro_v2.33.2/assets/screenshots"
+          elif [ -d "assets/screenshots" ]; then
+            REF_DIR="assets/screenshots"
+          fi
+          OUT_DIR="$PROJ_DIR/app/build/outputs/roborazzi-comparisons"
+          mkdir -p "$OUT_DIR"
+          if [ -n "$REF_DIR" ] && [ -f "$PROJ_DIR/tools/build-comparison.py" ]; then
+            echo "Using reference screenshots from: $REF_DIR"
+            python3 "$PROJ_DIR/tools/build-comparison.py" \
+              --native-dir "$PROJ_DIR/app/build/outputs/roborazzi" \
+              --ref-dir "$REF_DIR" \
+              --out-dir "$OUT_DIR"
+          else
+            echo "Reference screenshots directory not present; skipping stitch step (raw native PNGs still uploaded)."
+          fi
+
+      - name: Upload native screenshots & comparison artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alaisai-native-screenshots
+          path: |
+            ${{ steps.proj.outputs.dir }}/app/build/outputs/roborazzi/*.png
+            ${{ steps.proj.outputs.dir }}/app/build/outputs/roborazzi-comparisons/*
+            ${{ steps.proj.outputs.dir }}/app/build/reports/tests/testDebugUnitTest/**
+            ${{ steps.proj.outputs.dir }}/core/security/build/reports/tests/testDebugUnitTest/**
+          retention-days: 14
+          if-no-files-found: warn
