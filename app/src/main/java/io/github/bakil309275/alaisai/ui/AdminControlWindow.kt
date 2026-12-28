@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -22,7 +23,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -399,29 +403,53 @@ fun AdminControlWindow(
 
                 AdminTab.LOGS -> {
                     val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+                    var showLogsList by remember { mutableStateOf(false) }
+                    BackHandler(enabled = showLogsList) { showLogsList = false }
                     LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item {
-                            AlaisaiPillButton(
-                                text = tr("مسح السجل المحلي"),
-                                onClick = viewModel::clearLogs,
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        items(state.logs, key = { it.id }) { log ->
-                            AlaisaiPanel(contentPadding = 10.dp) {
-                                Text(
-                                    text = "${log.source} · ${fmt.format(Date(log.ts))}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = when (log.level) {
-                                        "ERROR" -> g.danger
-                                        "WARN" -> g.warn
-                                        else -> g.success
-                                    },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AlaisaiPillButton(
+                                    text = if (showLogsList) tr("✕ إغلاق السجلات") else "${tr("عرض السجلات")} (${state.logs.size})",
+                                    enabled = state.logs.isNotEmpty() || showLogsList,
+                                    onClick = { showLogsList = !showLogsList },
+                                    containerColor = if (showLogsList) g.glassHeavy else g.accent,
+                                    contentColor = if (showLogsList) g.text else g.accentInk,
+                                    borderColor = if (showLogsList) g.border else g.accent,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(log.message, style = MaterialTheme.typography.bodySmall, color = g.text)
+                                AlaisaiPillButton(
+                                    text = tr("مسح السجل المحلي"),
+                                    onClick = viewModel::clearLogs,
+                                )
+                            }
+                        }
+                        if (showLogsList && state.logs.isNotEmpty()) {
+                            items(state.logs, key = { it.id }) { log ->
+                                AlaisaiPanel(contentPadding = 10.dp) {
+                                    Text(
+                                        text = "${log.source} · ${fmt.format(Date(log.ts))}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = when (log.level) {
+                                            "ERROR" -> g.danger
+                                            "WARN" -> g.warn
+                                            else -> g.success
+                                        },
+                                    )
+                                    Text(log.message, style = MaterialTheme.typography.bodySmall, color = g.text)
+                                }
+                            }
+                            item {
+                                AlaisaiPillButton(
+                                    text = tr("✕ إغلاق السجلات"),
+                                    onClick = { showLogsList = false },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }
@@ -878,14 +906,22 @@ fun AdminControlWindow(
                                         onCheckedChange = viewModel::setAutoSyncEnabled,
                                     )
                                 }
-                                AlaisaiPillButton(
-                                    text = tr("🗂 فتح GitFlash ومرآة الإضافات"),
-                                    onClick = onOpenGitFlash,
-                                    containerColor = g.accent,
-                                    contentColor = g.accentInk,
-                                    borderColor = g.accent,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                if (state.hasOwnerKey) {
+                                    AlaisaiPillButton(
+                                        text = tr("🗂 فتح GitFlash ومرآة الإضافات"),
+                                        onClick = onOpenGitFlash,
+                                        containerColor = g.accent,
+                                        contentColor = g.accentInk,
+                                        borderColor = g.accent,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else {
+                                    Text(
+                                        text = "🔒 ${tr("GitFlash مخصّص للمالك فقط — فعّل مفتاح المالك من تبويب «المالك».")}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                }
                                 AlaisaiPillButton(
                                     text = tr("تحديث القناة والمتجر والخادم الآن"),
                                     onClick = viewModel::refreshAllOnline,
@@ -898,6 +934,8 @@ fun AdminControlWindow(
 
                 AdminTab.STORAGE -> {
                     var storageQuery by remember { mutableStateOf("") }
+                    var showShortcutsList by remember { mutableStateOf(false) }
+                    var showNotesList by remember { mutableStateOf(false) }
                     val cleanQuery = storageQuery.trim()
                     val filteredShortcuts = remember(state.shortcuts, cleanQuery) {
                         if (cleanQuery.isEmpty()) state.shortcuts
@@ -913,7 +951,16 @@ fun AdminControlWindow(
                                 it.body.contains(cleanQuery, ignoreCase = true)
                         }
                     }
-                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val shortcutsVisible = showShortcutsList || cleanQuery.isNotEmpty()
+                    val notesVisible = showNotesList || cleanQuery.isNotEmpty()
+                    BackHandler(enabled = showShortcutsList || showNotesList || storageQuery.isNotEmpty()) {
+                        when {
+                            storageQuery.isNotEmpty() -> storageQuery = ""
+                            showShortcutsList -> showShortcutsList = false
+                            showNotesList -> showNotesList = false
+                        }
+                    }
+                    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
                             AlaisaiPanel {
                                 Text(
@@ -939,47 +986,95 @@ fun AdminControlWindow(
                                     borderColor = g.accent,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                AlaisaiPillButton(
-                                    text = "🗂 ${tr("مستكشف GitFlash")}",
-                                    onClick = onOpenGitFlash,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                if (state.hasOwnerKey) {
+                                    AlaisaiPillButton(
+                                        text = "🗂 ${tr("مستكشف GitFlash")}",
+                                        onClick = onOpenGitFlash,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                         if (filteredShortcuts.isNotEmpty()) {
                             item {
-                                Text(
-                                    text = "${tr("التطبيقات")} (${filteredShortcuts.size})",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = g.accent,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${tr("التطبيقات")} (${filteredShortcuts.size})",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = g.accent,
+                                    )
+                                    if (cleanQuery.isEmpty()) {
+                                        AlaisaiPillButton(
+                                            text = if (showShortcutsList) tr("✕ إغلاق") else "${tr("عرض")} (${filteredShortcuts.size})",
+                                            onClick = { showShortcutsList = !showShortcutsList },
+                                        )
+                                    }
+                                }
                             }
-                            items(filteredShortcuts, key = { "sc_${it.id}" }) { s ->
-                                AlaisaiPanel(contentPadding = 12.dp) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text("${s.icon} ${s.name}", style = MaterialTheme.typography.bodyMedium, color = g.text, modifier = Modifier.weight(1f))
-                                        Text("v${s.version}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            if (shortcutsVisible) {
+                                items(filteredShortcuts, key = { "sc_${it.id}" }) { s ->
+                                    AlaisaiPanel(contentPadding = 12.dp) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text("${s.icon} ${s.name}", style = MaterialTheme.typography.bodyMedium, color = g.text, modifier = Modifier.weight(1f))
+                                            Text("v${s.version}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        }
+                                    }
+                                }
+                                if (cleanQuery.isEmpty()) {
+                                    item {
+                                        AlaisaiPillButton(
+                                            text = tr("✕ إغلاق"),
+                                            onClick = { showShortcutsList = false },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                     }
                                 }
                             }
                         }
                         if (filteredNotes.isNotEmpty()) {
                             item {
-                                Text(
-                                    text = "${tr("الملاحظات")} (${filteredNotes.size})",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = g.accent,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${tr("الملاحظات")} (${filteredNotes.size})",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = g.accent,
+                                    )
+                                    if (cleanQuery.isEmpty()) {
+                                        AlaisaiPillButton(
+                                            text = if (showNotesList) tr("✕ إغلاق") else "${tr("عرض")} (${filteredNotes.size})",
+                                            onClick = { showNotesList = !showNotesList },
+                                        )
+                                    }
+                                }
                             }
-                            items(filteredNotes.take(25), key = { "nt_${it.id}" }) { n ->
-                                AlaisaiPanel(contentPadding = 12.dp) {
-                                    Text(n.title.ifBlank { tr("ملاحظة") }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = g.text)
-                                    if (n.body.isNotBlank()) {
-                                        Text(n.body.take(120), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            if (notesVisible) {
+                                items(filteredNotes.take(25), key = { "nt_${it.id}" }) { n ->
+                                    AlaisaiPanel(contentPadding = 12.dp) {
+                                        Text(n.title.ifBlank { tr("ملاحظة") }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = g.text)
+                                        if (n.body.isNotBlank()) {
+                                            Text(n.body.take(120), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        }
+                                    }
+                                }
+                                if (cleanQuery.isEmpty()) {
+                                    item {
+                                        AlaisaiPillButton(
+                                            text = tr("✕ إغلاق"),
+                                            onClick = { showNotesList = false },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                     }
                                 }
                             }
@@ -987,7 +1082,7 @@ fun AdminControlWindow(
                     }
                 }
 
-                AdminTab.OWNER -> OwnerDashboardScreen()
+                AdminTab.OWNER -> OwnerDashboardScreen(onOpenGitFlash = onOpenGitFlash)
             }
         }
     }
@@ -1001,6 +1096,9 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showAddApp = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -1048,6 +1146,9 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { pendingEncryptedImportJson = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,

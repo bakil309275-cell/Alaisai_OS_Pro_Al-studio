@@ -3,6 +3,7 @@ package io.github.bakil309275.alaisai.feature.wallet.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.EcoAdDto
 import io.github.bakil309275.alaisai.core.network.model.EcoAgentMineDto
 import io.github.bakil309275.alaisai.core.network.model.EcoAgentPublicDto
@@ -102,7 +103,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(busy = false, error = err.message ?: "تعذّر شحن الكرت")
+                        it.copy(busy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر شحن الكرت"))
                     }
                 }
         }
@@ -148,7 +149,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(busy = false, error = err.message ?: "تعذّر إتمام التحويل")
+                        it.copy(busy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إتمام التحويل"))
                     }
                 }
         }
@@ -170,7 +171,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(busy = false, error = err.message ?: "تعذّر إرسال طلب السحب")
+                        it.copy(busy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إرسال طلب السحب"))
                     }
                 }
         }
@@ -196,7 +197,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(busy = false, error = err.message ?: "تعذّر فحص الكروت")
+                        it.copy(busy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر فحص الكروت"))
                     }
                 }
         }
@@ -220,7 +221,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(busy = false, error = err.message ?: "تعذّر إرسال الهدية")
+                        it.copy(busy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إرسال الهدية"))
                     }
                 }
         }
@@ -242,7 +243,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(busy = false, error = err.message ?: "تعذّر إرسال طلب الوكالة")
+                        it.copy(busy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إرسال طلب الوكالة"))
                     }
                 }
         }
@@ -278,7 +279,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(claimingAdId = null, error = err.message ?: "تعذّر استلام مكافأة الإعلان")
+                        it.copy(claimingAdId = null, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر استلام مكافأة الإعلان"))
                     }
                 }
         }
@@ -320,7 +321,7 @@ class WalletViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             spendingKey = null,
-                            error = err.message ?: "تعذّر إتمام عملية الشراء",
+                            error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إتمام عملية الشراء"),
                         )
                     }
                 }

@@ -85,6 +85,7 @@ import io.github.bakil309275.alaisai.core.network.model.SubRequestBody
 import io.github.bakil309275.alaisai.core.network.model.TrustedDeviceDto
 import io.github.bakil309275.alaisai.core.network.model.UpdateProfileRequest
 import io.github.bakil309275.alaisai.core.network.model.UserPrivateDto
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.VerifyEmailRequest
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
 import io.github.bakil309275.alaisai.core.security.BackupEnvelopeV2
@@ -556,6 +557,14 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
+    }
+
+    fun clearAuthNotice() {
+        _uiState.update { it.copy(authNotice = null) }
+    }
+
+    fun clearAuthError() {
+        _uiState.update { it.copy(authError = null) }
     }
 
     fun showMessage(msg: String) {
@@ -1226,9 +1235,16 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                         it.copy(
                             authBusy = false,
                             emailVerifyNeeded = verify?.needed == true,
-                            authNotice = if (verify?.needed == true) {
-                                "تم إنشاء الحساب — أُرسل رمز تأكيد إلى ${verify.to}"
-                            } else "تم إنشاء حسابك بنجاح 🎉",
+                            authNotice = when {
+                                verify?.needed == true && verify.mailed ->
+                                    "تم إنشاء الحساب — أُرسل رمز تأكيد إلى ${AlaisaiErrorFormatter.isolateLtr(verify.to)}"
+                                verify?.needed == true ->
+                                    "تم إنشاء الحساب بنجاح."
+                                else -> "تم إنشاء حسابك بنجاح 🎉"
+                            },
+                            authError = if (verify?.needed == true && !verify.mailed) {
+                                "تعذّر إرسال رمز التأكيد عبر البريد لأن خدمة البريد (Resend / Webhook) غير مفعّلة في لوحة المالك ← المزوّدون."
+                            } else null,
                         )
                     }
                     fcmTokenRegistrar.syncPendingTokenIfAny()
@@ -1578,10 +1594,36 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     fun resendEmailCode() {
         viewModelScope.launch {
-            _uiState.update { it.copy(authBusy = true, authError = null) }
+            _uiState.update { it.copy(authBusy = true, authError = null, authNotice = null) }
             runCatching { api.resendEmail() }
-                .onSuccess {
-                    _uiState.update { it.copy(authBusy = false, authNotice = "تم إعادة إرسال رمز التحقق إلى بريدك ✅") }
+                .onSuccess { res ->
+                    if (res.already == true) {
+                        _uiState.value.user?.let { u -> saveUser(u.copy(ver = 1)) }
+                        _uiState.update {
+                            it.copy(
+                                authBusy = false,
+                                emailVerifyNeeded = false,
+                                authNotice = "بريدك الإلكتروني مؤكَّد بالفعل ✅",
+                            )
+                        }
+                    } else if (res.mailed == false) {
+                        _uiState.update {
+                            it.copy(
+                                authBusy = false,
+                                authError = "لم تصل الرسالة لأن خدمة البريد غير مفعّلة أو رفض المزوّد الإرسال. تأكّد من مفتاح Resend ونطاق المرسل أو Webhook في لوحة المالك ← المزوّدون.",
+                            )
+                        }
+                    } else {
+                        val dest = res.to?.takeIf { it.isNotBlank() }
+                            ?.let { " (${AlaisaiErrorFormatter.isolateLtr(it)})" }
+                            .orEmpty()
+                        _uiState.update {
+                            it.copy(
+                                authBusy = false,
+                                authNotice = "تم إرسال رمز التحقق إلى بريدك$dest ✅",
+                            )
+                        }
+                    }
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(authBusy = false, authError = parseApiError(err)) }
@@ -3460,6 +3502,6 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             if (!extracted.isNullOrBlank()) return extracted
             return "خطأ من الخادم (${t.code()})"
         }
-        return t.message?.take(120) ?: "تعذّر الاتصال بالخادم"
+        return AlaisaiErrorFormatter.formatThrowable(t)
     }
 }

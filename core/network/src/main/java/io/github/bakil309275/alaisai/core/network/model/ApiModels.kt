@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 data class OkResponse(
     val ok: Boolean = false,
     val error: String? = null,
+    val mailed: Boolean? = null,
+    val to: String? = null,
+    val already: Boolean? = null,
 )
 
 @Serializable

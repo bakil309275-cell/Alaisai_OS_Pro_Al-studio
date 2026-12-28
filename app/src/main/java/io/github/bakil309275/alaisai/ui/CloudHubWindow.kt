@@ -2,6 +2,7 @@ package io.github.bakil309275.alaisai.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -16,7 +17,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,6 +163,10 @@ fun CloudHubWindow(
         "$icon ${browserSource.name}"
     } else {
         tr("💽 مساحات التخزين والسحابة")
+    }
+
+    BackHandler(enabled = browserSource != null) {
+        onCloseBrowser()
     }
 
     Column(
@@ -476,6 +484,9 @@ fun CloudHubWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showAddDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -593,6 +604,9 @@ fun CloudHubWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showCloudEncDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -657,6 +671,9 @@ fun CloudHubWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -728,6 +745,9 @@ fun CloudHubWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showNewFolderDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -781,6 +801,9 @@ fun CloudHubWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { renameTarget = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -834,6 +857,9 @@ fun CloudHubWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { deleteTarget = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,

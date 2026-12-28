@@ -259,8 +259,20 @@ fun AlaisaiToastBanner(
     kind: AlaisaiToastKind = AlaisaiToastKind.INFO,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    autoDismissMs: Long? = when (kind) {
+        AlaisaiToastKind.INFO -> 3_500L
+        AlaisaiToastKind.SUCCESS -> 3_500L
+        AlaisaiToastKind.WARN -> 5_000L
+        AlaisaiToastKind.ERROR -> 6_500L
+    },
 ) {
     val g = LocalAlaisaiGlass.current
+    androidx.compose.runtime.LaunchedEffect(message, kind, autoDismissMs) {
+        if (autoDismissMs != null && autoDismissMs > 0L) {
+            kotlinx.coroutines.delay(autoDismissMs)
+            onDismiss()
+        }
+    }
     val stripeColor = when (kind) {
         AlaisaiToastKind.INFO -> g.accent
         AlaisaiToastKind.SUCCESS -> g.success

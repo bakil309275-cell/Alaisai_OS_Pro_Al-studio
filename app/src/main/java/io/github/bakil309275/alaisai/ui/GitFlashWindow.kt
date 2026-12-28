@@ -1,5 +1,6 @@
 package io.github.bakil309275.alaisai.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -45,6 +49,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.AlaisaiMonoFontFamily
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.feature.addons.AddonPackageDto
 import io.github.bakil309275.alaisai.feature.addons.AddonPackageFileDto
 import io.github.bakil309275.alaisai.feature.addons.AddonPackageValidator
@@ -168,7 +173,7 @@ fun GitFlashWindow(
             statusText = "تم تحميل ${snap.blobs.size} ملفاً من ${ref.owner}/${ref.repo}@${ref.branch}" +
                 if (snap.truncated) " (الشجرة مقتطعة)" else ""
         } catch (t: Throwable) {
-            errorText = t.message ?: "تعذّر جلب شجرة المستودع"
+            errorText = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر جلب شجرة المستودع")
         } finally {
             loading = false
         }
@@ -201,7 +206,7 @@ fun GitFlashWindow(
                 refreshTree()
             }
         } catch (t: Throwable) {
-            errorText = t.message ?: "تعذّر تنفيذ commit الذرّي"
+            errorText = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر تنفيذ commit الذرّي")
         } finally {
             busy = false
         }
@@ -234,7 +239,7 @@ fun GitFlashWindow(
                     }
                 }
             } catch (t: Throwable) {
-                errorText = t.message ?: "تعذّر قراءة محتوى الملف"
+                errorText = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر قراءة محتوى الملف")
                 openedBlob = null
             } finally {
                 busy = false
@@ -291,7 +296,7 @@ fun GitFlashWindow(
                     }
                 }
             } catch (t: Throwable) {
-                errorText = t.message ?: "تعذّر تنزيل الإضافة من المستودع"
+                errorText = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر تنزيل الإضافة من المستودع")
             } finally {
                 busy = false
             }
@@ -312,6 +317,14 @@ fun GitFlashWindow(
     }
     val breadcrumbs = remember(currentDir) {
         GitFlashTreeHelper.breadcrumbs(currentDir)
+    }
+
+    BackHandler(enabled = currentDir.isNotEmpty() || searchQuery.isNotEmpty() || activeDest == GitFlashDest.CLOUD) {
+        when {
+            searchQuery.isNotEmpty() -> searchQuery = ""
+            currentDir.isNotEmpty() -> currentDir = GitFlashTreeHelper.parentDirectory(currentDir)
+            activeDest == GitFlashDest.CLOUD -> activeDest = GitFlashDest.GITHUB
+        }
     }
 
     Column(
@@ -684,7 +697,7 @@ fun GitFlashWindow(
                                                         }
                                                         refreshTree()
                                                     } catch (t: Throwable) {
-                                                        errorText = t.message ?: "فشلت مزامنة addons/"
+                                                        errorText = AlaisaiErrorFormatter.formatThrowable(t, "فشلت مزامنة addons/")
                                                     } finally {
                                                         busy = false
                                                     }
@@ -777,6 +790,9 @@ fun GitFlashWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { openedBlob = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -830,7 +846,7 @@ fun GitFlashWindow(
                                             executeAtomicCommit(listOf(entry), commitMessage, "تم حفظ التعديل ذرّياً")
                                         }
                                     }.onFailure { err ->
-                                        errorText = err.message
+                                        errorText = AlaisaiErrorFormatter.formatThrowable(err)
                                     }
                                 },
                                 containerColor = g.accent,
@@ -880,6 +896,9 @@ fun GitFlashWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showNewFileDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -917,7 +936,7 @@ fun GitFlashWindow(
                                         executeAtomicCommit(listOf(entry), "Alaisai: إضافة $pathCopy", "تم إنشاء $pathCopy ذرّياً")
                                     }
                                 }.onFailure { err ->
-                                    errorText = err.message
+                                    errorText = AlaisaiErrorFormatter.formatThrowable(err)
                                 }
                             },
                             containerColor = g.accent,
@@ -943,6 +962,9 @@ fun GitFlashWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { renameTarget = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -972,7 +994,7 @@ fun GitFlashWindow(
                                         executeAtomicCommit(entries, "Alaisai: نقل $oldP إلى $newP", "تم نقل الملف ذرّياً")
                                     }
                                 }.onFailure { err ->
-                                    errorText = err.message
+                                    errorText = AlaisaiErrorFormatter.formatThrowable(err)
                                 }
                             },
                             containerColor = g.accent,
@@ -998,6 +1020,9 @@ fun GitFlashWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { deleteTarget = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -1025,7 +1050,7 @@ fun GitFlashWindow(
                                         executeAtomicCommit(listOf(entry), "Alaisai: حذف ${entry.path}", "تم حذف الملف ذرّياً")
                                     }
                                 }.onFailure { err ->
-                                    errorText = err.message
+                                    errorText = AlaisaiErrorFormatter.formatThrowable(err)
                                 }
                             },
                             containerColor = g.dangerBtn,

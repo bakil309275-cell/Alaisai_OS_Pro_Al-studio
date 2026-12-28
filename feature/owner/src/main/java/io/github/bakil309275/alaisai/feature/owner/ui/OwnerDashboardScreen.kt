@@ -3,6 +3,7 @@ package io.github.bakil309275.alaisai.feature.owner.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -21,8 +22,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,10 +56,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +82,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.Batch20ParityHelper
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
@@ -90,6 +97,7 @@ import io.github.bakil309275.alaisai.feature.owner.print.A4CardPdfPrinter
 @Composable
 fun OwnerDashboardScreen(
     modifier: Modifier = Modifier,
+    onOpenGitFlash: (() -> Unit)? = null,
     viewModel: OwnerViewModel = hiltViewModel(),
 ) {
     val g = LocalAlaisaiGlass.current
@@ -121,6 +129,8 @@ fun OwnerDashboardScreen(
     var showAdminUsers by remember { mutableStateOf(false) }
     var showEcoLedger by remember { mutableStateOf(false) }
     var showAllInbox by remember { mutableStateOf(false) }
+    var showPayoutsList by remember { mutableStateOf(false) }
+    var showAgentsList by remember { mutableStateOf(false) }
     var testDevDid by remember { mutableStateOf("") }
     var cfgCommission by remember(state.ecoConfig.commissionPct) { mutableStateOf(state.ecoConfig.commissionPct.toString()) }
     var cfgAddonCommission by remember(state.ecoConfig.addonCommissionPct) { mutableStateOf(state.ecoConfig.addonCommissionPct.toString()) }
@@ -130,11 +140,46 @@ fun OwnerDashboardScreen(
     var editingRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
     var showRewardedAdDialog by remember { mutableStateOf(false) }
 
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(3_500L)
+            viewModel.clearNotice()
+        }
+    }
+
+    val anyOverlayOrListOpen = showSearch || rejectPayoutId != null || showAddAgentDialog ||
+        showEcoSearch || showRewardedAdDialog || showCardsList || showAdminUsers ||
+        showEcoLedger || showAllInbox || showPayoutsList || showAgentsList
+    BackHandler(enabled = anyOverlayOrListOpen) {
+        when {
+            showRewardedAdDialog -> {
+                showRewardedAdDialog = false
+                editingRewardedAd = null
+            }
+            showSearch -> {
+                showSearch = false
+                viewModel.clearSearch()
+            }
+            showEcoSearch -> {
+                showEcoSearch = false
+                viewModel.clearEcoSearch()
+            }
+            rejectPayoutId != null -> rejectPayoutId = null
+            showAddAgentDialog -> showAddAgentDialog = false
+            showCardsList -> showCardsList = false
+            showAdminUsers -> showAdminUsers = false
+            showEcoLedger -> showEcoLedger = false
+            showAllInbox -> showAllInbox = false
+            showPayoutsList -> showPayoutsList = false
+            showAgentsList -> showAgentsList = false
+        }
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(g.panel),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -203,14 +248,37 @@ fun OwnerDashboardScreen(
                 AlaisaiPanel(
                     backgroundColor = g.danger.copy(alpha = 0.14f),
                     borderColor = g.danger.copy(alpha = 0.4f),
-                    contentPadding = 12.dp,
+                    contentPadding = 10.dp,
                 ) {
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = g.danger,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = g.danger,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = viewModel::clearError, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.danger, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
+            }
+        }
+
+        if (state.hasOwnerKey && onOpenGitFlash != null) {
+            item {
+                AlaisaiPillButton(
+                    text = "⚡ ${tr("فتح GitFlash (للمالك فقط)")}",
+                    onClick = onOpenGitFlash,
+                    containerColor = g.panel2,
+                    contentColor = g.accent,
+                    borderColor = g.accent.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -379,7 +447,7 @@ fun OwnerDashboardScreen(
                             color = g.text,
                         )
                     }
-                    OwnerActionChip(if (showCardsList) tr("إخفاء") else "${tr("عرض")} (${state.ownerCards.size})", g.accent) {
+                    OwnerActionChip(if (showCardsList) tr("✕ إغلاق") else "${tr("عرض")} (${state.ownerCards.size})", g.accent) {
                         showCardsList = !showCardsList
                     }
                 }
@@ -491,6 +559,7 @@ fun OwnerDashboardScreen(
                                 }
                             }
                         }
+                        OwnerActionChip(tr("✕ إغلاق"), g.muted) { showCardsList = false }
                     }
                 }
             }
@@ -535,36 +604,49 @@ fun OwnerDashboardScreen(
             }
         }
 
-        // Pending Creator Payouts (GET/POST /v1/eco/owner/payouts)
+        // Pending Creator Payouts (GET/POST /v1/eco/owner/payouts) — collapsed by default
         if (state.ownerPayouts.isNotEmpty()) {
             item {
-                Text(
-                    text = "${tr("طلبات سحب الأرباح المعلّقة")} (${state.ownerPayouts.size})",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = g.text,
-                )
-            }
-            items(state.ownerPayouts, key = { "payout_${it.id}" }) { po ->
-                AlaisaiPanel(
-                    backgroundColor = g.warn.copy(alpha = 0.11f),
-                    borderColor = g.warn.copy(alpha = 0.45f),
-                    contentPadding = 12.dp,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "#${po.id} · ${po.name ?: "مستخدم #${po.uid}"} — ${po.amt}$",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        text = "${tr("طلبات سحب الأرباح المعلّقة")} (${state.ownerPayouts.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = g.text,
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = "${po.method} · ${po.acct}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = g.muted,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OwnerActionChip(tr("تأكيد الدفع"), g.success) { viewModel.actOnPayout(po.id, "paid") }
-                        OwnerActionChip(tr("رفض وإرجاع"), g.danger) {
-                            rejectPayoutId = po.id
-                            rejectNote = ""
+                    OwnerActionChip(
+                        label = if (showPayoutsList) "✕ ${tr("إغلاق")}" else "${tr("عرض")} (${state.ownerPayouts.size})",
+                        tint = if (showPayoutsList) g.danger else g.accent,
+                    ) { showPayoutsList = !showPayoutsList }
+                }
+            }
+            if (showPayoutsList) {
+                items(state.ownerPayouts, key = { "payout_${it.id}" }) { po ->
+                    AlaisaiPanel(
+                        backgroundColor = g.warn.copy(alpha = 0.11f),
+                        borderColor = g.warn.copy(alpha = 0.45f),
+                        contentPadding = 12.dp,
+                    ) {
+                        Text(
+                            text = "#${po.id} · ${po.name ?: "مستخدم #${po.uid}"} — ${po.amt}$",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        Text(
+                            text = "${po.method} · ${po.acct}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OwnerActionChip(tr("تأكيد الدفع"), g.success) { viewModel.actOnPayout(po.id, "paid") }
+                            OwnerActionChip(tr("رفض وإرجاع"), g.danger) {
+                                rejectPayoutId = po.id
+                                rejectNote = ""
+                            }
                         }
                     }
                 }
@@ -626,50 +708,64 @@ fun OwnerDashboardScreen(
                     }
                     if (state.inboxMessages.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        val visibleMessages = if (showAllInbox) state.inboxMessages else state.inboxMessages.take(3)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            visibleMessages.forEach { msg ->
-                                AlaisaiPanel(
-                                    backgroundColor = g.panel,
-                                    borderColor = g.border,
-                                    contentPadding = 10.dp,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${tr("الرسائل")} (${state.inboxMessages.size})",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                            OwnerActionChip(
+                                label = if (showAllInbox) "✕ ${tr("إغلاق")}" else "${tr("عرض")} (${state.inboxMessages.size})",
+                                tint = if (showAllInbox) g.danger else g.accent,
+                            ) { showAllInbox = !showAllInbox }
+                        }
+                        if (showAllInbox) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                state.inboxMessages.forEach { msg ->
+                                    AlaisaiPanel(
+                                        backgroundColor = g.panel,
+                                        borderColor = g.border,
+                                        contentPadding = 10.dp,
                                     ) {
-                                        Text(
-                                            text = "${tr(Batch20ParityHelper.inboxKindLabel(msg.kind))} · #${msg.id}",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = g.accent,
-                                        )
-                                        OwnerActionChip(tr("حذف"), g.danger) {
-                                            viewModel.deleteInboxMessage(msg.id)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "${tr(Batch20ParityHelper.inboxKindLabel(msg.kind))} · #${msg.id}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = g.accent,
+                                            )
+                                            OwnerActionChip(tr("حذف"), g.danger) {
+                                                viewModel.deleteInboxMessage(msg.id)
+                                            }
                                         }
+                                        if (msg.subject.isNotBlank()) {
+                                            Text(
+                                                text = msg.subject,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = g.text,
+                                            )
+                                        }
+                                        val meta = listOfNotNull(
+                                            msg.name.takeIf { it.isNotBlank() },
+                                            msg.phone.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · ")
+                                        if (meta.isNotBlank()) {
+                                            Text(text = meta, style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        }
+                                        Text(text = msg.text, style = MaterialTheme.typography.bodySmall, color = g.text)
                                     }
-                                    if (msg.subject.isNotBlank()) {
-                                        Text(
-                                            text = msg.subject,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = g.text,
-                                        )
-                                    }
-                                    val meta = listOfNotNull(
-                                        msg.name.takeIf { it.isNotBlank() },
-                                        msg.phone.takeIf { it.isNotBlank() },
-                                    ).joinToString(" · ")
-                                    if (meta.isNotBlank()) {
-                                        Text(text = meta, style = MaterialTheme.typography.labelSmall, color = g.muted)
-                                    }
-                                    Text(text = msg.text, style = MaterialTheme.typography.bodySmall, color = g.text)
                                 }
-                            }
-                            if (state.inboxMessages.size > 3) {
                                 OwnerActionChip(
-                                    label = if (showAllInbox) tr("إخفاء") else "${tr("عرض الكل")} (${state.inboxMessages.size})",
-                                    tint = g.accent,
-                                ) { showAllInbox = !showAllInbox }
+                                    label = "✕ ${tr("إغلاق الرسائل")}",
+                                    tint = g.danger,
+                                ) { showAllInbox = false }
                             }
                         }
                     }
@@ -1160,11 +1256,16 @@ fun OwnerDashboardScreen(
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                     color = g.text,
                                 )
+                                val safeMedia = if (ad.videoName.isNotBlank()) {
+                                    "🎥 ${AlaisaiErrorFormatter.isolateLtr(ad.videoName.trim())}"
+                                } else {
+                                    RewardedAdHelper.mediaSummaryLabel(ad)
+                                }
                                 Text(
                                     text = listOfNotNull(
                                         ad.sponsor.takeIf { it.isNotBlank() },
-                                        RewardedAdHelper.mediaSummaryLabel(ad),
-                                        "${ad.duration}s",
+                                        safeMedia,
+                                        AlaisaiErrorFormatter.isolateLtr("${ad.duration}s"),
                                         RewardedAdHelper.rewardSummaryLabel(ad),
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
@@ -1205,7 +1306,15 @@ fun OwnerDashboardScreen(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = g.text,
                         )
-                        OwnerActionChip(tr("+ إضافة وكيل"), g.accent) { showAddAgentDialog = true }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OwnerActionChip(tr("+ إضافة وكيل"), g.accent) { showAddAgentDialog = true }
+                            if (state.ownerAgents.isNotEmpty()) {
+                                OwnerActionChip(
+                                    label = if (showAgentsList) "✕ ${tr("إغلاق")}" else "${tr("عرض")} (${state.ownerAgents.size})",
+                                    tint = if (showAgentsList) g.danger else g.muted,
+                                ) { showAgentsList = !showAgentsList }
+                            }
+                        }
                     }
                     if (state.ownerAgents.isEmpty()) {
                         Text(
@@ -1213,7 +1322,7 @@ fun OwnerDashboardScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = g.muted,
                         )
-                    } else {
+                    } else if (showAgentsList) {
                         state.ownerAgents.take(20).forEach { agent ->
                             AlaisaiPanel(
                                 backgroundColor = g.panel,
@@ -1244,6 +1353,7 @@ fun OwnerDashboardScreen(
                                 }
                             }
                         }
+                        OwnerActionChip(label = "✕ ${tr("إغلاق")}", tint = g.danger) { showAgentsList = false }
                     }
                 }
             }
@@ -1383,7 +1493,10 @@ fun OwnerDashboardScreen(
                         )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OwnerActionChip(tr("تحديث"), g.accent) { viewModel.loadAdminUsers() }
-                            OwnerActionChip(if (showAdminUsers) tr("إخفاء") else tr("عرض"), g.muted) { showAdminUsers = !showAdminUsers }
+                            OwnerActionChip(
+                                label = if (showAdminUsers) "✕ ${tr("إغلاق")}" else "${tr("عرض")} (${state.adminUsers.size})",
+                                tint = if (showAdminUsers) g.danger else g.muted,
+                            ) { showAdminUsers = !showAdminUsers }
                         }
                     }
                     if (state.adminReports.isNotEmpty()) {
@@ -1429,6 +1542,9 @@ fun OwnerDashboardScreen(
                                     }
                                 }
                             }
+                        }
+                        if (state.adminUsers.isNotEmpty()) {
+                            OwnerActionChip(label = "✕ ${tr("إغلاق القائمة")}", tint = g.danger) { showAdminUsers = false }
                         }
                     }
                 }
@@ -1511,6 +1627,9 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable {
                         showSearch = false
                         viewModel.clearSearch()
@@ -1631,6 +1750,9 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { rejectPayoutId = null }
                     .padding(18.dp),
                 contentAlignment = Alignment.Center,
@@ -1686,6 +1808,9 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showAddAgentDialog = false }
                     .padding(18.dp),
                 contentAlignment = Alignment.Center,
@@ -1752,6 +1877,9 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable {
                         showEcoSearch = false
                         viewModel.clearEcoSearch()
@@ -1965,8 +2093,19 @@ private fun RewardedAdEditorDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        AlaisaiDialogFrame {
-            Column(
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
@@ -2084,6 +2223,7 @@ private fun RewardedAdEditorDialog(
                     )
                 }
             }
+        }
         }
     }
 }

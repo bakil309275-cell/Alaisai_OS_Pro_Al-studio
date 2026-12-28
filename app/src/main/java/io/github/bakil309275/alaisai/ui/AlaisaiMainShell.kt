@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -147,6 +148,10 @@ fun AlaisaiMainShell(
     var activeDeviceApproval by remember { mutableStateOf<DeviceApprovalEvent?>(null) }
 
     fun openWindow(window: ActiveWindow) {
+        if (window == ActiveWindow.GITFLASH && !state.hasOwnerKey) {
+            viewModel.showMessage("GitFlash مخصّص للمالك فقط — فعّل مفتاح المالك من تبويب «المالك» أولاً")
+            return
+        }
         windowStack.remove(window)
         windowStack.add(window)
         if (window == ActiveWindow.ADMIN) viewModel.refreshOwnerStatus()
@@ -358,6 +363,7 @@ fun AlaisaiMainShell(
                                     selectedTab = communityTab,
                                     onSelectTab = { communityTab = it },
                                     onOpenClaude = { openWindow(ActiveWindow.CLAUDE) },
+                                    onOpenGitFlash = { openWindow(ActiveWindow.GITFLASH) },
                                     onRefresh = { viewModel.refreshAllOnline() },
                                     onEnterPip = onEnterPip,
                                     viewModel = viewModel,
@@ -459,14 +465,51 @@ fun AlaisaiMainShell(
                                     onClose = { closeTopWindow() },
                                 )
 
-                                ActiveWindow.GITFLASH -> GitFlashWindow(
-                                    state = state,
-                                    viewModel = viewModel,
-                                    onClose = { closeTopWindow() },
-                                    onOpenSyncSettings = {
-                                        openWindow(ActiveWindow.ADMIN)
-                                    },
-                                )
+                                ActiveWindow.GITFLASH -> if (state.hasOwnerKey) {
+                                    GitFlashWindow(
+                                        state = state,
+                                        viewModel = viewModel,
+                                        onClose = { closeTopWindow() },
+                                        onOpenSyncSettings = {
+                                            openWindow(ActiveWindow.ADMIN)
+                                        },
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(glass.panel)
+                                            .padding(24.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            text = "🔒 ${tr("GitFlash مخصّص للمالك فقط")}",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = glass.text,
+                                        )
+                                        Text(
+                                            text = tr("فعّل مفتاح المالك من تبويب «المالك» داخل منصة المجتمع للوصول إلى GitFlash."),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = glass.muted,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("فتح لوحة المالك"),
+                                            onClick = {
+                                                communityTab = CommunityTab.OWNER
+                                                openWindow(ActiveWindow.COMMUNITY)
+                                            },
+                                            containerColor = glass.accent,
+                                            contentColor = glass.accentInk,
+                                            borderColor = glass.accent,
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("إغلاق"),
+                                            onClick = { closeTopWindow() },
+                                        )
+                                    }
+                                }
 
                                 ActiveWindow.STORE -> AddonStoreWindow(
                                     catalog = state.catalog,
@@ -555,6 +598,9 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .clickable { inspectedAddon = null }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -581,6 +627,9 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .clickable { showExitConfirm = false }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -607,6 +656,9 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .clickable { activeOwnerAlert = null }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -665,6 +717,9 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .clickable { activeDeviceApproval = null }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,

@@ -1,6 +1,7 @@
 package io.github.bakil309275.alaisai.feature.feed.chat
 
 import io.github.bakil309275.alaisai.core.network.api.AlaisaiApi
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.DmSendRequest
 import io.github.bakil309275.alaisai.core.network.model.DmSendResponse
 import io.github.bakil309275.alaisai.core.network.model.DmThreadResponse
@@ -62,7 +63,7 @@ class ChatController(
             _state.update {
                 it.copy(
                     isLoading = false,
-                    errorMessage = t.message ?: "تعذّر تحميل قائمة الأصدقاء",
+                    errorMessage = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر تحميل قائمة الأصدقاء"),
                 )
             }
             false
@@ -143,7 +144,7 @@ class ChatController(
             true
         } catch (t: Throwable) {
             _state.update {
-                it.copy(errorMessage = t.message ?: "تعذّر تحديث المحادثة")
+                it.copy(errorMessage = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر تحديث المحادثة"))
             }
             false
         }

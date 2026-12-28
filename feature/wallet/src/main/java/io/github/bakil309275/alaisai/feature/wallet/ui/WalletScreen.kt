@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,8 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
@@ -60,6 +65,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.BadgeOfficial
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.EcoAdPackageDto
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
@@ -103,11 +109,18 @@ fun WalletScreen(
     var confirmSpend by remember { mutableStateOf<Triple<String, String, Pair<String, Double>>?>(null) }
     var activeRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
 
+    LaunchedEffect(state.message) {
+        if (state.message != null) {
+            delay(3_500L)
+            viewModel.clearBanner()
+        }
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(g.panel),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -140,13 +153,23 @@ fun WalletScreen(
                 AlaisaiPanel(
                     backgroundColor = g.success.copy(alpha = 0.14f),
                     borderColor = g.success.copy(alpha = 0.4f),
-                    contentPadding = 12.dp,
+                    contentPadding = 10.dp,
                 ) {
-                    Text(
-                        text = msg,
-                        color = g.success,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = msg,
+                            color = g.success,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = viewModel::clearBanner, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.success, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }
@@ -156,13 +179,23 @@ fun WalletScreen(
                 AlaisaiPanel(
                     backgroundColor = g.danger.copy(alpha = 0.14f),
                     borderColor = g.danger.copy(alpha = 0.4f),
-                    contentPadding = 12.dp,
+                    contentPadding = 10.dp,
                 ) {
-                    Text(
-                        text = err,
-                        color = g.danger,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = err,
+                            color = g.danger,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = viewModel::clearBanner, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.danger, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }
@@ -1077,7 +1110,18 @@ fun WalletScreen(
     confirmSpend?.let { (kind, id, info) ->
         val (title, price) = info
         Dialog(onDismissRequest = { confirmSpend = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            AlaisaiDialogFrame(modifier = Modifier.padding(20.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { confirmSpend = null }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
                 Text(tr("تأكيد الشراء من الرصيد"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
                 Text("$title — $price$ (${(price * 100.0).roundToInt()} ${tr("نقطة")})", style = MaterialTheme.typography.bodyMedium, color = g.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1098,13 +1142,25 @@ fun WalletScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                }
             }
         }
     }
 
     pendingAdPkg?.let { pkg ->
         Dialog(onDismissRequest = { pendingAdPkg = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            AlaisaiDialogFrame(modifier = Modifier.padding(20.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { pendingAdPkg = null }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
                 Text("${tr("إطلاق حملة إعلانية")}: ${pkg.name.ifBlank { pkg.id }}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
                 Text("${pkg.price}$ (${(pkg.price * 100.0).roundToInt()} ${tr("نقطة")})", style = MaterialTheme.typography.labelLarge, color = g.accent)
                 AlaisaiFieldInput(value = adBusiness, onValueChange = { adBusiness = it }, placeholder = tr("اسم المتجر أو النشاط"))
@@ -1174,6 +1230,7 @@ fun WalletScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                }
             }
         }
     }
@@ -1193,50 +1250,69 @@ fun WalletScreen(
             onDismissRequest = { if (remainingSec == 0) activeRewardedAd = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            AlaisaiDialogFrame {
-                Text(
-                    text = watchingAd.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = g.text,
-                )
-                Text(
-                    text = listOfNotNull(
-                        watchingAd.sponsor.takeIf { it.isNotBlank() },
-                        RewardedAdHelper.mediaSummaryLabel(watchingAd),
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = g.muted,
-                )
-                if (RewardedAdHelper.isValidVideoUrl(watchingAd.videoUrl)) {
-                    AlaisaiPanel(
-                        backgroundColor = g.panel,
-                        borderColor = g.border,
-                        contentPadding = 10.dp,
-                    ) {
-                        Text(
-                            text = watchingAd.videoUrl,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = g.accent,
-                        )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { if (remainingSec == 0) activeRewardedAd = null }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
+                    Text(
+                        text = watchingAd.title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    val safeMediaSummary = remember(watchingAd) {
+                        if (watchingAd.videoName.isNotBlank()) {
+                            "🎥 ${AlaisaiErrorFormatter.isolateLtr(watchingAd.videoName.trim())}"
+                        } else {
+                            RewardedAdHelper.mediaSummaryLabel(watchingAd)
+                        }
                     }
+                    Text(
+                        text = listOfNotNull(
+                            watchingAd.sponsor.takeIf { it.isNotBlank() },
+                            safeMediaSummary,
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    if (RewardedAdHelper.isValidVideoUrl(watchingAd.videoUrl)) {
+                        AlaisaiPanel(
+                            backgroundColor = g.panel,
+                            borderColor = g.border,
+                            contentPadding = 10.dp,
+                        ) {
+                            Text(
+                                text = AlaisaiErrorFormatter.isolateLtr(watchingAd.videoUrl),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.accent,
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (remainingSec > 0) {
+                            "${tr("الوقت المتبقي")}: ${AlaisaiErrorFormatter.isolateLtr("${remainingSec}s")}"
+                        } else {
+                            "${tr("اكتملت المشاهدة!")} — ${RewardedAdHelper.rewardSummaryLabel(watchingAd)}"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (remainingSec > 0) g.accent else g.success,
+                    )
+                    AlaisaiPillButton(
+                        text = if (remainingSec > 0) tr("إغلاق") else tr("إنهاء"),
+                        onClick = { activeRewardedAd = null },
+                        containerColor = if (remainingSec == 0) g.accent else g.glass,
+                        contentColor = if (remainingSec == 0) g.accentInk else g.text,
+                        borderColor = if (remainingSec == 0) g.accent else g.border,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                Text(
-                    text = if (remainingSec > 0) {
-                        "${tr("الوقت المتبقي")}: ${remainingSec}s"
-                    } else {
-                        "${tr("اكتملت المشاهدة!")} — ${RewardedAdHelper.rewardSummaryLabel(watchingAd)}"
-                    },
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (remainingSec > 0) g.accent else g.success,
-                )
-                AlaisaiPillButton(
-                    text = if (remainingSec > 0) tr("إغلاق") else tr("إنهاء"),
-                    onClick = { activeRewardedAd = null },
-                    containerColor = if (remainingSec == 0) g.accent else g.glass,
-                    contentColor = if (remainingSec == 0) g.accentInk else g.text,
-                    borderColor = if (remainingSec == 0) g.accent else g.border,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }

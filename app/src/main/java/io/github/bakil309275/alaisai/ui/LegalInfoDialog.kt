@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -208,7 +211,7 @@ fun LegalInfoContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("legal_body"),
-            contentPadding = PaddingValues(14.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -307,7 +310,10 @@ fun LegalInfoDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(g.dialogScrim),
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             LegalInfoContent(
                 initialTab = initialTab,

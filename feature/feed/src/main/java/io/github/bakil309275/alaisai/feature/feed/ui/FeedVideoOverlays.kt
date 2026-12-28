@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -407,6 +410,9 @@ internal fun GiftPickerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable { if (!sending) onDismiss() }
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
@@ -632,6 +638,9 @@ internal fun VideoSettingsDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable(onClick = onDismiss)
                 .padding(20.dp),
             contentAlignment = Alignment.Center,

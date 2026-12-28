@@ -138,6 +138,10 @@ class OwnerViewModel @Inject constructor(
         _uiState.update { it.copy(notice = null) }
     }
 
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
     fun publishOfficialPost(text: String, link: String, pin: Boolean, onSuccess: () -> Unit) {
         val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
         val cleanText = text.trim()

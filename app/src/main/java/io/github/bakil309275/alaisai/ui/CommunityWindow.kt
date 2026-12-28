@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -118,6 +122,7 @@ fun CommunityWindow(
     selectedTab: CommunityTab,
     onSelectTab: (CommunityTab) -> Unit,
     onOpenClaude: () -> Unit,
+    onOpenGitFlash: () -> Unit = {},
     onRefresh: () -> Unit,
     onEnterPip: () -> Unit,
     viewModel: AlaisaiWorkspaceViewModel,
@@ -241,6 +246,10 @@ fun CommunityWindow(
                     onWalletBalanceChanged = viewModel::updateWalletBalance,
                     openComposeTrigger = feedComposeTrigger,
                     onConsumeOpenCompose = { feedComposeTrigger = 0 },
+                    availableAddons = state.shortcuts
+                        .filter { it.kind == "addon" || it.kind == "native_notes" }
+                        .map { it.id to "${it.icon} ${it.name}".trim() },
+                    availableGroups = state.groups.map { it.id to it.name },
                 )
 
                 CommunityTab.CHANNEL -> ChannelAnnouncementsWindow(
@@ -271,7 +280,7 @@ fun CommunityWindow(
                     onOpenFriendsTab = { onSelectTab(CommunityTab.CHAT) },
                 )
 
-                CommunityTab.OWNER -> OwnerDashboardScreen()
+                CommunityTab.OWNER -> OwnerDashboardScreen(onOpenGitFlash = onOpenGitFlash)
             }
         }
 
@@ -591,6 +600,9 @@ private fun FriendsAndChatTab(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(g.dialogScrim)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .imePadding()
                             .clickable { deleteMsgId = null }
                             .padding(12.dp),
                         contentAlignment = Alignment.Center,
@@ -905,6 +917,9 @@ private fun FriendsAndChatTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showCreateGroup = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -1096,23 +1111,48 @@ private fun AccountTab(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deletePw by remember { mutableStateOf("") }
 
+    LaunchedEffect(state.authNotice) {
+        if (state.authNotice != null) {
+            delay(3_500L)
+            viewModel.clearAuthNotice()
+        }
+    }
+
     if (user == null) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().background(g.panel),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.authNotice?.let { msg ->
                 item {
                     AlaisaiPanel(backgroundColor = g.success.copy(alpha = 0.14f), borderColor = g.success) {
-                        Text(msg, color = g.success, style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(msg, color = g.success, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            IconButton(onClick = viewModel::clearAuthNotice, modifier = Modifier.size(26.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.success, modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
                 }
             }
             state.authError?.let { err ->
                 item {
                     AlaisaiPanel(backgroundColor = g.dangerBtn.copy(alpha = 0.18f), borderColor = g.dangerBtn) {
-                        Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            IconButton(onClick = viewModel::clearAuthError, modifier = Modifier.size(26.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.danger, modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -1441,24 +1481,22 @@ private fun AccountTab(
                             )
                         }
                         HorizontalDivider(color = g.border)
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             AlaisaiPillButton(
                                 text = tr("الخصوصية"),
                                 onClick = { legalDialogTab = LegalTab.PRIVACY },
-                                modifier = Modifier.weight(1f),
                             )
                             AlaisaiPillButton(
                                 text = tr("الشروط"),
                                 onClick = { legalDialogTab = LegalTab.TERMS },
-                                modifier = Modifier.weight(1f),
                             )
                             AlaisaiPillButton(
                                 text = tr("حذف الحساب"),
                                 onClick = { legalDialogTab = LegalTab.DELETE_ACCOUNT },
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -1515,20 +1553,38 @@ private fun AccountTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(g.panel),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         state.authNotice?.let { msg ->
             item {
                 AlaisaiPanel(backgroundColor = g.success.copy(alpha = 0.14f), borderColor = g.success) {
-                    Text(msg, color = g.success, style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(msg, color = g.success, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        IconButton(onClick = viewModel::clearAuthNotice, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.success, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }
         state.authError?.let { err ->
             item {
                 AlaisaiPanel(backgroundColor = g.dangerBtn.copy(alpha = 0.18f), borderColor = g.dangerBtn) {
-                    Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        IconButton(onClick = viewModel::clearAuthError, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.danger, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }
@@ -2352,6 +2408,9 @@ private fun AccountTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showDeleteDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -2405,6 +2464,13 @@ private fun ProfileAvatarCircle(
             .background(g.accent),
         contentAlignment = Alignment.Center,
     ) {
+        Text(
+            text = ProfileParityHelper.avatarInitial(name),
+            color = g.accentInk,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (size.value * 0.42f).sp,
+            textAlign = TextAlign.Center,
+        )
         when {
             previewBitmap != null -> Image(
                 bitmap = previewBitmap.asImageBitmap(),
@@ -2417,13 +2483,6 @@ private fun ProfileAvatarCircle(
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-            )
-            else -> Text(
-                text = ProfileParityHelper.avatarInitial(name),
-                color = g.accentInk,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = (size.value * 0.42f).sp,
-                textAlign = TextAlign.Center,
             )
         }
     }
@@ -2507,6 +2566,9 @@ private fun EditProfileDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable(onClick = onDismiss)
                 .padding(12.dp),
             contentAlignment = Alignment.Center,
@@ -2686,6 +2748,9 @@ private fun PublicProfileDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -2887,6 +2952,9 @@ private fun GroupDetailDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -3137,6 +3205,9 @@ private fun ContactOwnerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,

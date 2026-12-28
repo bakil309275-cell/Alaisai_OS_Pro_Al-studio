@@ -161,16 +161,18 @@ class FeedRepository @Inject constructor(
         link: String = "",
         scope: String = "platform",
         media: List<PostMediaDto> = emptyList(),
+        scopes: List<String> = emptyList(),
     ): Result<Int> = runCatching {
         val cleanText = text.trim()
         require(cleanText.isNotEmpty() || media.isNotEmpty()) { "اكتب نص المنشور أو أرفق ملفاً أولاً" }
         val cleanLink = link.trim().takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
         val cleanScope = scope.trim().ifBlank { "platform" }
+        val targetScopes = scopes.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf(cleanScope) }
         api.createPost(
             CreatePostRequest(
                 text = cleanText,
                 link = cleanLink,
-                scopes = listOf(cleanScope),
+                scopes = targetScopes,
                 media = media,
             ),
         ).id

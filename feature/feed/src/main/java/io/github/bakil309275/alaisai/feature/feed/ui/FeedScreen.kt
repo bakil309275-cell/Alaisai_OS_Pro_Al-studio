@@ -1,9 +1,13 @@
 package io.github.bakil309275.alaisai.feature.feed.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,6 +40,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
@@ -135,7 +144,12 @@ import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.core.media.MediaCachePolicy
 import io.github.bakil309275.alaisai.core.media.VideoPlaybackStatus
 import io.github.bakil309275.alaisai.core.media.VideoPlayerFactory
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
+import io.github.bakil309275.alaisai.core.network.model.ExternalPageEntry
+import io.github.bakil309275.alaisai.core.network.model.PostComposerParityHelper
 import io.github.bakil309275.alaisai.core.network.model.ReactionKind
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Original Alaisai OS Pro v2.33.2 editorial feed styled with glass design tokens and wired to live Worker routes:
@@ -145,7 +159,7 @@ import io.github.bakil309275.alaisai.core.network.model.ReactionKind
  * - POST /v1/react (like/love/clap/wow/pray)
  * - POST /v1/report & DELETE /v1/posts/{id}
  */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FeedScreen(
     onEnterPip: () -> Unit,
@@ -161,6 +175,8 @@ fun FeedScreen(
     onWalletBalanceChanged: ((Double) -> Unit)? = null,
     openComposeTrigger: Int = 0,
     onConsumeOpenCompose: (() -> Unit)? = null,
+    availableAddons: List<Pair<String, String>> = emptyList(),
+    availableGroups: List<Pair<Int, String>> = emptyList(),
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val g = LocalAlaisaiGlass.current
@@ -179,9 +195,55 @@ fun FeedScreen(
     }
     var composeText by remember { mutableStateOf("") }
     var composeLink by remember { mutableStateOf("") }
+    val composerJson = remember { Json { ignoreUnknownKeys = true } }
+    val extPagesPrefs = remember(context) {
+        context.getSharedPreferences("alaisai_external_pages", Context.MODE_PRIVATE)
+    }
+    var externalPages by remember(extPagesPrefs) {
+        val raw = extPagesPrefs.getString("pages_json", null)
+        val parsed = if (raw.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching { composerJson.decodeFromString<List<ExternalPageEntry>>(raw) }.getOrDefault(emptyList())
+        }
+        mutableStateOf(parsed)
+    }
+    var selectedDestinations by remember(scope) {
+        mutableStateOf(setOf(scope.ifBlank { PostComposerParityHelper.KEY_PLATFORM }))
+    }
+    var showDestDropdown by remember { mutableStateOf(false) }
+    var showExternalPagesPanel by remember { mutableStateOf(false) }
+    var newPageType by remember { mutableStateOf("facebook") }
+    var newPageName by remember { mutableStateOf("") }
+    var newPageUrl by remember { mutableStateOf("") }
+    var composerNotice by remember { mutableStateOf<String?>(null) }
+    var publishedSummary by remember {
+        mutableStateOf<Triple<List<String>, List<ExternalPageEntry>, String>?>(null)
+    }
     var reportTargetPostId by remember { mutableStateOf<Int?>(null) }
     var reportReason by remember { mutableStateOf("") }
     var commentDraft by remember { mutableStateOf("") }
+
+    fun persistExternalPages(next: List<ExternalPageEntry>) {
+        externalPages = next
+        runCatching {
+            extPagesPrefs.edit().putString("pages_json", composerJson.encodeToString(next)).apply()
+        }
+    }
+
+    LaunchedEffect(uiState.statusMessage) {
+        if (uiState.statusMessage != null) {
+            delay(3_800L)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(composerNotice) {
+        if (composerNotice != null) {
+            delay(3_500L)
+            composerNotice = null
+        }
+    }
 
     val multiFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -899,199 +961,657 @@ fun FeedScreen(
     // Compose Post Dialog (POST /v1/posts + chunked /v1/files uploads)
     if (showComposeDialog) {
         val busy = uiState.creatingPost || uiState.uploadingAttachment
+        val allDestinations = remember(availableAddons, availableGroups, externalPages) {
+            PostComposerParityHelper.buildDestinations(
+                addons = availableAddons,
+                groups = availableGroups,
+                externalPages = externalPages,
+            )
+        }
+        val groupOnlyNotice = tr("منشور المجموعة الخاصة لا يُنشر في غيرها")
+        val pickDestError = tr("اختر جهة نشر واحدة على الأقل")
+        val pageUrlError = tr("رابط الصفحة يبدأ بـ https://")
+        val pageLimitError = tr("الحد الأقصى 8 صفحات")
+        val pageAddedMsg = tr("أُضيفت الصفحة إلى جهات النشر")
+        val validDestKeys = remember(allDestinations) { allDestinations.map { it.key }.toSet() }
+        val activeSelected = remember(selectedDestinations, validDestKeys, scope) {
+            selectedDestinations.filter { it in validDestKeys }.toSet()
+                .ifEmpty { setOf(PostComposerParityHelper.KEY_PLATFORM) }
+        }
+
         Dialog(
             onDismissRequest = {
-                if (!busy) {
-                    viewModel.clearPendingAttachments()
-                    showComposeDialog = false
+                when {
+                    showDestDropdown -> showDestDropdown = false
+                    showExternalPagesPanel -> showExternalPagesPanel = false
+                    !busy -> {
+                        viewModel.clearPendingAttachments()
+                        showComposeDialog = false
+                    }
                 }
             },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            BackHandler(enabled = showDestDropdown || showExternalPagesPanel || !busy) {
+                when {
+                    showDestDropdown -> showDestDropdown = false
+                    showExternalPagesPanel -> showExternalPagesPanel = false
+                    !busy -> {
+                        viewModel.clearPendingAttachments()
+                        showComposeDialog = false
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable {
+                        when {
+                            showDestDropdown -> showDestDropdown = false
+                            showExternalPagesPanel -> showExternalPagesPanel = false
+                            !busy -> {
+                                viewModel.clearPendingAttachments()
+                                showComposeDialog = false
+                            }
+                        }
+                    }
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(
+                    modifier = Modifier.clickable(enabled = false) {},
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "✏️ ${tr("منشور جديد")}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                            IconButton(
+                                enabled = !busy,
+                                onClick = {
+                                    showDestDropdown = false
+                                    showExternalPagesPanel = false
+                                    viewModel.clearPendingAttachments()
+                                    showComposeDialog = false
+                                },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.muted, modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        composerNotice?.let { cMsg ->
+                            AlaisaiPanel(
+                                backgroundColor = g.accent.copy(alpha = 0.14f),
+                                borderColor = g.accent.copy(alpha = 0.4f),
+                                contentPadding = 8.dp,
+                            ) {
+                                Text(cMsg, style = MaterialTheme.typography.labelSmall, color = g.accent)
+                            }
+                        }
+
+                        AlaisaiFieldInput(
+                            value = composeText,
+                            onValueChange = { composeText = it },
+                            placeholder = tr("اكتب منشورك…"),
+                            singleLine = false,
+                            minLines = 3,
+                        )
+                        AlaisaiFieldInput(
+                            value = composeLink,
+                            onValueChange = { composeLink = it },
+                            placeholder = tr("رابط (اختياري https://)"),
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = !busy) {
+                                    viewModel.setVideoOwnerDeclared(!uiState.videoOwnerDeclared)
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = uiState.videoOwnerDeclared,
+                                onCheckedChange = { if (!busy) viewModel.setVideoOwnerDeclared(it) },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = g.accent,
+                                    checkmarkColor = g.accentInk,
+                                    uncheckedColor = g.muted,
+                                ),
+                            )
+                            Text(
+                                text = tr("أُقرّ أن أي فيديو مرفق من تصويري أو أملك حقوقه"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.muted,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        AlaisaiPillButton(
+                            text = if (uiState.uploadingAttachment) tr("جارٍ رفع المرفقات...") else tr("📎 إرفاق صور أو فيديو أو ملفات"),
+                            enabled = !busy,
+                            onClick = {
+                                multiFilePickerLauncher.launch(arrayOf("*/*"))
+                            },
+                            containerColor = g.panel2,
+                            contentColor = g.accent,
+                            borderColor = g.border,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (uiState.uploadingAttachment) {
+                            val prog = uiState.uploadProgress
+                            if (prog != null) {
+                                LinearProgressIndicator(
+                                    progress = { prog.coerceIn(0f, 1f) },
+                                    color = g.accent,
+                                    trackColor = g.border,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp)),
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    color = g.accent,
+                                    trackColor = g.border,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp)),
+                                )
+                            }
+                        }
+
+                        uiState.uploadStatusMessage?.let { statusText ->
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.accent,
+                            )
+                        }
+
+                        if (uiState.pendingAttachments.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                uiState.pendingAttachments.forEach { att ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(g.panel2)
+                                            .border(BorderStroke(1.dp, g.border), RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AttachFile,
+                                                contentDescription = null,
+                                                tint = g.accent,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = AlaisaiErrorFormatter.isolateLtr(att.name),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = g.text,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        IconButton(
+                                            enabled = !busy,
+                                            onClick = { viewModel.removePendingAttachment(att.fileId) },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = tr("إزالة المرفق"),
+                                                tint = g.danger,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Multi-destination selector matching `src/community.js` (`📍 أين يُنشر؟ اختر الجهات ▾`)
+                        AlaisaiPillButton(
+                            text = if (showDestDropdown) {
+                                "📍 ${tr("أين يُنشر؟ اختر الجهات")} ▴"
+                            } else {
+                                "📍 ${tr("أين يُنشر؟ اختر الجهات")} ▾"
+                            },
+                            enabled = !busy,
+                            onClick = {
+                                showExternalPagesPanel = false
+                                showDestDropdown = !showDestDropdown
+                            },
+                            containerColor = g.panel2,
+                            contentColor = g.text,
+                            borderColor = if (showDestDropdown) g.accent else g.border,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (showDestDropdown) {
+                            AlaisaiPanel(
+                                backgroundColor = g.panel2,
+                                borderColor = g.accent.copy(alpha = 0.55f),
+                                contentPadding = 8.dp,
+                            ) {
+                                allDestinations.forEach { dest ->
+                                    val checked = dest.key in activeSelected
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val (next, isGroupPicked) = PostComposerParityHelper.toggleDestination(
+                                                    activeSelected,
+                                                    dest.key,
+                                                )
+                                                selectedDestinations = next
+                                                if (isGroupPicked) {
+                                                    composerNotice = groupOnlyNotice
+                                                    showDestDropdown = false
+                                                }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = {
+                                                val (next, isGroupPicked) = PostComposerParityHelper.toggleDestination(
+                                                    activeSelected,
+                                                    dest.key,
+                                                )
+                                                selectedDestinations = next
+                                                if (isGroupPicked) {
+                                                    composerNotice = groupOnlyNotice
+                                                    showDestDropdown = false
+                                                }
+                                            },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = g.accent,
+                                                checkmarkColor = g.accentInk,
+                                                uncheckedColor = g.muted,
+                                            ),
+                                        )
+                                        Text(
+                                            text = dest.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (checked) g.accent else g.text,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                                AlaisaiPillButton(
+                                    text = "✕ ${tr("إغلاق القائمة")}",
+                                    onClick = { showDestDropdown = false },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            activeSelected.forEach { key ->
+                                val opt = allDestinations.firstOrNull { it.key == key } ?: return@forEach
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = g.accent.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, g.accent.copy(alpha = 0.65f)),
+                                    modifier = Modifier.clickable {
+                                        selectedDestinations = activeSelected - key
+                                    },
+                                ) {
+                                    Text(
+                                        text = "✓ ${opt.label}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = g.accent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        // External pages collapsible panel (`🔗 صفحاتي الخارجية (فيسبوك، واتساب…) ▾`)
+                        AlaisaiPillButton(
+                            text = if (showExternalPagesPanel) {
+                                "🔗 ${tr("صفحاتي الخارجية (فيسبوك، واتساب…)")} ▴"
+                            } else {
+                                "🔗 ${tr("صفحاتي الخارجية (فيسبوك، واتساب…)")} ▾"
+                            },
+                            enabled = !busy,
+                            onClick = {
+                                showDestDropdown = false
+                                showExternalPagesPanel = !showExternalPagesPanel
+                            },
+                            containerColor = g.panel2,
+                            contentColor = g.text,
+                            borderColor = if (showExternalPagesPanel) g.accent else g.border,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (showExternalPagesPanel) {
+                            AlaisaiPanel(
+                                backgroundColor = g.panel2,
+                                borderColor = g.border,
+                                contentPadding = 10.dp,
+                            ) {
+                                if (externalPages.isEmpty()) {
+                                    Text(
+                                        text = tr("لم تضف صفحات بعد."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                } else {
+                                    externalPages.forEach { pg ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "🔗 ${pg.name}",
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = g.text,
+                                                )
+                                                Text(
+                                                    text = AlaisaiErrorFormatter.isolateLtr(pg.url.removePrefix("https://").take(38)),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = g.muted,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val next = externalPages.filterNot { it.id == pg.id }
+                                                    persistExternalPages(next)
+                                                    selectedDestinations = selectedDestinations - "${PostComposerParityHelper.PREFIX_PAGE}${pg.id}"
+                                                },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = tr("حذف"), tint = g.danger, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = g.border)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    PostComposerParityHelper.EXTERNAL_PAGE_TYPES.forEach { (typeKey, label) ->
+                                        val isTypeSelected = newPageType == typeKey
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (isTypeSelected) g.accent else g.panel,
+                                            border = BorderStroke(1.dp, if (isTypeSelected) g.accent else g.border),
+                                            modifier = Modifier.clickable { newPageType = typeKey },
+                                        ) {
+                                            Text(
+                                                text = tr(label),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isTypeSelected) g.accentInk else g.text,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                AlaisaiFieldInput(
+                                    value = newPageName,
+                                    onValueChange = { if (it.length <= PostComposerParityHelper.MAX_PAGE_NAME_LEN) newPageName = it },
+                                    placeholder = tr("اسم الصفحة (اختياري)"),
+                                )
+                                AlaisaiFieldInput(
+                                    value = newPageUrl,
+                                    onValueChange = { newPageUrl = it },
+                                    placeholder = "https://facebook.com/...",
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AlaisaiPillButton(
+                                        text = tr("＋ إضافة إلى الوجهات"),
+                                        onClick = {
+                                            val cleanUrl = newPageUrl.trim()
+                                            when {
+                                                !PostComposerParityHelper.isValidHttpsUrl(cleanUrl) -> composerNotice = pageUrlError
+                                                externalPages.size >= PostComposerParityHelper.MAX_EXTERNAL_PAGES -> composerNotice = pageLimitError
+                                                else -> {
+                                                    val entry = ExternalPageEntry(
+                                                        id = "g${System.currentTimeMillis().toString(36)}",
+                                                        type = newPageType,
+                                                        name = newPageName.trim().ifBlank { PostComposerParityHelper.pageTypeLabel(newPageType) },
+                                                        url = cleanUrl,
+                                                    )
+                                                    persistExternalPages(externalPages + entry)
+                                                    val (next, _) = PostComposerParityHelper.toggleDestination(
+                                                        activeSelected,
+                                                        "${PostComposerParityHelper.PREFIX_PAGE}${entry.id}",
+                                                    )
+                                                    selectedDestinations = next
+                                                    newPageName = ""
+                                                    newPageUrl = ""
+                                                    composerNotice = pageAddedMsg
+                                                }
+                                            }
+                                        },
+                                        containerColor = g.accent,
+                                        contentColor = g.accentInk,
+                                        borderColor = g.accent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AlaisaiPillButton(
+                                        text = "✕ ${tr("إغلاق")}",
+                                        onClick = { showExternalPagesPanel = false },
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = tr("المنصة والإضافات تصلها نسخة واحدة فوراً. الصفحات الخارجية تفتح بعد النشر بزر لكل صفحة مع نسخ النص."),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.muted,
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AlaisaiPillButton(
+                                text = if (uiState.creatingPost) tr("جارٍ النشر...") else "🚀 ${tr("نشر")}",
+                                enabled = (composeText.isNotBlank() || uiState.pendingAttachments.isNotEmpty()) && !busy,
+                                onClick = {
+                                    val (serverScopes, extPages) = PostComposerParityHelper.splitServerAndExternal(
+                                        activeSelected,
+                                        externalPages,
+                                    )
+                                    if (serverScopes.isEmpty() && extPages.isEmpty()) {
+                                        composerNotice = pickDestError
+                                        return@AlaisaiPillButton
+                                    }
+                                    val shareTxt = PostComposerParityHelper.buildShareableText(composeText, composeLink)
+                                    val destNames = serverScopes.mapNotNull { sk ->
+                                        allDestinations.firstOrNull { it.key == sk }?.label
+                                    }
+                                    if (serverScopes.isNotEmpty()) {
+                                        viewModel.createPost(composeText, composeLink, targetScopes = serverScopes) {
+                                            composeText = ""
+                                            composeLink = ""
+                                            showDestDropdown = false
+                                            showExternalPagesPanel = false
+                                            showComposeDialog = false
+                                            if (extPages.isNotEmpty()) {
+                                                publishedSummary = Triple(destNames, extPages, shareTxt)
+                                            }
+                                            lazyItems.refresh()
+                                        }
+                                    } else {
+                                        composeText = ""
+                                        composeLink = ""
+                                        showDestDropdown = false
+                                        showExternalPagesPanel = false
+                                        showComposeDialog = false
+                                        publishedSummary = Triple(emptyList(), extPages, shareTxt)
+                                    }
+                                },
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AlaisaiPillButton(
+                                text = tr("إلغاء"),
+                                enabled = !busy,
+                                onClick = {
+                                    showDestDropdown = false
+                                    showExternalPagesPanel = false
+                                    viewModel.clearPendingAttachments()
+                                    showComposeDialog = false
+                                },
+                                containerColor = g.panel2,
+                                contentColor = g.text,
+                                borderColor = g.border,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Post-publish confirmation dialog with copy-and-open buttons for external pages
+    publishedSummary?.let { (destNames, extPages, shareText) ->
+        Dialog(
+            onDismissRequest = { publishedSummary = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .clickable {
-                        if (!busy) {
-                            viewModel.clearPendingAttachments()
-                            showComposeDialog = false
-                        }
-                    }
-                    .padding(20.dp),
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { publishedSummary = null }
+                    .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                AlaisaiDialogFrame {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
                     Text(
-                        text = tr("منشور جديد"),
+                        text = "✅ ${tr("تم النشر")}",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
+                        color = g.success,
                     )
-                    AlaisaiFieldInput(
-                        value = composeText,
-                        onValueChange = { composeText = it },
-                        placeholder = tr("بماذا تفكر؟"),
-                        singleLine = false,
-                        minLines = 3,
-                    )
-                    AlaisaiFieldInput(
-                        value = composeLink,
-                        onValueChange = { composeLink = it },
-                        placeholder = tr("رابط مرفق (اختياري https://...)"),
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = !busy) {
-                                viewModel.setVideoOwnerDeclared(!uiState.videoOwnerDeclared)
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = uiState.videoOwnerDeclared,
-                            onCheckedChange = { if (!busy) viewModel.setVideoOwnerDeclared(it) },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = g.accent,
-                                checkmarkColor = g.accentInk,
-                                uncheckedColor = g.muted,
-                            ),
-                        )
-                        Text(
-                            text = tr("أُقرّ أن أي فيديو مرفق من تصويري أو أملك حقوقه"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = g.muted,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    AlaisaiPillButton(
-                        text = if (uiState.uploadingAttachment) "جارٍ رفع المرفقات..." else "📎 إرفاق صور أو فيديو أو ملفات",
-                        enabled = !busy,
-                        onClick = {
-                            multiFilePickerLauncher.launch(arrayOf("*/*"))
-                        },
-                        containerColor = g.panel2,
-                        contentColor = g.accent,
-                        borderColor = g.border,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    if (uiState.uploadingAttachment) {
-                        val prog = uiState.uploadProgress
-                        if (prog != null) {
-                            LinearProgressIndicator(
-                                progress = { prog.coerceIn(0f, 1f) },
-                                color = g.accent,
-                                trackColor = g.border,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(4.dp)),
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                color = g.accent,
-                                trackColor = g.border,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(4.dp)),
-                            )
-                        }
-                    }
-
-                    uiState.uploadStatusMessage?.let { statusText ->
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = g.accent,
-                        )
-                    }
-
-                    if (uiState.pendingAttachments.isNotEmpty()) {
-                        Column(
+                    if (destNames.isNotEmpty()) {
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            uiState.pendingAttachments.forEach { att ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(g.panel2)
-                                        .border(BorderStroke(1.dp, g.border), RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                            destNames.forEach { n ->
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = g.accent.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, g.accent.copy(alpha = 0.5f)),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AttachFile,
-                                            contentDescription = null,
-                                            tint = g.accent,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = att.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = g.text,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    IconButton(
-                                        enabled = !busy,
-                                        onClick = { viewModel.removePendingAttachment(att.fileId) },
-                                        modifier = Modifier.size(28.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = tr("إزالة المرفق"),
-                                            tint = g.danger,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
+                                    Text(
+                                        text = "✓ $n",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.accent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
                                 }
                             }
                         }
                     }
-
+                    if (extPages.isNotEmpty()) {
+                        Text(
+                            text = tr("يُنسخ النص ثم تُفتح الصفحة، فألصقه وانشر."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                        extPages.forEach { pg ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "🔗 ${pg.name}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("📋 انسخ وافتح"),
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("alaisai_post", shareText))
+                                        openLink(pg.url)
+                                    },
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                )
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AlaisaiPillButton(
-                            text = if (uiState.creatingPost) "جارٍ النشر..." else "نشر",
-                            enabled = (composeText.isNotBlank() || uiState.pendingAttachments.isNotEmpty()) && !busy,
+                            text = tr("📤 مشاركة عبر تطبيقات الجهاز"),
                             onClick = {
-                                viewModel.createPost(composeText, composeLink) {
-                                    composeText = ""
-                                    composeLink = ""
-                                    showComposeDialog = false
-                                    lazyItems.refresh()
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
+                                context.startActivity(Intent.createChooser(intent, "مشاركة المنشور"))
                             },
-                            containerColor = g.accent,
-                            contentColor = g.accentInk,
-                            borderColor = g.accent,
                             modifier = Modifier.weight(1f),
                         )
                         AlaisaiPillButton(
-                            text = tr("إلغاء"),
-                            enabled = !busy,
-                            onClick = {
-                                viewModel.clearPendingAttachments()
-                                showComposeDialog = false
-                            },
-                            containerColor = g.panel2,
-                            contentColor = g.text,
-                            borderColor = g.border,
-                            modifier = Modifier.weight(1f),
+                            text = tr("عودة للموجز"),
+                            onClick = { publishedSummary = null },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
                         )
                     }
                 }
@@ -1109,6 +1629,9 @@ fun FeedScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { reportTargetPostId = null }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,

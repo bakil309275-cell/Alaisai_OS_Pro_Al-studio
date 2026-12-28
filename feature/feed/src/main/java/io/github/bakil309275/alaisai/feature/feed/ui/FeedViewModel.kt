@@ -16,6 +16,7 @@ import io.github.bakil309275.alaisai.core.media.GlobalPipSession
 import io.github.bakil309275.alaisai.core.media.VideoPlayerFactory
 import io.github.bakil309275.alaisai.core.media.upload.UploadChunkPlanner
 import io.github.bakil309275.alaisai.core.media.upload.toPostMediaDto
+import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.feature.feed.data.FeedRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -389,7 +390,7 @@ class FeedViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             sendingComment = false,
-                            statusMessage = err.message ?: "تعذر إرسال التعليق",
+                            statusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذر إرسال التعليق"),
                         )
                     }
                 }
@@ -468,7 +469,7 @@ class FeedViewModel @Inject constructor(
                     }.onFailure { err ->
                         _uiState.update { state ->
                             state.copy(
-                                uploadStatusMessage = err.message ?: "تعذر رفع «$safeName»",
+                                uploadStatusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذر رفع «$safeName»"),
                             )
                         }
                     }
@@ -540,7 +541,12 @@ class FeedViewModel @Inject constructor(
         }.getOrNull()
     }
 
-    fun createPost(text: String, link: String, onSuccess: () -> Unit) {
+    fun createPost(
+        text: String,
+        link: String,
+        targetScopes: List<String> = emptyList(),
+        onSuccess: () -> Unit,
+    ) {
         if (!feedRepository.isSignedIn()) {
             _uiState.update { it.copy(statusMessage = "سجّل الدخول من تبويب «حسابي» للنشر") }
             return
@@ -557,6 +563,7 @@ class FeedViewModel @Inject constructor(
                 link = link,
                 scope = scopeFlow.value,
                 media = mediaDtos,
+                scopes = targetScopes,
             )
                 .onSuccess {
                     _uiState.update {
@@ -573,7 +580,10 @@ class FeedViewModel @Inject constructor(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(creatingPost = false, statusMessage = err.message ?: "تعذر النشر الآن")
+                        it.copy(
+                            creatingPost = false,
+                            statusMessage = io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter.formatThrowable(err),
+                        )
                     }
                 }
         }
@@ -651,7 +661,7 @@ class FeedViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             giftCatalogLoading = false,
-                            giftCatalogError = err.message ?: "تعذّر تحميل الهدايا",
+                            giftCatalogError = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر تحميل الهدايا"),
                         )
                     }
                 }
@@ -689,7 +699,7 @@ class FeedViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             sendingGift = false,
-                            statusMessage = err.message ?: "تعذّر إرسال الهدية — تحقق من الرصيد والاتصال",
+                            statusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إرسال الهدية — تحقق من الرصيد والاتصال"),
                         )
                     }
                 }
@@ -769,7 +779,7 @@ class FeedViewModel @Inject constructor(
                     onDone()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(statusMessage = err.message ?: "تعذر تنفيذ أمر التثبيت") }
+                    _uiState.update { it.copy(statusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذر تنفيذ أمر التثبيت")) }
                 }
         }
     }
@@ -782,7 +792,7 @@ class FeedViewModel @Inject constructor(
                     onDone()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(statusMessage = err.message ?: "تعذر إخفاء المنشور") }
+                    _uiState.update { it.copy(statusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذر إخفاء المنشور")) }
                 }
         }
     }
@@ -795,7 +805,7 @@ class FeedViewModel @Inject constructor(
                     onDone()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(statusMessage = err.message ?: "تعذر حذف المنشور") }
+                    _uiState.update { it.copy(statusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذر حذف المنشور")) }
                 }
         }
     }
@@ -808,7 +818,7 @@ class FeedViewModel @Inject constructor(
                     onDone()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(statusMessage = err.message ?: "تعذر حظر العضو") }
+                    _uiState.update { it.copy(statusMessage = AlaisaiErrorFormatter.formatThrowable(err, "تعذر حظر العضو")) }
                 }
         }
     }
