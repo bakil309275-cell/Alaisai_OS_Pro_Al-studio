@@ -1,6 +1,7 @@
 package io.github.bakil309275.alaisai.feature.wallet.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,7 +26,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,8 +53,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +81,7 @@ import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.EcoAdPackageDto
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
+import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
 import kotlin.math.roundToInt
 
@@ -118,6 +127,23 @@ fun WalletScreen(
     var adRegion by remember { mutableStateOf("") }
     var confirmSpend by remember { mutableStateOf<Triple<String, String, Pair<String, Double>>?>(null) }
     var activeRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
+    var showMyPurchases by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = showMyPurchases) {
+        showMyPurchases = false
+    }
+
+    val hasMsg = if (state.message != null) 1 else 0
+    val hasErr = if (state.error != null) 1 else 0
+    val hasLoading = if (state.loading && state.wallet == null) 1 else 0
+    val hasGifts = if (state.config.gifts.isNotEmpty()) 1 else 0
+    val hasBulk = if (state.config.bulk.isNotEmpty()) 1 else 0
+    // header(1) + msg + err + loading + balance(1) + quickBar(1) + redeem(1)
+    val transferItemIdx = 4 + hasMsg + hasErr + hasLoading
+    // transfer(1) + gifts + payout(1) + bulk
+    val agentsItemIdx = transferItemIdx + 2 + hasGifts + hasBulk
 
     LaunchedEffect(state.message) {
         if (state.message != null) {
@@ -134,6 +160,7 @@ fun WalletScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(g.panel),
@@ -309,6 +336,36 @@ fun WalletScreen(
                         color = g.muted,
                     )
                 }
+            }
+        }
+
+        // Batch #26: Quick-jump bar (My Purchases / Transfer / Agents) matching src/commerce.js:888
+        item {
+            val availableVaultCount = state.vaultCards.count { it.st == "ok" }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AlaisaiPillButton(
+                    text = "🎟 ${tr("مشترياتي")} ($availableVaultCount)",
+                    onClick = { showMyPurchases = true },
+                    containerColor = g.accent,
+                    contentColor = g.accentInk,
+                    borderColor = g.accent,
+                )
+                AlaisaiPillButton(
+                    text = "💸 ${tr("تحويل نقاط لصديق")}",
+                    onClick = {
+                        scope.launch { listState.animateScrollToItem(transferItemIdx) }
+                    },
+                )
+                AlaisaiPillButton(
+                    text = "🏪 ${tr("الوكلاء ونقاط البيع")}",
+                    onClick = {
+                        scope.launch { listState.animateScrollToItem(agentsItemIdx) }
+                    },
+                )
             }
         }
 
@@ -1489,6 +1546,248 @@ fun WalletScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
+        }
+    }
+
+    if (showMyPurchases) {
+        MyPurchasesDialog(
+            cards = state.vaultCards,
+            busy = state.vaultBusy,
+            autoCharge = state.autoChargeVault,
+            onToggleAutoCharge = viewModel::setAutoChargeVault,
+            onAddCard = { pinVal, labelVal -> viewModel.addVaultCard(pinVal, labelVal) },
+            onRedeemCard = viewModel::redeemVaultCard,
+            onRemoveCard = viewModel::removeVaultCard,
+            onCheckAll = viewModel::checkVaultCards,
+            onCopyText = { textVal, hintMsg ->
+                clipboard.setText(AnnotatedString(textVal))
+                localCopiedHint = hintMsg
+            },
+            onShareText = { textVal ->
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, textVal)
+                }
+                runCatching { context.startActivity(Intent.createChooser(share, "مشاركة")) }
+            },
+            onDismiss = { showMyPurchases = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MyPurchasesDialog(
+    cards: List<WalletVaultCardDto>,
+    busy: Boolean,
+    autoCharge: Boolean,
+    onToggleAutoCharge: (Boolean) -> Unit,
+    onAddCard: (pin: String, label: String) -> Unit,
+    onRedeemCard: (String) -> Unit,
+    onRemoveCard: (String) -> Unit,
+    onCheckAll: () -> Unit,
+    onCopyText: (String, String) -> Unit,
+    onShareText: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    var newPin by remember { mutableStateOf("") }
+    var newLabel by remember { mutableStateOf("") }
+    val okCards = remember(cards) { cards.filter { it.st == "ok" } }
+    val copyAllText = remember(okCards) { okCards.joinToString("\n") { "${it.label} — ${it.pin}" } }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Text(
+                    text = "🎟 ${tr("مشترياتي من الكروت")} (${okCards.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = g.text,
+                )
+                Text(
+                    text = tr("الكرت يصلح لأي حساب وأي جهاز ويُستخدم مرة واحدة: اشحن به محفظتك، أو انسخه وشاركه لإهدائه أو بيعه."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = g.muted,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AlaisaiPillButton(
+                        text = tr("📋 نسخ الكل"),
+                        enabled = okCards.isNotEmpty(),
+                        onClick = { onCopyText(copyAllText, "✅ تم نسخ الكروت الصالحة") },
+                    )
+                    AlaisaiPillButton(
+                        text = tr("📤 مشاركة الكل"),
+                        enabled = okCards.isNotEmpty(),
+                        onClick = { onShareText(copyAllText) },
+                    )
+                    AlaisaiPillButton(
+                        text = if (busy) tr("جارٍ التحقق...") else tr("🔄 تحديث الحالة"),
+                        enabled = !busy && okCards.isNotEmpty(),
+                        onClick = onCheckAll,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = autoCharge, onCheckedChange = onToggleAutoCharge)
+                    Text(
+                        text = tr("اشحن محفظتي تلقائياً بأي كرت يصلني من المالك"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                AlaisaiPanel(backgroundColor = g.panel, contentPadding = 10.dp) {
+                    Text(
+                        text = tr("حفظ كرت جديد في مشترياتي"),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = g.accent,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiFieldInput(
+                            value = newPin,
+                            onValueChange = { newPin = it },
+                            placeholder = tr("رقم الكرت (9 أرقام)"),
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiFieldInput(
+                            value = newLabel,
+                            onValueChange = { newLabel = it },
+                            placeholder = tr("وصف (اختياري)"),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    AlaisaiPillButton(
+                        text = tr("＋ حفظ الكرت"),
+                        enabled = newPin.isNotBlank(),
+                        onClick = {
+                            onAddCard(newPin, newLabel)
+                            newPin = ""
+                            newLabel = ""
+                        },
+                        containerColor = g.panel2,
+                        contentColor = g.accent,
+                        borderColor = g.accent.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (cards.isEmpty()) {
+                        Text(
+                            text = tr("لا كروت بعد. تصلك أو تُحفظ هنا الكروت التي تشتريها من المالك أو وكلائه."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    } else {
+                        cards.forEach { card ->
+                            val isOk = card.st == "ok"
+                            AlaisaiPanel(
+                                backgroundColor = g.panel,
+                                borderColor = if (isOk) g.accent.copy(alpha = 0.45f) else g.border,
+                                contentPadding = 10.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (card.amount > 0.0) "${card.label} · ${card.amount}$" else card.label,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.text,
+                                        )
+                                        Text(
+                                            text = AlaisaiErrorFormatter.isolateLtr(card.pin),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isOk) g.accent else g.muted,
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isOk) g.success.copy(alpha = 0.14f) else g.warn.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, if (isOk) g.success else g.warn),
+                                    ) {
+                                        Text(
+                                            text = when (card.st) {
+                                                "ok" -> tr("صالح")
+                                                "used" -> tr("مستخدم")
+                                                else -> tr("غير صالح")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isOk) g.success else g.warn,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (isOk) {
+                                        AlaisaiPillButton(
+                                            text = tr("⚡ شحن محفظتي"),
+                                            enabled = !busy,
+                                            onClick = { onRedeemCard(card.pin) },
+                                            containerColor = g.accent,
+                                            contentColor = g.accentInk,
+                                            borderColor = g.accent,
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("📋 نسخ"),
+                                            onClick = { onCopyText(card.pin, "✅ تم نسخ رقم الكرت") },
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("📤 مشاركة"),
+                                            onClick = { onShareText("${card.label} — ${card.pin}") },
+                                        )
+                                    }
+                                    AlaisaiPillButton(
+                                        text = tr("🗑 حذف"),
+                                        onClick = { onRemoveCard(card.pin) },
+                                        containerColor = g.dangerBtn,
+                                        contentColor = g.toolbarInk,
+                                        borderColor = g.dangerBtn,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                AlaisaiPillButton(
+                    text = tr("إغلاق"),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

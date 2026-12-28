@@ -1,5 +1,6 @@
 package io.github.bakil309275.alaisai.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -17,13 +18,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +57,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.core.network.api.CloudSyncFileDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudSecurityPolicy
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudStorageItem
 
@@ -104,6 +109,19 @@ fun CloudHubWindow(
     var showAddDialog by remember { mutableStateOf(false) }
     var showCloudEncDialog by remember { mutableStateOf(false) }
     var cloudEncPassphrase by remember { mutableStateOf("") }
+    val hubPrefs = remember(context) {
+        context.getSharedPreferences("alaisai_cloud_hub_prefs", Context.MODE_PRIVATE)
+    }
+    var defaultWriteKey by remember {
+        mutableStateOf(hubPrefs.getString("default_write_source", "local") ?: "local")
+    }
+    var primaryStorageKey by remember {
+        mutableStateOf(hubPrefs.getString("primary_storage_source", if (hasCloudKey) "alaisai_cloud" else "local") ?: "local")
+    }
+    var showAllFilesDialog by remember { mutableStateOf(false) }
+    var allFilesQuery by remember { mutableStateOf("") }
+    var showDefaultWriteDialog by remember { mutableStateOf(false) }
+    var showPrimaryStorageDialog by remember { mutableStateOf(false) }
 
     var srcName by remember { mutableStateOf("") }
     var srcUrl by remember { mutableStateOf("") }
@@ -165,8 +183,13 @@ fun CloudHubWindow(
         tr("💽 مساحات التخزين والسحابة")
     }
 
-    BackHandler(enabled = browserSource != null) {
-        onCloseBrowser()
+    BackHandler(enabled = showAllFilesDialog || showDefaultWriteDialog || showPrimaryStorageDialog || browserSource != null) {
+        when {
+            showAllFilesDialog -> showAllFilesDialog = false
+            showDefaultWriteDialog -> showDefaultWriteDialog = false
+            showPrimaryStorageDialog -> showPrimaryStorageDialog = false
+            browserSource != null -> onCloseBrowser()
+        }
     }
 
     Column(
@@ -242,6 +265,94 @@ fun CloudHubWindow(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item {
+                    val totalSourcesCount = 1 + (if (hasCloudKey) 1 else 0) + cloudSources.size
+                    val usedBytes = remember(cloudFiles) { cloudFiles.sumOf { it.size } }
+                    val unknownQuotaCount = cloudSources.size + (if (hasCloudKey) 1 else 0)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = tr("اربط عدداً غير محدود من المصادر لتجتمع في مساحة واحدة: جهازك، العيسائي كلاود، WebDAV، مجلد على القرص، أو مكتبة روابط."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AlaisaiPanel(modifier = Modifier.weight(1f), contentPadding = 10.dp) {
+                                Text(
+                                    text = totalSourcesCount.toString(),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = g.accent,
+                                )
+                                Text(
+                                    text = tr("مصدر"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+                            }
+                            AlaisaiPanel(modifier = Modifier.weight(1f), contentPadding = 10.dp) {
+                                Text(
+                                    text = ChannelSettingsHelper.formatStorageSize(usedBytes),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = tr("مستخدَم"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+                            }
+                            AlaisaiPanel(modifier = Modifier.weight(1f), contentPadding = 10.dp) {
+                                Text(
+                                    text = "700 ${tr("م.ب")}",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (unknownQuotaCount > 0) "${tr("السعة المعروفة")} (+$unknownQuotaCount)" else tr("السعة المعروفة"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AlaisaiPillButton(
+                                text = tr("＋ ربط مصدر"),
+                                onClick = { showAddDialog = true },
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                            )
+                            AlaisaiPillButton(
+                                text = "🗂 ${tr("كل الملفات")}",
+                                onClick = {
+                                    allFilesQuery = ""
+                                    showAllFilesDialog = true
+                                },
+                            )
+                            AlaisaiPillButton(
+                                text = "⚙️ ${tr("الكتابة الافتراضية")}",
+                                onClick = { showDefaultWriteDialog = true },
+                            )
+                            AlaisaiPillButton(
+                                text = "🛡 ${tr("التخزين الأساسي")}",
+                                onClick = { showPrimaryStorageDialog = true },
+                            )
+                        }
+                    }
+                }
+
                 item {
                     AlaisaiPanel {
                         Text(
@@ -419,13 +530,49 @@ fun CloudHubWindow(
                                     },
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = src.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = g.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    val isDefaultWrite = defaultWriteKey == "src:${src.id}"
+                                    val isPrimary = primaryStorageKey == "src:${src.id}"
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = src.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (isDefaultWrite) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = g.accent.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, g.accent.copy(alpha = 0.5f)),
+                                            ) {
+                                                Text(
+                                                    text = tr("الكتابة الافتراضية"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = g.accent,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        if (isPrimary) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = g.success.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, g.success.copy(alpha = 0.5f)),
+                                            ) {
+                                                Text(
+                                                    text = tr("أساسي"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = g.success,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     if (src.url.isNotBlank()) {
                                         Text(
                                             src.url,
@@ -896,6 +1043,236 @@ fun CloudHubWindow(
                             onClick = { deleteTarget = null },
                         )
                     }
+                }
+            }
+        }
+    }
+
+    if (showAllFilesDialog) {
+        val cleanQ = allFilesQuery.trim()
+        val matchedCloud = cloudFiles.filter {
+            cleanQ.isEmpty() || it.key.contains(cleanQ, ignoreCase = true)
+        }
+        val browsableSources = cloudSources.filter { it.kind == "webdav" || it.kind == "saf_folder" }
+            .filter { cleanQ.isEmpty() || it.name.contains(cleanQ, ignoreCase = true) || it.url.contains(cleanQ, ignoreCase = true) }
+        Dialog(
+            onDismissRequest = { showAllFilesDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { showAllFilesDialog = false }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(
+                        text = "🗂 ${tr("كل الملفات")} (${matchedCloud.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    AlaisaiFieldInput(
+                        value = allFilesQuery,
+                        onValueChange = { allFilesQuery = it },
+                        placeholder = tr("🔍 بحث في الملفات والمصادر"),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (matchedCloud.isNotEmpty()) {
+                            Text(tr("☁️ العيسائي كلاود"), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                            matchedCloud.forEach { file ->
+                                AlaisaiPanel(backgroundColor = g.panel, contentPadding = 10.dp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(file.key, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = g.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(ChannelSettingsHelper.formatStorageSize(file.size), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        }
+                                        AlaisaiPillButton(
+                                            text = tr("حذف"),
+                                            onClick = { onDeleteCloudFile(file.key) },
+                                            containerColor = g.dangerBtn,
+                                            contentColor = g.toolbarInk,
+                                            borderColor = g.dangerBtn,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (browsableSources.isNotEmpty()) {
+                            Text(tr("المصادر القابلة للتصفّح"), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                            browsableSources.forEach { src ->
+                                AlaisaiPanel(
+                                    backgroundColor = g.panel,
+                                    contentPadding = 10.dp,
+                                    modifier = Modifier.clickable {
+                                        showAllFilesDialog = false
+                                        onOpenBrowser(src)
+                                    },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${if (src.kind == "saf_folder") "📁" else "☁️"} ${src.name}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.text,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(tr("تصفّح الملفات"), style = MaterialTheme.typography.labelSmall, color = g.accent)
+                                    }
+                                }
+                            }
+                        }
+                        if (matchedCloud.isEmpty() && browsableSources.isEmpty()) {
+                            Text(tr("لا توجد ملفات أو مصادر مطابقة حالياً."), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (hasCloudKey) {
+                            AlaisaiPillButton(
+                                text = tr("↻ تحديث"),
+                                onClick = onRefreshCloud,
+                                enabled = !cloudLoading,
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        AlaisaiPillButton(
+                            text = tr("إغلاق"),
+                            onClick = { showAllFilesDialog = false },
+                            modifier = if (hasCloudKey) Modifier else Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDefaultWriteDialog || showPrimaryStorageDialog) {
+        val isPrimaryModal = showPrimaryStorageDialog
+        val activeKey = if (isPrimaryModal) primaryStorageKey else defaultWriteKey
+        val options = buildList {
+            add("local" to tr("📱 هذا الجهاز (التخزين المحلي)"))
+            if (hasCloudKey) add("alaisai_cloud" to tr("☁️ العيسائي كلاود"))
+            cloudSources.filter { it.kind == "webdav" || it.kind == "saf_folder" }.forEach { src ->
+                val icon = if (src.kind == "saf_folder") "📁" else "☁️"
+                add("src:${src.id}" to "$icon ${src.name}")
+            }
+        }
+        Dialog(
+            onDismissRequest = {
+                showDefaultWriteDialog = false
+                showPrimaryStorageDialog = false
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable {
+                        showDefaultWriteDialog = false
+                        showPrimaryStorageDialog = false
+                    }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(
+                        text = if (isPrimaryModal) "🛡 ${tr("التخزين الأساسي")}" else "⚙️ ${tr("الكتابة الافتراضية")}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = if (isPrimaryModal) {
+                            tr("اجعل هذا الجهاز أو العيسائي كلاود أو WebDAV أو مجلد SAF مرجعاً أساسياً لنسخك المشفّرة.")
+                        } else {
+                            tr("اختر الوجهة الافتراضية لحفظ الملفات الجديدة تلقائياً.")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        options.forEach { (key, label) ->
+                            val selected = activeKey == key
+                            AlaisaiPanel(
+                                backgroundColor = if (selected) g.accent.copy(alpha = 0.14f) else g.panel,
+                                borderColor = if (selected) g.accent else g.border,
+                                contentPadding = 10.dp,
+                                modifier = Modifier.clickable {
+                                    if (isPrimaryModal) {
+                                        primaryStorageKey = key
+                                        hubPrefs.edit().putString("primary_storage_source", key).apply()
+                                    } else {
+                                        defaultWriteKey = key
+                                        hubPrefs.edit().putString("default_write_source", key).apply()
+                                    }
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal), color = g.text)
+                                    if (selected) {
+                                        Text("✅", color = g.accent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (isPrimaryModal && hasCloudKey) {
+                        AlaisaiPillButton(
+                            text = tr("🔐 رفع نسخة مشفّرة الآن"),
+                            onClick = {
+                                showPrimaryStorageDialog = false
+                                cloudEncPassphrase = ""
+                                showCloudEncDialog = true
+                            },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    AlaisaiPillButton(
+                        text = tr("إغلاق"),
+                        onClick = {
+                            showDefaultWriteDialog = false
+                            showPrimaryStorageDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

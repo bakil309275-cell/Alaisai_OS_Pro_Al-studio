@@ -544,6 +544,7 @@ fun AlaisaiMainShell(
                                     onClose = { closeTopWindow() },
                                     onOpenExplorer = { openWindow(ActiveWindow.EXPLORER) },
                                     onOpenGitFlash = { openWindow(ActiveWindow.GITFLASH) },
+                                    onOpenStore = { openWindow(ActiveWindow.STORE) },
                                 )
 
                                 ActiveWindow.NOTES -> NotesAppWindow(

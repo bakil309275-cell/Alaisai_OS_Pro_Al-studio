@@ -1,15 +1,19 @@
 package io.github.bakil309275.alaisai.feature.wallet.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
+import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
 import io.github.bakil309275.alaisai.core.network.model.EcoAdDto
 import io.github.bakil309275.alaisai.core.network.model.EcoAgentMineDto
 import io.github.bakil309275.alaisai.core.network.model.EcoAgentPublicDto
 import io.github.bakil309275.alaisai.core.network.model.EcoCardCheckItemDto
 import io.github.bakil309275.alaisai.core.network.model.EcoConfigDto
 import io.github.bakil309275.alaisai.core.network.model.EcoMeResponse
+import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +36,9 @@ data class WalletUiState(
     val agentSearchQuery: String = "",
     val myAgent: EcoAgentMineDto? = null,
     val cardCheckResults: List<EcoCardCheckItemDto> = emptyList(),
+    val vaultCards: List<WalletVaultCardDto> = emptyList(),
+    val vaultBusy: Boolean = false,
+    val autoChargeVault: Boolean = false,
     val lookupName: String? = null,
     val spendingKey: String? = null,
     val error: String? = null,
@@ -43,10 +50,33 @@ data class WalletUiState(
 
 @HiltViewModel
 class WalletViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: WalletRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(WalletUiState())
+    private val vaultPrefs by lazy {
+        context.getSharedPreferences("alaisai_wallet_vault", Context.MODE_PRIVATE)
+    }
+
+    private fun saveVault(cards: List<WalletVaultCardDto>, autoCharge: Boolean = _uiState.value.autoChargeVault) {
+        val capped = cards.take(ChannelSettingsHelper.MAX_VAULT_CARDS)
+        vaultPrefs.edit()
+            .putString("cards_json", ChannelSettingsHelper.encodeVaultCards(capped))
+            .putBoolean("auto_charge", autoCharge)
+            .apply()
+        _uiState.update { it.copy(vaultCards = capped, autoChargeVault = autoCharge) }
+    }
+
+    private val _uiState = MutableStateFlow(
+        WalletUiState(
+            vaultCards = ChannelSettingsHelper.decodeVaultCards(
+                context.getSharedPreferences("alaisai_wallet_vault", Context.MODE_PRIVATE)
+                    .getString("cards_json", "").orEmpty(),
+            ),
+            autoChargeVault = context.getSharedPreferences("alaisai_wallet_vault", Context.MODE_PRIVATE)
+                .getBoolean("auto_charge", false),
+        ),
+    )
     val uiState: StateFlow<WalletUiState> = _uiState.asStateFlow()
 
     init {
@@ -324,6 +354,108 @@ class WalletViewModel @Inject constructor(
                             error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر إتمام عملية الشراء"),
                         )
                     }
+                }
+        }
+    }
+
+    fun addVaultCard(rawPin: String, label: String = "كرت شحن", amount: Double = 0.0) {
+        val pin = ChannelSettingsHelper.normalizeCardPin(rawPin)
+        if (pin == null) {
+            _uiState.update { it.copy(error = "أدخل رقم كرت صالح مكوّن من 9 أرقام") }
+            return
+        }
+        val current = _uiState.value.vaultCards
+        if (current.any { it.pin == pin }) {
+            _uiState.update { it.copy(message = "هذا الكرت محفوظ مسبقاً في مشترياتك") }
+            return
+        }
+        val entry = WalletVaultCardDto(
+            pin = pin,
+            label = label.trim().ifBlank { "كرت شحن" },
+            amount = amount.coerceAtLeast(0.0),
+            ts = System.currentTimeMillis(),
+            st = "ok",
+        )
+        saveVault(listOf(entry) + current)
+        _uiState.update { it.copy(message = "تم حفظ الكرت في مشترياتك ✅", error = null) }
+    }
+
+    fun removeVaultCard(pin: String) {
+        saveVault(_uiState.value.vaultCards.filterNot { it.pin == pin })
+    }
+
+    fun setAutoChargeVault(enabled: Boolean) {
+        saveVault(_uiState.value.vaultCards, autoCharge = enabled)
+        _uiState.update {
+            it.copy(
+                message = if (enabled) "سيُشحن رصيدك تلقائياً بأي كرت يصلك" else "ستصلك الكروت لتقرر بنفسك",
+            )
+        }
+    }
+
+    fun checkVaultCards() {
+        val activePins = _uiState.value.vaultCards
+            .filter { it.st == "ok" }
+            .map { it.pin }
+            .take(30)
+        if (activePins.isEmpty()) {
+            _uiState.update { it.copy(message = "لا كروت صالحة للتحقق حالياً") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(vaultBusy = true, error = null) }
+            repository.checkCards(activePins)
+                .onSuccess { res ->
+                    val statusMap = res.cards.associate { it.pin to it.st }
+                    var changed = 0
+                    val updated = _uiState.value.vaultCards.map { card ->
+                        val nextSt = statusMap[card.pin]
+                        if (nextSt != null && nextSt != "ok" && card.st == "ok") {
+                            changed++
+                            card.copy(st = nextSt)
+                        } else {
+                            card
+                        }
+                    }
+                    saveVault(updated)
+                    _uiState.update {
+                        it.copy(
+                            vaultBusy = false,
+                            message = if (changed > 0) "تغيّرت حالة $changed كرت" else "كل كروتك الصالحة ما زالت جاهزة للاستخدام ✅",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(vaultBusy = false, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر تحديث حالة الكروت"))
+                    }
+                }
+        }
+    }
+
+    fun redeemVaultCard(pin: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(vaultBusy = true, message = null, error = null) }
+            repository.redeemCard(pin)
+                .onSuccess { res ->
+                    val updated = _uiState.value.vaultCards.map {
+                        if (it.pin == pin) it.copy(st = "used", amount = if (res.amount > 0.0) res.amount else it.amount) else it
+                    }
+                    saveVault(updated)
+                    _uiState.update {
+                        it.copy(
+                            vaultBusy = false,
+                            message = "✅ أُضيف ${res.amount}$ إلى محفظتك",
+                        )
+                    }
+                    refresh()
+                }
+                .onFailure { err ->
+                    val formatted = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر شحن الكرت")
+                    if (formatted.contains("مستخدم")) {
+                        saveVault(_uiState.value.vaultCards.map { if (it.pin == pin) it.copy(st = "used") else it })
+                    }
+                    _uiState.update { it.copy(vaultBusy = false, error = formatted) }
                 }
         }
     }

@@ -68,7 +68,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -85,6 +87,10 @@ import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.Batch20ParityHelper
+import io.github.bakil309275.alaisai.core.network.model.ChannelAddonPolicyDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelContactDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelPlanDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.feature.owner.print.A4CardPdfPrinter
@@ -103,6 +109,7 @@ fun OwnerDashboardScreen(
 ) {
     val g = LocalAlaisaiGlass.current
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var keyInput by remember { mutableStateOf("") }
     var postText by remember { mutableStateOf("") }
@@ -142,6 +149,11 @@ fun OwnerDashboardScreen(
     var showRewardedAdDialog by remember { mutableStateOf(false) }
     var showPrintPreview by remember { mutableStateOf(false) }
     var previewCols by remember { mutableIntStateOf(3) }
+    var showChannelAdvanced by remember { mutableStateOf(false) }
+    var editingPolicyId by remember { mutableStateOf<String?>(null) }
+    var showPlansDialog by remember { mutableStateOf(false) }
+    var showContactDialog by remember { mutableStateOf(false) }
+    var showRetainDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -151,11 +163,16 @@ fun OwnerDashboardScreen(
     }
 
     val anyOverlayOrListOpen = showSearch || rejectPayoutId != null || showAddAgentDialog ||
-        showEcoSearch || showRewardedAdDialog || showPrintPreview || showCardsList || showAdminUsers ||
+        showEcoSearch || showRewardedAdDialog || showPrintPreview || editingPolicyId != null ||
+        showPlansDialog || showContactDialog || showRetainDialog || showCardsList || showAdminUsers ||
         showEcoLedger || showAllInbox || showPayoutsList || showAgentsList
     BackHandler(enabled = anyOverlayOrListOpen) {
         when {
             showPrintPreview -> showPrintPreview = false
+            editingPolicyId != null -> editingPolicyId = null
+            showPlansDialog -> showPlansDialog = false
+            showContactDialog -> showContactDialog = false
+            showRetainDialog -> showRetainDialog = false
             showRewardedAdDialog -> {
                 showRewardedAdDialog = false
                 editingRewardedAd = null
@@ -1619,6 +1636,178 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+
+        // Batch #26: Advanced Channel Settings (Addon policies, Plans editor, Public contact, Auto-archive/cleanup 60/240)
+        item {
+            val draft = state.channelDraft
+            AlaisaiPanel(
+                backgroundColor = g.panel2,
+                borderColor = g.accent.copy(alpha = 0.4f),
+                contentPadding = 14.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showChannelAdvanced = !showChannelAdvanced },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (showChannelAdvanced) "▾ ${tr("⚙️ إعدادات القناة المتقدمة")}" else "▸ ${tr("⚙️ إعدادات القناة المتقدمة")}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = if (showChannelAdvanced) tr("إخفاء") else tr("عرض"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.accent,
+                    )
+                }
+                if (showChannelAdvanced) {
+                    Text(
+                        text = tr("مسودة channel.json محلياً: سياسات الإضافات، المدد والأسعار، قنوات التواصل العامة، ومدد الأرشفة والحذف."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+
+                    // 1) Addon Policies
+                    Text(
+                        text = tr("سياسات الإضافات"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.accent,
+                    )
+                    val policyKeys = remember(draft.addons) {
+                        (listOf(ChannelSettingsHelper.ALL_ADDONS_KEY) + draft.addons.keys.filter { it != ChannelSettingsHelper.ALL_ADDONS_KEY }).distinct()
+                    }
+                    policyKeys.forEach { id ->
+                        val pol = draft.addons[id]
+                        val label = if (id == ChannelSettingsHelper.ALL_ADDONS_KEY) tr("كل الإضافات (افتراضي)") else id
+                        val badge = if (pol == null) tr("بلا سياسة") else tr(ChannelSettingsHelper.policyStateLabel(pol.state))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(g.panel)
+                                .border(BorderStroke(1.dp, g.border), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                Text(
+                                    text = buildString {
+                                        append(badge)
+                                        if (pol?.account == true) append(" · حساب")
+                                        if (pol?.sub == true) append(" · اشتراك")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (pol?.state) {
+                                        "off" -> g.danger
+                                        "warn" -> g.warn
+                                        "on" -> g.success
+                                        else -> g.muted
+                                    },
+                                )
+                            }
+                            OwnerActionChip(tr("✏️ ضبط"), g.accent) { editingPolicyId = id }
+                            if (pol != null) {
+                                OwnerActionChip(tr("🗑"), g.danger) { viewModel.deleteAddonPolicy(id) }
+                            }
+                        }
+                    }
+                    AlaisaiPillButton(
+                        text = tr("＋ سياسة لإضافة"),
+                        onClick = { editingPolicyId = "" },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    // 2) Subscription Plans Editor
+                    Text(
+                        text = tr("خطط الاشتراك (المدد والأسعار)"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.accent,
+                    )
+                    if (draft.plans.isEmpty()) {
+                        Text(tr("لا توجد خطط مضافة بعد."), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    } else {
+                        draft.plans.forEach { pl ->
+                            Text(
+                                text = "• ${ChannelSettingsHelper.formatPlanSummary(pl)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.text,
+                            )
+                        }
+                    }
+                    AlaisaiPillButton(
+                        text = tr("✏️ المدد والأسعار"),
+                        onClick = { showPlansDialog = true },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    // 3) Public Contact Channels
+                    Text(
+                        text = tr("قنوات التواصل العامة"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.accent,
+                    )
+                    val c = draft.contact
+                    Text(
+                        text = "${tr("واتساب")}: ${c.whatsapp.ifBlank { "—" }} · ${tr("تيليجرام")}: ${c.telegram.ifBlank { "—" }}\n${tr("البريد")}: ${c.email.ifBlank { "—" }} · ${tr("فيسبوك")}: ${c.facebook.ifBlank { "—" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    AlaisaiPillButton(
+                        text = tr("✏️ تعديل قنوات التواصل"),
+                        onClick = { showContactDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    // 4) Auto-Archive / Cleanup (60 / 240 days)
+                    Text(
+                        text = tr("الأرشفة والتنظيف التلقائي"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.accent,
+                    )
+                    Text(
+                        text = "${tr("الأرشفة بعد")} ${draft.retain.archiveDays} ${tr("يوماً")} · ${tr("الحذف النهائي بعد")} ${draft.retain.deleteDays} ${tr("يوماً")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.text,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = tr("⚙️ مدد الأرشفة والحذف"),
+                            onClick = { showRetainDialog = true },
+                        )
+                        AlaisaiPillButton(
+                            text = tr("📋 نسخ channel.json"),
+                            onClick = {
+                                val json = viewModel.exportChannelDraftJson()
+                                clipboard.setText(AnnotatedString(json))
+                            },
+                        )
+                        AlaisaiPillButton(
+                            text = tr("📤 مشاركة"),
+                            onClick = {
+                                val json = viewModel.exportChannelDraftJson()
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, json)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(share, "channel.json")) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // Owner Global Search Dialog (1:1 port of src/ownersearch.js -> /v1/admin/search)
@@ -2113,6 +2302,53 @@ fun OwnerDashboardScreen(
             }
         }
     }
+
+    editingPolicyId?.let { targetId ->
+        AddonPolicyEditorDialog(
+            initialId = targetId,
+            initialPolicy = state.channelDraft.addons[targetId],
+            onDismiss = { editingPolicyId = null },
+            onSave = { id, st, msg, reqAcc, reqSub ->
+                viewModel.saveAddonPolicy(id, st, msg, reqAcc, reqSub)
+                editingPolicyId = null
+            },
+        )
+    }
+
+    if (showPlansDialog) {
+        ChannelPlansEditorDialog(
+            initialPlans = state.channelDraft.plans,
+            onDismiss = { showPlansDialog = false },
+            onSave = { updated ->
+                viewModel.saveChannelPlans(updated)
+                showPlansDialog = false
+            },
+        )
+    }
+
+    if (showContactDialog) {
+        ChannelContactEditorDialog(
+            initial = state.channelDraft.contact,
+            onDismiss = { showContactDialog = false },
+            onSave = { updated ->
+                viewModel.saveChannelContact(updated)
+                showContactDialog = false
+            },
+        )
+    }
+
+    if (showRetainDialog) {
+        ChannelRetainEditorDialog(
+            archiveDaysInitial = state.channelDraft.retain.archiveDays,
+            deleteDaysInitial = state.channelDraft.retain.deleteDays,
+            onDismiss = { showRetainDialog = false },
+            onSave = { archDays, delDays ->
+                if (viewModel.saveChannelRetain(archDays, delDays)) {
+                    showRetainDialog = false
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -2364,6 +2600,300 @@ private fun RewardedAdEditorDialog(
                 }
             }
         }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddonPolicyEditorDialog(
+    initialId: String,
+    initialPolicy: ChannelAddonPolicyDto?,
+    onDismiss: () -> Unit,
+    onSave: (id: String, state: String, msg: String, account: Boolean, sub: Boolean) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    var addonId by remember(initialId) { mutableStateOf(initialId) }
+    var policyState by remember(initialId) { mutableStateOf(initialPolicy?.state ?: "on") }
+    var msg by remember(initialId) { mutableStateOf(initialPolicy?.msg.orEmpty()) }
+    var reqAccount by remember(initialId) { mutableStateOf(initialPolicy?.account ?: false) }
+    var reqSub by remember(initialId) { mutableStateOf(initialPolicy?.sub ?: false) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Text(tr("سياسة الإضافة"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+                AlaisaiFieldInput(
+                    value = addonId,
+                    onValueChange = { addonId = it },
+                    placeholder = tr("معرّف الإضافة أو * للجميع"),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OwnerFilterPill(tr("متاحة"), policyState == "on") { policyState = "on" }
+                    OwnerFilterPill(tr("تنبيه"), policyState == "warn") { policyState = "warn" }
+                    OwnerFilterPill(tr("موقوفة"), policyState == "off") { policyState = "off" }
+                }
+                AlaisaiFieldInput(
+                    value = msg,
+                    onValueChange = { msg = it },
+                    placeholder = tr("الرسالة للمستخدم (اختياري)"),
+                    singleLine = false,
+                    minLines = 2,
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("فرض تسجيل حساب"), color = g.text, style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = reqAccount, onCheckedChange = { reqAccount = it })
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("فرض اشتراك"), color = g.text, style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = reqSub, onCheckedChange = { reqSub = it })
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlaisaiPillButton(
+                        text = tr("حفظ"),
+                        enabled = addonId.isNotBlank(),
+                        onClick = { onSave(addonId, policyState, msg, reqAccount, reqSub) },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(text = tr("إلغاء"), onClick = onDismiss)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChannelPlansEditorDialog(
+    initialPlans: List<ChannelPlanDto>,
+    onDismiss: () -> Unit,
+    onSave: (List<ChannelPlanDto>) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    var rows by remember(initialPlans) { mutableStateOf(initialPlans) }
+    var newLabel by remember { mutableStateOf("") }
+    var newDays by remember { mutableStateOf("30") }
+    var newPrice by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Text(tr("✏️ المدد والأسعار"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rows.forEachIndexed { idx, pl ->
+                        AlaisaiPanel(backgroundColor = g.panel, contentPadding = 10.dp) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = ChannelSettingsHelper.formatPlanSummary(pl),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OwnerActionChip(tr("🗑"), g.danger) {
+                                    rows = rows.filterIndexed { i, _ -> i != idx }
+                                }
+                            }
+                        }
+                    }
+                    Text(tr("إضافة مدة جاهزة:"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChannelSettingsHelper.PRESET_PLANS.forEach { (presetLabel, presetDays) ->
+                            OwnerFilterPill(label = "+ $presetLabel", selected = false) {
+                                if (rows.size < ChannelSettingsHelper.MAX_PLANS) {
+                                    rows = rows + ChannelPlanDto(
+                                        id = "d$presetDays-${System.currentTimeMillis() % 10000}",
+                                        label = presetLabel,
+                                        days = presetDays,
+                                        price = "",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    AlaisaiFieldInput(value = newLabel, onValueChange = { newLabel = it }, placeholder = tr("اسم المدة (مثل: شهر)"))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlaisaiFieldInput(
+                            value = newDays,
+                            onValueChange = { newDays = it.filter(Char::isDigit).take(5) },
+                            placeholder = tr("الأيام (0 = دائم)"),
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiFieldInput(
+                            value = newPrice,
+                            onValueChange = { newPrice = it },
+                            placeholder = tr("السعر (اختياري)"),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    AlaisaiPillButton(
+                        text = tr("＋ إضافة المدة للقائمة"),
+                        enabled = newLabel.isNotBlank() && rows.size < ChannelSettingsHelper.MAX_PLANS,
+                        onClick = {
+                            val d = newDays.toIntOrNull() ?: 30
+                            rows = rows + ChannelPlanDto(
+                                id = "d$d-${System.currentTimeMillis() % 10000}",
+                                label = newLabel.trim(),
+                                days = d,
+                                price = newPrice.trim(),
+                            )
+                            newLabel = ""
+                            newPrice = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlaisaiPillButton(
+                        text = tr("حفظ"),
+                        enabled = rows.isNotEmpty(),
+                        onClick = { onSave(rows) },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(text = tr("إلغاء"), onClick = onDismiss)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelContactEditorDialog(
+    initial: ChannelContactDto,
+    onDismiss: () -> Unit,
+    onSave: (ChannelContactDto) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    var wa by remember(initial) { mutableStateOf(initial.whatsapp) }
+    var tg by remember(initial) { mutableStateOf(initial.telegram) }
+    var email by remember(initial) { mutableStateOf(initial.email) }
+    var fb by remember(initial) { mutableStateOf(initial.facebook) }
+    var note by remember(initial) { mutableStateOf(initial.note) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Text(tr("قنوات التواصل العامة"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+                AlaisaiFieldInput(value = wa, onValueChange = { wa = it }, placeholder = tr("واتساب (رقم دولي بلا +)"))
+                AlaisaiFieldInput(value = tg, onValueChange = { tg = it }, placeholder = tr("تيليجرام (اسم المستخدم)"))
+                AlaisaiFieldInput(value = email, onValueChange = { email = it }, placeholder = tr("البريد"))
+                AlaisaiFieldInput(value = fb, onValueChange = { fb = it }, placeholder = tr("فيسبوك (اسم الصفحة)"))
+                AlaisaiFieldInput(value = note, onValueChange = { note = it }, placeholder = tr("ملاحظة تظهر للمستخدمين"))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlaisaiPillButton(
+                        text = tr("حفظ"),
+                        onClick = { onSave(ChannelContactDto(wa, tg, email, fb, note)) },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(text = tr("إلغاء"), onClick = onDismiss)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRetainEditorDialog(
+    archiveDaysInitial: Int,
+    deleteDaysInitial: Int,
+    onDismiss: () -> Unit,
+    onSave: (archiveDays: Int, deleteDays: Int) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    var archText by remember(archiveDaysInitial) { mutableStateOf(archiveDaysInitial.toString()) }
+    var delText by remember(deleteDaysInitial) { mutableStateOf(deleteDaysInitial.toString()) }
+    val archVal = archText.toIntOrNull() ?: 0
+    val delVal = delText.toIntOrNull() ?: 0
+    val validationErr = ChannelSettingsHelper.validateRetain(archVal, delVal)
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Text(tr("مدد الأرشفة والتنظيف"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+                AlaisaiFieldInput(
+                    value = archText,
+                    onValueChange = { archText = it.filter(Char::isDigit).take(4) },
+                    placeholder = tr("الأرشفة بعد (أيام — الافتراضي 60)"),
+                )
+                AlaisaiFieldInput(
+                    value = delText,
+                    onValueChange = { delText = it.filter(Char::isDigit).take(4) },
+                    placeholder = tr("الحذف النهائي بعد (أيام — الافتراضي 240)"),
+                )
+                if (validationErr != null) {
+                    Text(validationErr, style = MaterialTheme.typography.labelSmall, color = g.danger)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlaisaiPillButton(
+                        text = tr("حفظ"),
+                        enabled = validationErr == null,
+                        onClick = { onSave(archVal, delVal) },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(text = tr("إلغاء"), onClick = onDismiss)
+                }
+            }
         }
     }
 }

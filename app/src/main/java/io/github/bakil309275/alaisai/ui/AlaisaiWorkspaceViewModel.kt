@@ -2949,6 +2949,44 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
         _uiState.update { it.copy(adminUnlocked = false) }
     }
 
+    fun changeAdminPassword(currentPassword: String, newPassword: String, onDone: (Boolean) -> Unit = {}) {
+        if (newPassword.length < 4) {
+            toast("كلمة المرور الجديدة 4 أحرف/أرقام على الأقل")
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            if (_uiState.value.adminPasswordSet && !sessionStore.verifyAdminPasswordAsync(currentPassword)) {
+                toast("كلمة المرور الحالية غير صحيحة")
+                logEvent("WARN", "admin", "فشل تغيير كلمة مرور لوحة الإدارة")
+                onDone(false)
+                return@launch
+            }
+            sessionStore.setAdminPasswordAsync(newPassword)
+            _uiState.update { it.copy(adminPasswordSet = true, adminLockError = null) }
+            logEvent("INFO", "admin", "تم تغيير كلمة مرور لوحة الإدارة")
+            toast("تم تحديث كلمة المرور بنجاح")
+            onDone(true)
+        }
+    }
+
+    fun factoryResetLocalData() {
+        viewModelScope.launch {
+            val snapShortcuts = _uiState.value.shortcuts
+            val snapNotes = _uiState.value.notes
+            val snapSources = _uiState.value.cloudSources
+            withContext(Dispatchers.IO) {
+                snapShortcuts.forEach { desktopDao.deleteById(it.id) }
+                snapNotes.forEach { noteDao.deleteById(it.id) }
+                snapSources.forEach { cloudSourceDao.deleteById(it.id) }
+                logDao.clearAll()
+            }
+            sessionStore.clearAdminSession()
+            _uiState.update { it.copy(adminUnlocked = false, adminLockError = null) }
+            toast("تمت إعادة ضبط البيانات المحلية بنجاح")
+        }
+    }
+
     fun setLanguage(lang: String) {
         val normalized = if (lang == "en") "en" else "ar"
         viewModelScope.launch { preferencesDataStore.setLanguage(normalized) }

@@ -1,8 +1,10 @@
 package io.github.bakil309275.alaisai.feature.owner.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.bakil309275.alaisai.core.network.api.AlaisaiApi
 import io.github.bakil309275.alaisai.core.network.api.EcoApi
 import io.github.bakil309275.alaisai.core.network.fcm.FcmTokenRegistrar
@@ -40,6 +42,12 @@ import io.github.bakil309275.alaisai.core.network.model.EcoPayoutItemDto
 import io.github.bakil309275.alaisai.core.network.model.EcoPushStatusResponse
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.Batch20ParityHelper
+import io.github.bakil309275.alaisai.core.network.model.ChannelAddonPolicyDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelContactDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelDraftDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelPlanDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelRetainDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
 import io.github.bakil309275.alaisai.core.network.model.EcoTestDevBulkRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoTestDevMarkRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoTestDevStatusResponse
@@ -90,6 +98,7 @@ data class OwnerUiState(
     val adminStorage: AdminStorageResponse? = null,
     val adminProviders: AdminProvidersResponse? = null,
     val ownerBackups: List<EcoBackupMetaDto> = emptyList(),
+    val channelDraft: ChannelDraftDto = ChannelDraftDto(),
     val financeBusy: Boolean = false,
     val publishing: Boolean = false,
     val notice: String? = null,
@@ -98,14 +107,42 @@ data class OwnerUiState(
 
 @HiltViewModel
 class OwnerViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val api: AlaisaiApi,
     private val ecoApi: EcoApi,
     private val fcmTokenRegistrar: FcmTokenRegistrar,
     private val sessionStore: SecureSessionStore,
 ) : ViewModel() {
 
+    private val draftPrefs by lazy {
+        context.getSharedPreferences("alaisai_owner_channel_draft", Context.MODE_PRIVATE)
+    }
+
+    private fun loadPersistedDraft(): ChannelDraftDto {
+        val raw = draftPrefs.getString("draft_json", "").orEmpty()
+        return ChannelSettingsHelper.parseDraftJson(raw) ?: ChannelDraftDto(
+            plans = listOf(
+                ChannelPlanDto(id = "d30", label = "شهر", days = 30, price = ""),
+                ChannelPlanDto(id = "d365", label = "سنة", days = 365, price = ""),
+            ),
+            retain = ChannelRetainDto(
+                archiveDays = ChannelSettingsHelper.DEFAULT_ARCHIVE_DAYS,
+                deleteDays = ChannelSettingsHelper.DEFAULT_DELETE_DAYS,
+            ),
+        )
+    }
+
+    private fun persistDraft(next: ChannelDraftDto, noticeMsg: String) {
+        val stamped = next.copy(updated = System.currentTimeMillis())
+        draftPrefs.edit().putString("draft_json", ChannelSettingsHelper.exportDraftJson(stamped, pretty = false)).apply()
+        _uiState.update { it.copy(channelDraft = stamped, notice = noticeMsg, error = null) }
+    }
+
     private val _uiState = MutableStateFlow(
-        OwnerUiState(hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank()),
+        OwnerUiState(
+            hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank(),
+            channelDraft = loadPersistedDraft(),
+        ),
     )
     val uiState: StateFlow<OwnerUiState> = _uiState.asStateFlow()
 
@@ -894,5 +931,92 @@ class OwnerViewModel @Inject constructor(
                 }
         }
     }
+
+    fun saveAddonPolicy(
+        addonId: String,
+        state: String,
+        msg: String,
+        requireAccount: Boolean,
+        requireSub: Boolean,
+    ) {
+        val cleanId = addonId.trim()
+        if (cleanId.isEmpty()) {
+            _uiState.update { it.copy(error = "أدخل معرّف الإضافة أو * للجميع") }
+            return
+        }
+        val current = _uiState.value.channelDraft
+        val existingPlans = current.addons[cleanId]?.plans.orEmpty()
+        val updatedPolicy = ChannelAddonPolicyDto(
+            state = ChannelSettingsHelper.normalizePolicyState(state),
+            msg = msg.trim(),
+            account = requireAccount,
+            sub = requireSub,
+            plans = existingPlans,
+        )
+        persistDraft(
+            current.copy(addons = current.addons + (cleanId to updatedPolicy)),
+            "تم حفظ سياسة الإضافة «$cleanId» في المسودة ✅",
+        )
+    }
+
+    fun deleteAddonPolicy(addonId: String) {
+        val current = _uiState.value.channelDraft
+        if (!current.addons.containsKey(addonId)) return
+        persistDraft(
+            current.copy(addons = current.addons - addonId),
+            "تمت إزالة سياسة «$addonId» من المسودة ✅",
+        )
+    }
+
+    fun saveChannelPlans(plans: List<ChannelPlanDto>) {
+        if (plans.isEmpty()) {
+            _uiState.update { it.copy(error = "أبقِ مدة اشتراك واحدة على الأقل") }
+            return
+        }
+        for (p in plans) {
+            val err = ChannelSettingsHelper.validatePlan(p.label, p.days)
+            if (err != null) {
+                _uiState.update { it.copy(error = err) }
+                return
+            }
+        }
+        val cleaned = plans.take(ChannelSettingsHelper.MAX_PLANS).map {
+            it.copy(label = it.label.trim().take(30), price = it.price.trim().take(40))
+        }
+        persistDraft(
+            _uiState.value.channelDraft.copy(plans = cleaned),
+            "تم حفظ خطط الاشتراك (${cleaned.size}) في المسودة ✅",
+        )
+    }
+
+    fun saveChannelContact(contact: ChannelContactDto) {
+        val cleaned = contact.copy(
+            whatsapp = contact.whatsapp.trim().take(24),
+            telegram = contact.telegram.trim().take(40),
+            email = contact.email.trim().take(80),
+            facebook = contact.facebook.trim().take(80),
+            note = contact.note.trim().take(200),
+        )
+        persistDraft(
+            _uiState.value.channelDraft.copy(contact = cleaned),
+            "تم حفظ قنوات التواصل العامة في المسودة ✅",
+        )
+    }
+
+    fun saveChannelRetain(archiveDays: Int, deleteDays: Int): Boolean {
+        val err = ChannelSettingsHelper.validateRetain(archiveDays, deleteDays)
+        if (err != null) {
+            _uiState.update { it.copy(error = err) }
+            return false
+        }
+        persistDraft(
+            _uiState.value.channelDraft.copy(retain = ChannelRetainDto(archiveDays, deleteDays)),
+            "تم حفظ مدد الأرشفة والحذف ($archiveDays / $deleteDays يوماً) ✅",
+        )
+        return true
+    }
+
+    fun exportChannelDraftJson(): String =
+        ChannelSettingsHelper.exportDraftJson(_uiState.value.channelDraft, pretty = true)
 }
 

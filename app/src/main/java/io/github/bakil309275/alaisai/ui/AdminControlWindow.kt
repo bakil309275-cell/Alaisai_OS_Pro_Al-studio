@@ -63,6 +63,7 @@ import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.feature.owner.ui.OwnerDashboardScreen
 import io.github.bakil309275.alaisai.feature.sync.BackupPayloadKind
 import io.github.bakil309275.alaisai.feature.sync.SyncConfigHelper
+import io.github.bakil309275.alaisai.feature.wallet.ui.WalletScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,6 +80,7 @@ enum class AdminTab(val label: String) {
     BACKUP("النسخ"),
     SYNC("المزامنة"),
     STORAGE("الملفات والإضافات"),
+    WALLET("محفظتي"),
     OWNER("المالك"),
 }
 
@@ -94,6 +96,7 @@ fun AdminControlWindow(
     onClose: () -> Unit,
     onOpenExplorer: () -> Unit = {},
     onOpenGitFlash: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
 ) {
     val g = LocalAlaisaiGlass.current
 
@@ -189,6 +192,23 @@ fun AdminControlWindow(
     var backupPassphrase by remember { mutableStateOf("") }
     var pendingEncryptedImportJson by remember { mutableStateOf<String?>(null) }
     var importPassphrase by remember { mutableStateOf("") }
+    var showChangePwDialog by remember { mutableStateOf(false) }
+    var curPwInput by remember { mutableStateOf("") }
+    var newPwInput by remember { mutableStateOf("") }
+    var confirmNewPwInput by remember { mutableStateOf("") }
+    var showWhatsNew by remember { mutableStateOf(false) }
+    var showFactoryResetDialog by remember { mutableStateOf(false) }
+    var showAddReportDialog by remember { mutableStateOf(false) }
+    var reportText by remember { mutableStateOf("") }
+    var showSyncGuide by remember { mutableStateOf(false) }
+
+    val importAddonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.importAddonPackageFromUri(uri)
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -429,6 +449,19 @@ fun AdminControlWindow(
                                 )
                             }
                         }
+                        item {
+                            AlaisaiPillButton(
+                                text = tr("➕ إضافة بلاغ"),
+                                onClick = {
+                                    reportText = ""
+                                    showAddReportDialog = true
+                                },
+                                containerColor = g.panel2,
+                                contentColor = g.accent,
+                                borderColor = g.accent.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         if (showLogsList && state.logs.isNotEmpty()) {
                             items(state.logs, key = { it.id }) { log ->
                                 AlaisaiPanel(contentPadding = 10.dp) {
@@ -531,6 +564,37 @@ fun AdminControlWindow(
                                         color = g.accent,
                                     )
                                 }
+                                AlaisaiPillButton(
+                                    text = tr("حول التطبيق وما الجديد"),
+                                    onClick = { showWhatsNew = true },
+                                    containerColor = g.panel2,
+                                    contentColor = g.accent,
+                                    borderColor = g.accent.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        item {
+                            AlaisaiPanel {
+                                Text(tr("الأمان والبيانات"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                AlaisaiPillButton(
+                                    text = tr("تغيير كلمة المرور"),
+                                    onClick = {
+                                        curPwInput = ""
+                                        newPwInput = ""
+                                        confirmNewPwInput = ""
+                                        showChangePwDialog = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("🔄 إعادة ضبط المصنع"),
+                                    onClick = { showFactoryResetDialog = true },
+                                    containerColor = g.dangerBtn,
+                                    contentColor = g.toolbarInk,
+                                    borderColor = g.dangerBtn,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }
@@ -929,6 +993,52 @@ fun AdminControlWindow(
                                 )
                             }
                         }
+                        item {
+                            AlaisaiPanel {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showSyncGuide = !showSyncGuide },
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (showSyncGuide) "▾ ${tr("كيف أُعدّها؟ (دقيقتان)")}" else "▸ ${tr("كيف أُعدّها؟ (دقيقتان)")}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = g.accent,
+                                    )
+                                }
+                                if (showSyncGuide) {
+                                    Text(
+                                        text = tr("1. أنشئ مستودع GitHub خاص (owner/repo) ورمز PAT بصلاحية Contents."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.text,
+                                    )
+                                    Text(
+                                        text = tr("2. أدخل اسم المستودع والرمز بالأعلى — يُحفظ الرمز مشفّراً محلياً فقط."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.text,
+                                    )
+                                    Text(
+                                        text = tr("3. اختر عبارة تشفير قوية (8+ أحرف) لرفع واستعادة نسختك المشفّرة."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = g.text,
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            AlaisaiPanel(
+                                backgroundColor = g.warn.copy(alpha = 0.12f),
+                                borderColor = g.warn.copy(alpha = 0.45f),
+                            ) {
+                                Text(
+                                    text = tr("ملفات الإضافات داخل addons/ تُنشر كنص عادي غير مشفّر، بينما تبقى ملاحظاتك وبياناتك ومصادرك مشفّرة بالكامل."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.text,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -962,6 +1072,56 @@ fun AdminControlWindow(
                     }
                     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AlaisaiPanel(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onOpenExplorer() },
+                                    contentPadding = 12.dp,
+                                ) {
+                                    Text("📂 ${tr("ملفات النظام")}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                    Text("${state.notes.size + state.logs.size} ${tr("عنصر")}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                }
+                                AlaisaiPanel(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { showAddApp = true },
+                                    contentPadding = 12.dp,
+                                ) {
+                                    Text("➕ ${tr("إضافة جديدة")}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                    Text("${state.shortcuts.size} ${tr("إضافة")}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                }
+                            }
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AlaisaiPanel(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { importAddonLauncher.launch(arrayOf("application/json", "*/*")) },
+                                    contentPadding = 12.dp,
+                                ) {
+                                    Text("📥 ${tr("استيراد إضافة")}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                    Text(".alaisai-addon.json", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                }
+                                AlaisaiPanel(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onOpenStore() },
+                                    contentPadding = 12.dp,
+                                ) {
+                                    Text("🛍️ ${tr("متجر الإضافات")}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
+                                    Text(tr("تثبيت بنقرة"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                }
+                            }
+                        }
+                        item {
                             AlaisaiPanel {
                                 Text(
                                     text = tr("ملخّص التخزين المحلي (Room)"),
@@ -977,14 +1137,6 @@ fun AdminControlWindow(
                                     value = storageQuery,
                                     onValueChange = { storageQuery = it },
                                     placeholder = tr("ابحث في الاختصارات والملاحظات..."),
-                                )
-                                AlaisaiPillButton(
-                                    text = "📁 ${tr("الملفات والإضافات")}",
-                                    onClick = onOpenExplorer,
-                                    containerColor = g.accent,
-                                    contentColor = g.accentInk,
-                                    borderColor = g.accent,
-                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 if (state.hasOwnerKey) {
                                     AlaisaiPillButton(
@@ -1081,6 +1233,8 @@ fun AdminControlWindow(
                         }
                     }
                 }
+
+                AdminTab.WALLET -> WalletScreen()
 
                 AdminTab.OWNER -> OwnerDashboardScreen(onOpenGitFlash = onOpenGitFlash)
             }
@@ -1194,6 +1348,157 @@ fun AdminControlWindow(
                                 importPassphrase = ""
                             },
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showWhatsNew) {
+        WhatsNewDialog(onDismiss = { showWhatsNew = false })
+    }
+
+    if (showAddReportDialog) {
+        Dialog(
+            onDismissRequest = { showAddReportDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { showAddReportDialog = false }
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(tr("➕ إضافة بلاغ"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+                    AlaisaiFieldInput(
+                        value = reportText,
+                        onValueChange = { reportText = it },
+                        placeholder = tr("اكتب تفاصيل البلاغ أو الملاحظة..."),
+                        singleLine = false,
+                        minLines = 3,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlaisaiPillButton(
+                            text = tr("حفظ"),
+                            enabled = reportText.isNotBlank(),
+                            onClick = {
+                                viewModel.logEvent("WARN", "user_report", reportText.trim())
+                                showAddReportDialog = false
+                                reportText = ""
+                            },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(text = tr("إلغاء"), onClick = { showAddReportDialog = false })
+                    }
+                }
+            }
+        }
+    }
+
+    if (showChangePwDialog) {
+        Dialog(
+            onDismissRequest = { showChangePwDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { showChangePwDialog = false }
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(tr("تغيير كلمة المرور"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+                    if (state.adminPasswordSet) {
+                        AlaisaiFieldInput(
+                            value = curPwInput,
+                            onValueChange = { curPwInput = it },
+                            placeholder = tr("كلمة المرور الحالية"),
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                    }
+                    AlaisaiFieldInput(
+                        value = newPwInput,
+                        onValueChange = { newPwInput = it },
+                        placeholder = tr("كلمة المرور الجديدة (4+ أحرف)"),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    AlaisaiFieldInput(
+                        value = confirmNewPwInput,
+                        onValueChange = { confirmNewPwInput = it },
+                        placeholder = tr("تأكيد كلمة المرور"),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlaisaiPillButton(
+                            text = tr("حفظ"),
+                            enabled = newPwInput.length >= 4 && newPwInput == confirmNewPwInput,
+                            onClick = {
+                                viewModel.changeAdminPassword(curPwInput, newPwInput) { ok ->
+                                    if (ok) showChangePwDialog = false
+                                }
+                            },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(text = tr("إلغاء"), onClick = { showChangePwDialog = false })
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFactoryResetDialog) {
+        Dialog(
+            onDismissRequest = { showFactoryResetDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { showFactoryResetDialog = false }
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(tr("🔄 إعادة ضبط المصنع"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.danger)
+                    Text(
+                        text = tr("سيتم حذف جميع التطبيقات والملاحظات ومصادر التخزين والسجلات المحلية على هذا الجهاز فقط."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.text,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlaisaiPillButton(
+                            text = tr("تأكيد الحذف"),
+                            onClick = {
+                                showFactoryResetDialog = false
+                                viewModel.factoryResetLocalData()
+                            },
+                            containerColor = g.dangerBtn,
+                            contentColor = g.toolbarInk,
+                            borderColor = g.dangerBtn,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(text = tr("إلغاء"), onClick = { showFactoryResetDialog = false })
                     }
                 }
             }
