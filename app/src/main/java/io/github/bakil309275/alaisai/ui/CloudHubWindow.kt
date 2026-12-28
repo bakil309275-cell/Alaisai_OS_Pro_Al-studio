@@ -1251,6 +1251,22 @@ fun CloudHubWindow(
                             }
                         }
                     }
+                    if (isPrimaryModal && activeKey.startsWith("src:")) {
+                        val selectedSrcId = activeKey.removePrefix("src:").toLongOrNull()
+                        val selectedSrc = cloudSources.firstOrNull {
+                            it.id == selectedSrcId && (it.kind == "webdav" || it.kind == "saf_folder")
+                        }
+                        if (selectedSrc != null) {
+                            AlaisaiPillButton(
+                                text = "📂 ${tr("تصفّح الملفات")} — ${selectedSrc.name}",
+                                onClick = {
+                                    showPrimaryStorageDialog = false
+                                    onOpenBrowser(selectedSrc)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                     if (isPrimaryModal && hasCloudKey) {
                         AlaisaiPillButton(
                             text = tr("🔐 رفع نسخة مشفّرة الآن"),

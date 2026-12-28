@@ -347,6 +347,23 @@ data class VerifyEmailRequest(
 )
 
 @Serializable
+data class GoogleAuthRequest(
+    val idToken: String,
+    val did: String,
+    val challengeId: String? = null,
+    val challengeCs: String? = null,
+)
+
+@Serializable
+data class GoogleAuthResponse(
+    val ok: Boolean = false,
+    val token: String? = null,
+    val user: UserPrivateDto? = null,
+    val unavailable: Boolean? = null,
+    val error: String? = null,
+)
+
+@Serializable
 data class ChallengeSendRequest(
     val id: String,
     val cs: String,
@@ -676,6 +693,7 @@ data class ChannelItemDto(
     val created: Long = 0L,
     val expires: Long = 0L,
     val pin: Boolean = false,
+    val arch: Boolean = false,
 )
 
 @Serializable

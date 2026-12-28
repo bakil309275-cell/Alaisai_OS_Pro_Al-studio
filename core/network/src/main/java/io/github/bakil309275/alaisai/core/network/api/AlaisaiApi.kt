@@ -57,6 +57,8 @@ import io.github.bakil309275.alaisai.core.network.model.GuardAnswerRequest
 import io.github.bakil309275.alaisai.core.network.model.GuardAnswerResponse
 import io.github.bakil309275.alaisai.core.network.model.GuardClearRequest
 import io.github.bakil309275.alaisai.core.network.model.GuardPendingResponse
+import io.github.bakil309275.alaisai.core.network.model.GoogleAuthRequest
+import io.github.bakil309275.alaisai.core.network.model.GoogleAuthResponse
 import io.github.bakil309275.alaisai.core.network.model.GuardShotResponse
 import io.github.bakil309275.alaisai.core.network.model.HealthResponse
 import io.github.bakil309275.alaisai.core.network.model.HelloRequest
@@ -119,6 +121,9 @@ interface AlaisaiApi {
 
     @POST("v1/auth/login")
     suspend fun login(@Body body: LoginRequest): AuthResponse
+
+    @POST("v1/auth/google")
+    suspend fun googleAuth(@Body body: GoogleAuthRequest): GoogleAuthResponse
 
     @POST("v1/auth/verify-email")
     suspend fun verifyEmail(@Body body: VerifyEmailRequest): OkResponse

@@ -92,6 +92,7 @@ import io.github.bakil309275.alaisai.core.security.BackupEnvelopeV2
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import io.github.bakil309275.alaisai.feature.sync.BackupPayloadKind
 import io.github.bakil309275.alaisai.feature.sync.EncryptedGitHubSyncEngine
+import io.github.bakil309275.alaisai.feature.sync.GitHubApiSupport
 import io.github.bakil309275.alaisai.feature.sync.GitHubSyncConfig
 import io.github.bakil309275.alaisai.feature.sync.LocalSyncMeta
 import io.github.bakil309275.alaisai.feature.sync.MirrorAddonFile
@@ -129,10 +130,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import android.util.Base64
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -3410,6 +3414,78 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     fun saveCloudKeyForSession(key: String?) {
         sessionStore.setCloudKey(key?.trim()?.takeIf { it.isNotBlank() })
+    }
+
+    /**
+     * Publishes `control/channel.json` directly to the configured GitHub repository
+     * using the encrypted PAT stored in Keystore/Tink (never leaks secrets in logs or errors).
+     */
+    fun publishChannelJsonToGitHub(
+        channelJson: String,
+        onResult: (Result<String>) -> Unit,
+    ) {
+        val pat = sessionStore.getGithubPat()?.takeIf { it.isNotBlank() }
+        if (pat == null) {
+            onResult(Result.failure(IllegalStateException("أدخل رمز GitHub (PAT) في تبويب المزامنة أولاً")))
+            return
+        }
+        val parsedRepo = SyncConfigHelper.parseOwnerRepo(sessionStore.getSyncRepo())
+        if (parsedRepo == null) {
+            onResult(Result.failure(IllegalStateException("تحقق من صيغة المستودع (owner/repo) في تبويب المزامنة")))
+            return
+        }
+        val branch = sessionStore.getSyncBranch().ifBlank { "main" }
+        val (owner, repo) = parsedRepo
+        val targetPath = "control/channel.json"
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val transport = OkHttpGitHubHttpTransport()
+                    val apiPath = "${GitHubApiSupport.repoBasePath(owner, repo)}/contents/${GitHubApiSupport.encodePath(targetPath)}"
+                    val getRes = GitHubApiSupport.callGitHub(
+                        transport = transport,
+                        token = pat,
+                        path = "$apiPath?ref=${GitHubApiSupport.encodeSegment(branch)}",
+                        method = "GET",
+                    )
+                    val existingSha = if (getRes.statusCode == 200) {
+                        runCatching {
+                            json.parseToJsonElement(getRes.body).jsonObject["sha"]?.jsonPrimitive?.content
+                        }.getOrNull()
+                    } else if (getRes.statusCode == 404) {
+                        null
+                    } else {
+                        throw SyncException("http_${getRes.statusCode}", "تعذّر فحص ملف القناة الحالي (HTTP ${getRes.statusCode})", getRes.statusCode)
+                    }
+                    val contentB64 = Base64.encodeToString(channelJson.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                    val putPayload = buildJsonObject {
+                        put("message", "chore(channel): update control/channel.json from native app")
+                        put("content", contentB64)
+                        put("branch", branch)
+                        if (!existingSha.isNullOrBlank()) {
+                            put("sha", existingSha)
+                        }
+                    }.toString()
+                    val putRes = GitHubApiSupport.callGitHub(
+                        transport = transport,
+                        token = pat,
+                        path = apiPath,
+                        method = "PUT",
+                        body = putPayload,
+                    )
+                    if (!putRes.isSuccessful) {
+                        throw SyncException("http_${putRes.statusCode}", "فشل نشر channel.json (HTTP ${putRes.statusCode})", putRes.statusCode)
+                    }
+                    "تم نشر control/channel.json إلى $owner/$repo ($branch) ✅"
+                }
+            }
+            result.onSuccess {
+                logEvent("INFO", "channel", "نشر control/channel.json إلى GitHub")
+            }.onFailure { err ->
+                logEvent("ERROR", "channel", "فشل نشر channel.json: ${err.message ?: "خطأ"}")
+            }
+            onResult(result)
+        }
     }
 
     fun loadAddonShas(): Map<String, Map<String, String>> =

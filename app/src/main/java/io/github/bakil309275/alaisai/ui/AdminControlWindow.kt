@@ -1236,7 +1236,12 @@ fun AdminControlWindow(
 
                 AdminTab.WALLET -> WalletScreen()
 
-                AdminTab.OWNER -> OwnerDashboardScreen(onOpenGitFlash = onOpenGitFlash)
+                AdminTab.OWNER -> OwnerDashboardScreen(
+                    onOpenGitFlash = onOpenGitFlash,
+                    onPublishChannelJson = { json, cb ->
+                        viewModel.publishChannelJsonToGitHub(json, cb)
+                    },
+                )
             }
         }
     }

@@ -36,13 +36,38 @@ data class ChannelRetainDto(
 )
 
 @Serializable
+data class ChannelPayMethodDto(
+    val name: String = "",
+    val details: String = "",
+)
+
+@Serializable
+data class ChannelExternalLinkDto(
+    val name: String = "",
+    val url: String = "",
+)
+
+@Serializable
 data class ChannelDraftDto(
+    val format: String = "alaisai-channel",
+    val version: Int = 1,
+    val seq: Int = 0,
     val api: String = "",
     val addons: Map<String, ChannelAddonPolicyDto> = emptyMap(),
     val plans: List<ChannelPlanDto> = emptyList(),
     val contact: ChannelContactDto = ChannelContactDto(),
     val retain: ChannelRetainDto = ChannelRetainDto(),
+    val pay: List<ChannelPayMethodDto> = emptyList(),
+    val channels: List<ChannelExternalLinkDto> = emptyList(),
+    val items: List<ChannelItemDto> = emptyList(),
+    val revoked: List<String> = emptyList(),
     val updated: Long = 0L,
+)
+
+data class ChannelPruneResult(
+    val draft: ChannelDraftDto,
+    val archivedCount: Int,
+    val deletedCount: Int,
 )
 
 @Serializable
@@ -59,7 +84,12 @@ object ChannelSettingsHelper {
     const val DEFAULT_ARCHIVE_DAYS = 60
     const val DEFAULT_DELETE_DAYS = 240
     const val MAX_PLANS = 20
+    const val MAX_PAY_METHODS = 10
+    const val MAX_EXTERNAL_CHANNELS = 6
     const val MAX_VAULT_CARDS = 300
+    const val DAY_MS = 86_400_000L
+
+    private val HTTPS_CHANNEL_URL_RE = Regex("^https://[^\\s\"'<>]{4,300}$")
 
     val PRESET_PLANS: List<Pair<String, Int>> = listOf(
         "أسبوع" to 7,
@@ -119,6 +149,78 @@ object ChannelSettingsHelper {
         val dur = if (plan.days == 0) "دائم" else "${plan.days} يوم"
         return if (plan.price.isNotBlank()) "${plan.label} ($dur) — ${plan.price}" else "${plan.label} ($dur)"
     }
+
+    /** Matches `src/control.js:814` (`name|details`, max 10 entries, name<=40, details<=200). */
+    fun parsePayMethodsText(raw: String): List<ChannelPayMethodDto> =
+        raw.lineSequence()
+            .mapNotNull { line ->
+                val idx = line.indexOf('|')
+                if (idx <= 0) return@mapNotNull null
+                val name = line.substring(0, idx).trim().take(40)
+                val details = line.substring(idx + 1).trim().take(200)
+                if (name.isEmpty() || details.isEmpty()) null
+                else ChannelPayMethodDto(name = name, details = details)
+            }
+            .take(MAX_PAY_METHODS)
+            .toList()
+
+    fun formatPayMethodsText(items: List<ChannelPayMethodDto>): String =
+        items.joinToString("\n") { "${it.name}|${it.details}" }
+
+    /** Matches `src/control.js:818` (`name|https://...`, max 6 entries, strict HTTPS URL check). */
+    fun parseExternalChannelsText(raw: String): List<ChannelExternalLinkDto> =
+        raw.lineSequence()
+            .mapNotNull { line ->
+                val idx = line.indexOf('|')
+                if (idx <= 0) return@mapNotNull null
+                val name = line.substring(0, idx).trim().take(40)
+                val url = line.substring(idx + 1).trim()
+                if (name.isEmpty() || !HTTPS_CHANNEL_URL_RE.matches(url)) null
+                else ChannelExternalLinkDto(name = name, url = url)
+            }
+            .take(MAX_EXTERNAL_CHANNELS)
+            .toList()
+
+    fun formatExternalChannelsText(items: List<ChannelExternalLinkDto>): String =
+        items.joinToString("\n") { "${it.name}|${it.url}" }
+
+    /**
+     * Exact parity with `src/control.js:21-26` (`prune(ch, now)`):
+     * - Deletes items that expired (`expires > 0 && expires < nowMs`) or are older than `deleteDays`.
+     * - Archives non-archived items older than `archiveDays` (`arch = true`, clears `body`).
+     */
+    fun pruneDraft(
+        draft: ChannelDraftDto,
+        nowMs: Long = System.currentTimeMillis(),
+    ): ChannelPruneResult {
+        val archiveDays = if (draft.retain.archiveDays > 0) draft.retain.archiveDays else DEFAULT_ARCHIVE_DAYS
+        val deleteDays = if (draft.retain.deleteDays > 0) draft.retain.deleteDays else DEFAULT_DELETE_DAYS
+        var deleted = 0
+        var archived = 0
+        val kept = ArrayList<ChannelItemDto>(draft.items.size)
+        for (item in draft.items) {
+            val expired = item.expires > 0L && item.expires < nowMs
+            val tooOld = nowMs - item.created > deleteDays.toLong() * DAY_MS
+            if (expired || tooOld) {
+                deleted++
+                continue
+            }
+            if (!item.arch && nowMs - item.created > archiveDays.toLong() * DAY_MS) {
+                archived++
+                kept.add(item.copy(arch = true, body = ""))
+            } else {
+                kept.add(item)
+            }
+        }
+        return ChannelPruneResult(
+            draft = draft.copy(items = kept),
+            archivedCount = archived,
+            deletedCount = deleted,
+        )
+    }
+
+    fun newChannelItemId(nowMs: Long = System.currentTimeMillis()): String =
+        "ch_${nowMs.toString(36)}"
 
     fun exportDraftJson(draft: ChannelDraftDto, pretty: Boolean = true): String =
         if (pretty) jsonPretty.encodeToString(draft) else jsonCompact.encodeToString(draft)

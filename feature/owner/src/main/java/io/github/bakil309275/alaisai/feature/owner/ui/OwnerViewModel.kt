@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.bakil309275.alaisai.core.network.api.AlaisaiApi
 import io.github.bakil309275.alaisai.core.network.api.EcoApi
+import io.github.bakil309275.alaisai.core.network.api.RemoteJsonClient
 import io.github.bakil309275.alaisai.core.network.fcm.FcmTokenRegistrar
 import io.github.bakil309275.alaisai.core.network.model.AdminClaudeStatusDto
 import io.github.bakil309275.alaisai.core.network.model.AdminClaudeToggleRequest
@@ -45,6 +46,7 @@ import io.github.bakil309275.alaisai.core.network.model.Batch20ParityHelper
 import io.github.bakil309275.alaisai.core.network.model.ChannelAddonPolicyDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelContactDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelDraftDto
+import io.github.bakil309275.alaisai.core.network.model.ChannelItemDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelPlanDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelRetainDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
@@ -99,6 +101,7 @@ data class OwnerUiState(
     val adminProviders: AdminProvidersResponse? = null,
     val ownerBackups: List<EcoBackupMetaDto> = emptyList(),
     val channelDraft: ChannelDraftDto = ChannelDraftDto(),
+    val channelSyncBusy: Boolean = false,
     val financeBusy: Boolean = false,
     val publishing: Boolean = false,
     val notice: String? = null,
@@ -110,6 +113,7 @@ class OwnerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AlaisaiApi,
     private val ecoApi: EcoApi,
+    private val remoteJsonClient: RemoteJsonClient,
     private val fcmTokenRegistrar: FcmTokenRegistrar,
     private val sessionStore: SecureSessionStore,
 ) : ViewModel() {
@@ -1014,6 +1018,142 @@ class OwnerViewModel @Inject constructor(
             "تم حفظ مدد الأرشفة والحذف ($archiveDays / $deleteDays يوماً) ✅",
         )
         return true
+    }
+
+    fun saveChannelPayMethodsText(raw: String) {
+        val parsed = ChannelSettingsHelper.parsePayMethodsText(raw)
+        persistDraft(
+            _uiState.value.channelDraft.copy(pay = parsed),
+            "تم حفظ طرق الدفع (${parsed.size}) في المسودة ✅",
+        )
+    }
+
+    fun saveChannelExternalChannelsText(raw: String) {
+        val parsed = ChannelSettingsHelper.parseExternalChannelsText(raw)
+        persistDraft(
+            _uiState.value.channelDraft.copy(channels = parsed),
+            "تم حفظ قنوات النشر الأخرى (${parsed.size}) في المسودة ✅",
+        )
+    }
+
+    fun addChannelItem(
+        kind: String,
+        level: String,
+        title: String,
+        body: String,
+        link: String,
+        aud: String,
+        pin: Boolean,
+    ): Boolean {
+        val cleanTitle = title.trim().take(120)
+        val cleanBody = body.trim().take(2000)
+        if (cleanTitle.isEmpty()) {
+            _uiState.update { it.copy(error = "اكتب عنوان الإعلان أو المنشور") }
+            return false
+        }
+        val cleanLink = link.trim().take(400)
+        if (cleanLink.isNotEmpty() && !cleanLink.startsWith("https://")) {
+            _uiState.update { it.copy(error = "الرابط يجب أن يبدأ بـ https://") }
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val item = ChannelItemDto(
+            id = ChannelSettingsHelper.newChannelItemId(now),
+            kind = if (kind == "alert") "alert" else "post",
+            level = when (level) {
+                "warn", "danger" -> level
+                else -> "info"
+            },
+            title = cleanTitle,
+            body = cleanBody,
+            link = cleanLink,
+            aud = aud.trim().ifBlank { "all" },
+            created = now,
+            pin = pin,
+            arch = false,
+        )
+        val current = _uiState.value.channelDraft
+        persistDraft(
+            current.copy(items = listOf(item) + current.items),
+            "تمت إضافة «$cleanTitle» إلى مسودة القناة ✅",
+        )
+        return true
+    }
+
+    fun deleteChannelItem(id: String) {
+        val current = _uiState.value.channelDraft
+        val next = current.items.filterNot { it.id == id }
+        if (next.size == current.items.size) return
+        persistDraft(
+            current.copy(items = next),
+            "تم حذف المنشور من المسودة ✅",
+        )
+    }
+
+    fun pruneChannelDraftNow() {
+        val res = ChannelSettingsHelper.pruneDraft(_uiState.value.channelDraft)
+        if (res.archivedCount == 0 && res.deletedCount == 0) {
+            _uiState.update { it.copy(notice = "لا توجد منشورات تحتاج أرشفة أو حذفاً حالياً", error = null) }
+            return
+        }
+        persistDraft(
+            res.draft,
+            "تم تنظيف القناة: أُرشف ${res.archivedCount} وحُذف ${res.deletedCount} ✅",
+        )
+    }
+
+    fun fetchLiveChannelDraft() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(channelSyncBusy = true, error = null) }
+            runCatching {
+                remoteJsonClient.fetchText(RemoteJsonClient.CHANNEL_URL)
+            }.onSuccess { raw ->
+                val parsed = ChannelSettingsHelper.parseDraftJson(raw)
+                if (parsed == null) {
+                    _uiState.update {
+                        it.copy(
+                            channelSyncBusy = false,
+                            error = "ملف channel.json المنشور غير صالح أو تعذّرت قراءته",
+                        )
+                    }
+                } else {
+                    draftPrefs.edit()
+                        .putString("draft_json", ChannelSettingsHelper.exportDraftJson(parsed, pretty = false))
+                        .apply()
+                    _uiState.update {
+                        it.copy(
+                            channelSyncBusy = false,
+                            channelDraft = parsed,
+                            notice = "تم جلب القناة الحية (seq ${parsed.seq} · ${parsed.items.size} منشور) ✅",
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        channelSyncBusy = false,
+                        error = "تعذّر جلب القناة الحية: ${err.message ?: "تحقق من الاتصال"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun setChannelSyncBusy(busy: Boolean) {
+        _uiState.update { it.copy(channelSyncBusy = busy) }
+    }
+
+    fun notifyChannelPublishResult(result: Result<String>) {
+        result.onSuccess { msg ->
+            _uiState.update { it.copy(channelSyncBusy = false, notice = msg, error = null) }
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    channelSyncBusy = false,
+                    error = err.message ?: "تعذّر نشر channel.json إلى GitHub",
+                )
+            }
+        }
     }
 
     fun exportChannelDraftJson(): String =
