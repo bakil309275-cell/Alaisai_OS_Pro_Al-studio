@@ -1,12 +1,19 @@
 package io.github.bakil309275.alaisai.ui
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +76,7 @@ import io.github.bakil309275.alaisai.feature.sync.RepoAddonSyncState
 import io.github.bakil309275.alaisai.feature.sync.RepoAddonsMirrorEngine
 import io.github.bakil309275.alaisai.feature.sync.SyncConfigHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -92,6 +101,7 @@ private enum class GitFlashTab(val label: String) {
  * - Folder-by-folder browsing, path search, 1 MB UTF-8 preview/editor, create/rename/delete commits.
  * - RepoAddons scan across all 6 states with mandatory **unchecked-by-default** plaintext risk gate.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GitFlashWindow(
     state: WorkspaceUiState,
@@ -100,6 +110,7 @@ fun GitFlashWindow(
     onOpenSyncSettings: () -> Unit = {},
 ) {
     val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transport = remember { OkHttpGitHubHttpTransport() }
     val gitFlash = remember(transport) { GitFlashEngine(transport) }
@@ -124,6 +135,7 @@ fun GitFlashWindow(
     var truncated by remember { mutableStateOf(false) }
     var currentDir by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
+    var showFlatTree by remember { mutableStateOf(false) }
 
     // File editor / preview dialog state
     var openedBlob by remember { mutableStateOf<GitTreeBlobEntry?>(null) }
@@ -303,6 +315,63 @@ fun GitFlashWindow(
         }
     }
 
+    val uploadFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty() && repoRef != null && !busy) {
+            scope.launch {
+                busy = true
+                errorText = null
+                try {
+                    val entries = withContext(Dispatchers.IO) {
+                        val built = ArrayList<GitFlashCommitEntry>(uris.size)
+                        for (uri in uris) {
+                            val name = runCatching {
+                                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                                    if (c.moveToFirst()) c.getString(0) else null
+                                }
+                            }.getOrNull()?.takeIf { it.isNotBlank() }
+                                ?: uri.lastPathSegment.orEmpty().substringAfterLast('/').ifBlank { "file" }
+                            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
+                            val targetPath = if (currentDir.isBlank()) name else "$currentDir/$name"
+                            val cleanPath = targetPath.trim()
+                            if (!gitFlash.isValidRepoPath(cleanPath)) {
+                                throw IllegalArgumentException("مسار الملف غير صالح: $cleanPath")
+                            }
+                            built.add(
+                                GitFlashCommitEntry(
+                                    path = cleanPath,
+                                    base64Content = Base64.encodeToString(rawBytes, Base64.NO_WRAP),
+                                ),
+                            )
+                        }
+                        built
+                    }
+                    if (entries.isNotEmpty()) {
+                        executeAtomicCommit(
+                            entries = entries,
+                            message = "Alaisai: رفع ${entries.size} ملف عبر GitFlash",
+                            successNote = "تم رفع ${entries.size} ملف ذرّياً",
+                        )
+                    } else {
+                        errorText = "تعذّرت قراءة الملفات المحددة."
+                    }
+                } catch (t: Throwable) {
+                    errorText = AlaisaiErrorFormatter.formatThrowable(t, "تعذّر رفع الملفات")
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(statusText) {
+        if (statusText.isNotBlank()) {
+            delay(4_000L)
+            statusText = ""
+        }
+    }
+
     LaunchedEffect(repoRef, state.hasGithubPat) {
         if (repoRef != null && state.hasGithubPat) {
             refreshTree()
@@ -444,18 +513,23 @@ fun GitFlashWindow(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             AlaisaiPillButton(
-                                text = if (loading) tr("جاري التحميل...") else tr("↻ تحديث الشجرة"),
+                                text = if (loading) tr("جاري التحميل...") else tr("↻ تحديث"),
                                 enabled = !loading && !busy,
                                 onClick = { scope.launch { refreshTree() } },
-                                modifier = Modifier.weight(1f),
                             )
                             AlaisaiPillButton(
-                                text = tr("+ ملف جديد"),
+                                text = if (showFlatTree) tr("طيّ الكل") else tr("فتح الكل"),
+                                enabled = blobs.isNotEmpty(),
+                                onClick = { showFlatTree = !showFlatTree },
+                            )
+                            AlaisaiPillButton(
+                                text = tr("+ ملف"),
                                 enabled = !busy,
                                 onClick = {
                                     newFilePath = if (currentDir.isEmpty()) "" else "$currentDir/"
@@ -465,6 +539,14 @@ fun GitFlashWindow(
                                 containerColor = g.accent,
                                 contentColor = g.accentInk,
                                 borderColor = g.accent,
+                            )
+                            AlaisaiPillButton(
+                                text = tr("+ رفع ملفات"),
+                                enabled = !busy && !loading,
+                                onClick = { uploadFilesLauncher.launch(arrayOf("*/*")) },
+                                containerColor = g.panel2,
+                                contentColor = g.accent,
+                                borderColor = g.accent.copy(alpha = 0.5f),
                             )
                         }
 
@@ -554,6 +636,35 @@ fun GitFlashWindow(
                                                     color = g.muted,
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+                            } else if (showFlatTree && blobs.isNotEmpty()) {
+                                items(blobs, key = { "flat_${it.path}" }) { blob ->
+                                    AlaisaiPanel(
+                                        contentPadding = 12.dp,
+                                        modifier = Modifier.clickable { openBlobForPreview(blob) },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "📄 ${blob.path}",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = AlaisaiMonoFontFamily,
+                                                ),
+                                                color = g.text,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = GitFlashTreeHelper.formatSize(blob.sizeBytes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = g.muted,
+                                            )
                                         }
                                     }
                                 }

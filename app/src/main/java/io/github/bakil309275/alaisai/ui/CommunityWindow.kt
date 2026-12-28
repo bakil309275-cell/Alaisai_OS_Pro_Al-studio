@@ -1,8 +1,10 @@
 package io.github.bakil309275.alaisai.ui
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1089,6 +1091,7 @@ private fun SubscriptionAndWalletTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountTab(
     state: WorkspaceUiState,
@@ -3191,11 +3194,47 @@ private fun ContactOwnerDialog(
     onSend: (kind: String, name: String, phone: String, subject: String, text: String) -> Unit,
 ) {
     val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var kind by remember { mutableStateOf("inq") }
     var name by remember(initialName) { mutableStateOf(initialName) }
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
     var subject by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
+    var attachedUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var localHint by remember { mutableStateOf<String?>(null) }
+
+    val attachLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            attachedUris = (attachedUris + uris).distinct().take(10)
+        }
+    }
+
+    LaunchedEffect(localHint) {
+        if (localHint != null) {
+            kotlinx.coroutines.delay(3_000L)
+            localHint = null
+        }
+    }
+
+    fun buildFormattedBody(): String {
+        val parts = mutableListOf<String>()
+        if (subject.isNotBlank()) parts += subject.trim()
+        if (name.isNotBlank()) parts += name.trim()
+        if (phone.isNotBlank()) parts += phone.trim()
+        if (text.isNotBlank()) parts += text.trim()
+        return parts.joinToString("\n\n")
+    }
+
+    fun displayFileName(uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty().ifBlank { "file" }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -3218,10 +3257,30 @@ private fun ContactOwnerDialog(
                     .clickable(enabled = false) {}
                     .verticalScroll(rememberScrollState()),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = tr("✉️ تواصل مع المالك / بلاغ"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr("إغلاق"),
+                            tint = g.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 Text(
-                    text = tr("✉️ تواصل مع المالك / بلاغ"),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = g.text,
+                    text = tr("تصل الرسائل المباشرة فوراً إلى صندوق الوارد الخاص بالمالك، ويمكنك إرفاق ملفات أو مشاركتها خارجياً."),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = g.muted,
                 )
                 Text(
                     text = tr("نوع الرسالة"),
@@ -3265,6 +3324,51 @@ private fun ContactOwnerDialog(
                     singleLine = false,
                     minLines = 3,
                 )
+                AlaisaiPillButton(
+                    text = if (attachedUris.isEmpty()) {
+                        tr("📎 إرفاق ملفات أو صور من مدير الملفات")
+                    } else {
+                        "${tr("📎 المرفقات المضافة")}: ${attachedUris.size}"
+                    },
+                    onClick = { attachLauncher.launch(arrayOf("*/*")) },
+                    containerColor = g.panel2,
+                    contentColor = g.text,
+                    borderColor = g.border,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (attachedUris.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        attachedUris.forEach { uri ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = g.panel2,
+                                border = BorderStroke(1.dp, g.border),
+                                modifier = Modifier.clickable {
+                                    attachedUris = attachedUris.filterNot { it == uri }
+                                },
+                            ) {
+                                Text(
+                                    text = "${displayFileName(uri)} ✕",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (localHint != null) {
+                    Text(
+                        text = tr(localHint.orEmpty()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.success,
+                    )
+                }
                 if (message != null) {
                     Text(
                         text = tr(message),
@@ -3272,15 +3376,58 @@ private fun ContactOwnerDialog(
                         color = if (message.startsWith("✅")) g.success else g.danger,
                     )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AlaisaiPillButton(
+                    text = tr("✉️ إرسال مباشر للمالك"),
+                    enabled = !busy && Batch20ParityHelper.isValidInboxText(text),
+                    onClick = { onSend(kind, name, phone, subject, text) },
+                    containerColor = g.accent,
+                    contentColor = g.accentInk,
+                    borderColor = g.accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     AlaisaiPillButton(
-                        text = tr("إرسال"),
-                        enabled = !busy && Batch20ParityHelper.isValidInboxText(text),
-                        onClick = { onSend(kind, name, phone, subject, text) },
-                        containerColor = g.accent,
-                        contentColor = g.accentInk,
-                        borderColor = g.accent,
-                        modifier = Modifier.weight(1f),
+                        text = tr("📤 مشاركة مع الملفات"),
+                        enabled = Batch20ParityHelper.isValidInboxText(text) || attachedUris.isNotEmpty(),
+                        onClick = {
+                            val body = buildFormattedBody()
+                            val shareIntent = if (attachedUris.size > 1) {
+                                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                    type = "*/*"
+                                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(attachedUris))
+                                    putExtra(Intent.EXTRA_TEXT, body)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                            } else if (attachedUris.size == 1) {
+                                val single = attachedUris.first()
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = context.contentResolver.getType(single) ?: "*/*"
+                                    putExtra(Intent.EXTRA_STREAM, single)
+                                    putExtra(Intent.EXTRA_TEXT, body)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                            } else {
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, body)
+                                }
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(shareIntent, "مشاركة"))
+                            }
+                        },
+                    )
+                    AlaisaiPillButton(
+                        text = tr("📋 نسخ"),
+                        enabled = buildFormattedBody().isNotBlank(),
+                        onClick = {
+                            clipboard.setText(AnnotatedString(buildFormattedBody()))
+                            localHint = "✅ تم النسخ إلى الحافظة"
+                        },
                     )
                     AlaisaiPillButton(text = tr("إغلاق"), onClick = onDismiss)
                 }

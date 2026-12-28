@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -139,6 +140,8 @@ fun OwnerDashboardScreen(
     var cfgXferDaily by remember(state.ecoConfig.xferDaily) { mutableStateOf(state.ecoConfig.xferDaily.toInt().toString()) }
     var editingRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
     var showRewardedAdDialog by remember { mutableStateOf(false) }
+    var showPrintPreview by remember { mutableStateOf(false) }
+    var previewCols by remember { mutableIntStateOf(3) }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -148,10 +151,11 @@ fun OwnerDashboardScreen(
     }
 
     val anyOverlayOrListOpen = showSearch || rejectPayoutId != null || showAddAgentDialog ||
-        showEcoSearch || showRewardedAdDialog || showCardsList || showAdminUsers ||
+        showEcoSearch || showRewardedAdDialog || showPrintPreview || showCardsList || showAdminUsers ||
         showEcoLedger || showAllInbox || showPayoutsList || showAgentsList
     BackHandler(enabled = anyOverlayOrListOpen) {
         when {
+            showPrintPreview -> showPrintPreview = false
             showRewardedAdDialog -> {
                 showRewardedAdDialog = false
                 editingRewardedAd = null
@@ -508,6 +512,9 @@ fun OwnerDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            OwnerActionChip(tr("معاينة الطباعة (A4)"), g.accent) {
+                                showPrintPreview = true
+                            }
                             OwnerActionChip(tr("طباعة A4"), g.success) {
                                 A4CardPdfPrinter.printBatch(context, state.freshCards)
                             }
@@ -1972,6 +1979,139 @@ fun OwnerDashboardScreen(
                 }
             },
         )
+    }
+
+    if (showPrintPreview && state.freshCards.isNotEmpty()) {
+        val cols = previewCols.coerceIn(1, 4)
+        val rows = state.freshCards.chunked(cols)
+        val pagesCount = ((state.freshCards.size + 23) / 24).coerceAtLeast(1)
+        Dialog(
+            onDismissRequest = { showPrintPreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { showPrintPreview = false }
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = false) {},
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = tr("معاينة الطباعة (A4)"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OwnerActionChip(tr("✕ إغلاق"), g.muted) { showPrintPreview = false }
+                    }
+                    Text(
+                        text = "${state.freshCards.size} ${tr("كرت")} · $pagesCount ${tr("صفحة")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = g.muted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("الرصات")}:",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        (1..4).forEach { colOption ->
+                            OwnerFilterPill(
+                                label = colOption.toString(),
+                                selected = cols == colOption,
+                                onClick = { previewCols = colOption },
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(rows.size) { rowIdx ->
+                            val rowCards = rows[rowIdx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                rowCards.forEach { card ->
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(g.panel)
+                                            .border(BorderStroke(1.dp, g.border), RoundedCornerShape(8.dp))
+                                            .padding(6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = card.pkgName.ifBlank { tr("كرت") },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.accent,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = card.pin,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = g.text,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = "${card.price}$ · ${card.ref}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = g.muted,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                repeat(cols - rowCards.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = tr("طباعة A4"),
+                            onClick = {
+                                A4CardPdfPrinter.printBatch(context, state.freshCards)
+                            },
+                            containerColor = g.success,
+                            contentColor = g.accentInk,
+                            borderColor = g.success,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("إغلاق"),
+                            onClick = { showPrintPreview = false },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

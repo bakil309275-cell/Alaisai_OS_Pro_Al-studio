@@ -3,7 +3,14 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
-## [2.33.2-native] — 2026-12-28 (الدفعات #4–#23)
+## [2.33.2-native] — 2026-12-28 (الدفعات #4–#24)
+- **الدفعة #24 (إصلاح فشل بناء `CommunityWindow.kt:1484:25` + تكافؤ نافذة التواصل والمحفظة ومعاينة الطباعة A4 وGitFlash ← 1,221 مفتاح ترجمة و35 حزمة اختبار):**
+  - **إصلاح خطأ البناء الوحيد في CI (`03dd187`):** إضافة `@OptIn(ExperimentalLayoutApi::class)` مباشرةً فوق الدالة `AccountTab` في `CommunityWindow.kt` لإصلاح `FlowRow` عند السطر `1484:25` الذي أوقف مساري `build` و`verify` (بينما نجح `SonarCloud Code Analysis ✅`).
+  - **نافذة تواصل مع المالك (`CommunityWindow.kt`):** إضافة منتقي المرفقات (`OpenMultipleDocuments`) مع شرائح قابلة للإزالة، وزر **`📤 مشاركة مع الملفات`** (`ACTION_SEND`/`ACTION_SEND_MULTIPLE`)، وزر **`📋 نسخ`** إلى الحافظة مع إخفاء تلقائي للتنبيه.
+  - **المحفظة والنقاط (`WalletScreen.kt`):** إضافة أزرار **`📋 نسخ`** و**`📤 مشاركة`** بجانب رقم المحفظة `#ID`، وبطاقات اختيار وسيلة الدفع/التحويل البصرية مع شارة رقم الحساب وزر نسخ الرقم، وطي **`مستحقاتي كصانع محتوى`** و**`عروض الكميات وحاسبة البونص`** افتراضياً مع أزرار `عرض`/`إخفاء`.
+  - **معاينة الطباعة A4 (`OwnerDashboardScreen.kt`):** إضافة نافذة **`معاينة الطباعة (A4)`** للشبكة قبل الطباعة مع محدد **`الرصات`** (`1..4`) وعدد الصفحات وربطها بزر الرجوع (`BackHandler`).
+  - **مستكشف GitFlash (`GitFlashWindow.kt`):** إضافة الإخفاء التلقائي لرسائل الحالة (`4s`)، وزر **`+ رفع ملفات`** للرفع المتعدد الذرّي عبر `Base64` (`android.util.Base64`) داخل المجلد الحالي، وزر **`فتح الكل` / `طيّ الكل`** للتبديل بين الشجرة والعرض المسطّح.
+  - **الترجمة:** إضافة **15 مفتاح ترجمة إنجليزياً فريداً** (`1,206 → 1,221`، 0 مكررات، 0 مفقودات).
 - **الدفعة #23 (إصلاحات الواجهة والرجوع والأخطاء العربية + محرر النشر والوجهات الخارجية + حصر GitFlash بالمالك فقط ← 1,206 مفاتيح ترجمة و35 حزمة اختبار):**
   - **الإغلاق التلقائي للرسائل المنبثقة (`GlassComponents.kt`، `CommunityWindow.kt`، `FeedScreen.kt`، `WalletScreen.kt`، `OwnerDashboardScreen.kt`):** إضافة `LaunchedEffect` للإغلاق التلقائي (`3.5s–6.5s`) مع أزرار `✕` صريحة لرسائل التثبيت والإشعارات والأخطاء.
   - **حماية حواف الشاشة ولوحة المفاتيح (`enableEdgeToEdge`):** إضافة `statusBarsPadding().navigationBarsPadding().imePadding()` لجميع النوافذ المنبثقة (`Dialog`) وزيادة هامش التمرير السفلي (`28.dp`) في `LegalInfoDialog` و`AlaisaiMainShell` و`CommunityWindow` و`WalletScreen` و`FeedScreen` و`OwnerDashboardScreen` و`AdminControlWindow` و`OfficialAddonWindows` و`PersonalDevicesSection` و`ModuleHubWindows` و`CloudHubWindow` و`GitFlashWindow` و`ClaudeWindow` و`ChatScreen` و`FeedVideoOverlays`.

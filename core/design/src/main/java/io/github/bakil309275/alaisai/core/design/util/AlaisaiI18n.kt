@@ -1250,6 +1250,22 @@ object AlaisaiI18n {
         "📋 انسخ وافتح" to "📋 Copy & Open",
         "📎 إرفاق صور أو فيديو أو ملفات" to "📎 Attach photos, video, or files",
         "📤 مشاركة عبر تطبيقات الجهاز" to "📤 Share via device apps",
+        // Batch 24 CI fix + Wallet/ContactOwner/A4 Print Preview/GitFlash parity
+        "+ رفع ملفات" to "+ Upload files",
+        "+ ملف" to "+ File",
+        "اختر وسيلة التحويل أو الدفع:" to "Choose payment / transfer method:",
+        "الرصات" to "Columns",
+        "تصل الرسائل المباشرة فوراً إلى صندوق الوارد الخاص بالمالك، ويمكنك إرفاق ملفات أو مشاركتها خارجياً." to "Direct messages reach the owner's inbox immediately; you can attach files or share externally.",
+        "طيّ الكل" to "Collapse all",
+        "فتح الكل" to "Expand all",
+        "كرت" to "Card",
+        "مستحقاتي كصانع محتوى" to "My creator earnings",
+        "معاينة الطباعة (A4)" to "Print preview (A4)",
+        "✉️ إرسال مباشر للمالك" to "✉️ Send directly to owner",
+        "📋 نسخ" to "📋 Copy",
+        "📎 إرفاق ملفات أو صور من مدير الملفات" to "📎 Attach files or images from file manager",
+        "📎 المرفقات المضافة" to "📎 Attached files",
+        "📤 مشاركة مع الملفات" to "📤 Share with files",
     )
 
     fun t(text: String, lang: String, vararg args: Any): String {
