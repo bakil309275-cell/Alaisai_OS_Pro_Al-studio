@@ -107,4 +107,50 @@ object RewardedAdHelper {
             "هدية مجانية"
         }
     }
+
+    /** True when the ad requires a real video stream (`url` or `upload` mode). */
+    fun requiresVideoPlayback(ad: EcoRewardedAdDto): Boolean =
+        normalizeMediaMode(ad.mediaMode) != "banner"
+
+    /** Returns the validated HTTPS video stream URL for video ads, or `null` when missing/invalid/banner. */
+    fun resolvePlayableVideoUrl(ad: EcoRewardedAdDto): String? {
+        if (!requiresVideoPlayback(ad)) return null
+        val clean = ad.videoUrl.trim()
+        return if (isValidVideoUrl(clean)) clean else null
+    }
+
+    /**
+     * Strict anti-fraud gate: a video ad timer may ONLY advance while a valid video stream
+     * is actually playing with zero playback errors (never while missing, buffering, or paused).
+     */
+    fun canAdvanceRewardTimer(
+        requiresVideo: Boolean,
+        hasPlayableUrl: Boolean,
+        isPlaying: Boolean,
+        hasError: Boolean,
+    ): Boolean {
+        if (hasError) return false
+        if (requiresVideo) return hasPlayableUrl && isPlaying
+        return true
+    }
+
+    /**
+     * Returns an honest Arabic status label for the rewarded ad player modal.
+     */
+    fun formatTimerStatus(
+        completed: Boolean,
+        remainingSec: Int,
+        requiresVideo: Boolean,
+        hasPlayableUrl: Boolean,
+        isBuffering: Boolean,
+        isPlaying: Boolean,
+        hasError: Boolean,
+    ): String = when {
+        completed -> "🎉 اكتملت المشاهدة"
+        requiresVideo && !hasPlayableUrl -> "لا يوجد رابط فيديو صالح لهذا الإعلان — لن تُحتسب المكافأة حتى يُضاف فيديو."
+        hasError -> "تعذّر تشغيل فيديو الإعلان — لن تُحتسب المكافأة حتى يُشاهد الفيديو."
+        requiresVideo && isBuffering -> "جارٍ تحميل الفيديو... (الوقت متوقف مؤقتاً)"
+        requiresVideo && !isPlaying -> "الفيديو متوقف مؤقتاً — اضغط تشغيل للمتابعة"
+        else -> "الوقت المتبقي: ${AlaisaiErrorFormatter.isolateLtr("${remainingSec.coerceAtLeast(0)}s")}"
+    }
 }

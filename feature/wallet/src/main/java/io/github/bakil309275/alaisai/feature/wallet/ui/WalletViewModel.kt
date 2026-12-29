@@ -13,6 +13,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoAgentPublicDto
 import io.github.bakil309275.alaisai.core.network.model.EcoCardCheckItemDto
 import io.github.bakil309275.alaisai.core.network.model.EcoConfigDto
 import io.github.bakil309275.alaisai.core.network.model.EcoMeResponse
+import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
 import kotlinx.coroutines.async
@@ -30,6 +31,7 @@ data class WalletUiState(
     val wallet: EcoMeResponse? = null,
     val ads: List<EcoAdDto> = emptyList(),
     val claimingAdId: Int? = null,
+    val claimingRewardedAdId: String? = null,
     val agents: List<EcoAgentPublicDto> = emptyList(),
     val agentLevels: List<String> = emptyList(),
     val agentFilterPath: List<String> = emptyList(),
@@ -312,6 +314,25 @@ class WalletViewModel @Inject constructor(
                         it.copy(claimingAdId = null, error = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر استلام مكافأة الإعلان"))
                     }
                 }
+        }
+    }
+
+    fun claimRewardedAd(adId: String, onDone: (Result<String>) -> Unit = {}) {
+        val clean = adId.trim()
+        if (!RewardedAdHelper.isValidAdId(clean) || _uiState.value.claimingRewardedAdId != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(claimingRewardedAdId = clean, message = null, error = null) }
+            val result = repository.claimRewardedAd(clean)
+            result.onSuccess { res ->
+                val msg = WalletRepository.formatRewardOutcome(res)
+                _uiState.update { it.copy(claimingRewardedAdId = null, message = msg) }
+                refresh()
+                onDone(Result.success(msg))
+            }.onFailure { err ->
+                val msg = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر استلام مكافأة الإعلان")
+                _uiState.update { it.copy(claimingRewardedAdId = null, error = msg) }
+                onDone(Result.failure(IllegalStateException(msg)))
+            }
         }
     }
 

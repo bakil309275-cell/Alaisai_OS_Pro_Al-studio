@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:security"))
     implementation(project(":core:network"))
+    implementation(project(":core:media"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

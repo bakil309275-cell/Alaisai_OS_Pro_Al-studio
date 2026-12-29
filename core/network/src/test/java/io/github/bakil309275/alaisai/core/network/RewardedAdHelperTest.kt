@@ -84,4 +84,41 @@ class RewardedAdHelperTest {
         val sanitized = RewardedAdHelper.sanitizeRewardedAdsList(list)
         assertEquals(60, sanitized.size)
     }
+
+    @Test
+    fun videoPlaybackGating_blocksTimerUnlessVideoActuallyPlays() {
+        val banner = EcoRewardedAdDto(id = "rad-b", title = "بانر", mediaMode = "banner", duration = 5)
+        val brokenUrl = EcoRewardedAdDto(id = "rad-x", title = "رابط مفقود", mediaMode = "upload", videoUrl = "", videoName = "a.mp4")
+        val validUrl = EcoRewardedAdDto(id = "rad-v", title = "فيديو", mediaMode = "url", videoUrl = "https://cdn.example.com/ad.mp4")
+
+        assertFalse(RewardedAdHelper.requiresVideoPlayback(banner))
+        assertNull(RewardedAdHelper.resolvePlayableVideoUrl(banner))
+        assertTrue(RewardedAdHelper.canAdvanceRewardTimer(requiresVideo = false, hasPlayableUrl = false, isPlaying = false, hasError = false))
+
+        assertTrue(RewardedAdHelper.requiresVideoPlayback(brokenUrl))
+        assertNull(RewardedAdHelper.resolvePlayableVideoUrl(brokenUrl))
+        assertFalse(RewardedAdHelper.canAdvanceRewardTimer(requiresVideo = true, hasPlayableUrl = false, isPlaying = true, hasError = false))
+
+        assertEquals("https://cdn.example.com/ad.mp4", RewardedAdHelper.resolvePlayableVideoUrl(validUrl))
+        assertFalse(RewardedAdHelper.canAdvanceRewardTimer(requiresVideo = true, hasPlayableUrl = true, isPlaying = false, hasError = false))
+        assertFalse(RewardedAdHelper.canAdvanceRewardTimer(requiresVideo = true, hasPlayableUrl = true, isPlaying = true, hasError = true))
+        assertTrue(RewardedAdHelper.canAdvanceRewardTimer(requiresVideo = true, hasPlayableUrl = true, isPlaying = true, hasError = false))
+
+        assertTrue(
+            RewardedAdHelper.formatTimerStatus(false, 5, true, false, false, false, false)
+                .contains("لن تُحتسب المكافأة"),
+        )
+        assertTrue(
+            RewardedAdHelper.formatTimerStatus(false, 5, true, true, false, false, true)
+                .contains("تعذّر تشغيل"),
+        )
+        assertTrue(
+            RewardedAdHelper.formatTimerStatus(false, 5, true, true, true, false, false)
+                .contains("جارٍ تحميل الفيديو"),
+        )
+        assertTrue(
+            RewardedAdHelper.formatTimerStatus(true, 0, true, true, false, false, false)
+                .contains("اكتملت المشاهدة"),
+        )
+    }
 }

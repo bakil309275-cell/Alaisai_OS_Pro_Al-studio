@@ -25,6 +25,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoSpendRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoSpendResponse
 import io.github.bakil309275.alaisai.core.network.model.EcoTransferRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoTransferResponse
+import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +46,12 @@ class WalletRepository @Inject constructor(
     suspend fun claimAdReward(adId: Int): Result<EcoRewardResponse> = runCatching {
         require(isValidAdId(adId)) { "معرّف الإعلان غير صالح" }
         ecoApi.claimReward(EcoRewardRequest(ad = adId.toString()))
+    }
+
+    suspend fun claimRewardedAd(adId: String): Result<EcoRewardResponse> = runCatching {
+        val clean = adId.trim()
+        require(RewardedAdHelper.isValidAdId(clean)) { "معرّف الإعلان غير صالح" }
+        ecoApi.claimReward(EcoRewardRequest(ad = clean))
     }
 
     suspend fun spend(

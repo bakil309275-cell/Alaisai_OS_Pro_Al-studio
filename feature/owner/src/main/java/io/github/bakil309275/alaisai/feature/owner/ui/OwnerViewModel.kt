@@ -307,6 +307,38 @@ class OwnerViewModel @Inject constructor(
         }
     }
 
+    fun showNotice(message: String) {
+        _uiState.update { it.copy(notice = message, error = null) }
+    }
+
+    fun batchActOnGuard(ids: Collection<Int>, action: String, days: Int = 7) {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        val targets = ids.filter { it > 0 }.distinct()
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            var ok = 0
+            var fail = 0
+            targets.forEach { id ->
+                val res = runCatching {
+                    api.actOnGuardItem("Bearer $ownerKey", id, GuardActionRequest(act = action, days = days))
+                }
+                if (res.isSuccess) ok++ else fail++
+            }
+            val msg = if (fail == 0) {
+                "تم تنفيذ الإجراء ($action) على $ok عنصر ✅"
+            } else {
+                "تم تنفيذ الإجراء على $ok عنصر وتعذّر على $fail"
+            }
+            _uiState.update {
+                it.copy(
+                    notice = if (ok > 0) msg else null,
+                    error = if (ok == 0) msg else null,
+                )
+            }
+            refresh()
+        }
+    }
+
     fun clearArchivedGuard() {
         val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch {
@@ -370,6 +402,38 @@ class OwnerViewModel @Inject constructor(
             }.onFailure {
                 _uiState.update { it.copy(error = "تعذّر تحديث طلب الاشتراك #$id") }
             }
+        }
+    }
+
+    fun batchDeleteSubRequests(ids: Collection<Int>) {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        val targets = ids.filter { it > 0 }.distinct()
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            var ok = 0
+            var fail = 0
+            targets.forEach { id ->
+                val res = runCatching {
+                    api.updateAdminSubRequest(
+                        "Bearer $ownerKey",
+                        id,
+                        AdminSubReqUpdateRequest(del = true),
+                    )
+                }
+                if (res.isSuccess) ok++ else fail++
+            }
+            val msg = if (fail == 0) {
+                "تم حذف $ok طلب اشتراك ✅"
+            } else {
+                "تم حذف $ok طلب وتعذّر حذف $fail"
+            }
+            _uiState.update {
+                it.copy(
+                    notice = if (ok > 0) msg else null,
+                    error = if (ok == 0) msg else null,
+                )
+            }
+            refresh()
         }
     }
 

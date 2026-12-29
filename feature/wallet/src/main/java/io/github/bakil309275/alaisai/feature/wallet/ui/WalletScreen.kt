@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,13 +44,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,8 +64,17 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -83,6 +96,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -1115,6 +1129,13 @@ fun WalletScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = g.muted,
                     )
+                    if (RewardedAdHelper.requiresVideoPlayback(rad) && RewardedAdHelper.resolvePlayableVideoUrl(rad) == null) {
+                        Text(
+                            text = tr("⚠️ لا يوجد رابط فيديو صالح — لن تُحتسب المكافأة."),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.danger,
+                        )
+                    }
                     AlaisaiPillButton(
                         text = tr("▶ مشاهدة"),
                         onClick = { activeRewardedAd = rad },
@@ -1470,84 +1491,14 @@ fun WalletScreen(
 
     val watchingAd = activeRewardedAd
     if (watchingAd != null) {
-        var remainingSec by remember(watchingAd.id) {
-            mutableIntStateOf(RewardedAdHelper.normalizeDurationSeconds(watchingAd.duration))
-        }
-        LaunchedEffect(watchingAd.id) {
-            while (remainingSec > 0) {
-                delay(1000L)
-                remainingSec -= 1
-            }
-        }
-        Dialog(
-            onDismissRequest = { if (remainingSec == 0) activeRewardedAd = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .clickable { if (remainingSec == 0) activeRewardedAd = null }
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AlaisaiDialogFrame {
-                    Text(
-                        text = watchingAd.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
-                    val safeMediaSummary = remember(watchingAd) {
-                        if (watchingAd.videoName.isNotBlank()) {
-                            "🎥 ${AlaisaiErrorFormatter.isolateLtr(watchingAd.videoName.trim())}"
-                        } else {
-                            RewardedAdHelper.mediaSummaryLabel(watchingAd)
-                        }
-                    }
-                    Text(
-                        text = listOfNotNull(
-                            watchingAd.sponsor.takeIf { it.isNotBlank() },
-                            safeMediaSummary,
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = g.muted,
-                    )
-                    if (RewardedAdHelper.isValidVideoUrl(watchingAd.videoUrl)) {
-                        AlaisaiPanel(
-                            backgroundColor = g.panel,
-                            borderColor = g.border,
-                            contentPadding = 10.dp,
-                        ) {
-                            Text(
-                                text = AlaisaiErrorFormatter.isolateLtr(watchingAd.videoUrl),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = g.accent,
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (remainingSec > 0) {
-                            "${tr("الوقت المتبقي")}: ${AlaisaiErrorFormatter.isolateLtr("${remainingSec}s")}"
-                        } else {
-                            "${tr("اكتملت المشاهدة!")} — ${RewardedAdHelper.rewardSummaryLabel(watchingAd)}"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (remainingSec > 0) g.accent else g.success,
-                    )
-                    AlaisaiPillButton(
-                        text = if (remainingSec > 0) tr("إغلاق") else tr("إنهاء"),
-                        onClick = { activeRewardedAd = null },
-                        containerColor = if (remainingSec == 0) g.accent else g.glass,
-                        contentColor = if (remainingSec == 0) g.accentInk else g.text,
-                        borderColor = if (remainingSec == 0) g.accent else g.border,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
+        RewardedAdPlayerDialog(
+            ad = watchingAd,
+            claiming = state.claimingRewardedAdId == watchingAd.id,
+            onClaimReward = { onResult ->
+                viewModel.claimRewardedAd(watchingAd.id, onResult)
+            },
+            onDismiss = { activeRewardedAd = null },
+        )
     }
 
     if (showMyPurchases) {
@@ -1788,6 +1739,377 @@ private fun MyPurchasesDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Real Media3/ExoPlayer rewarded video ad viewer matching `src/commerce.js:1304-1350`,
+ * strengthened so the countdown timer ONLY advances while a valid video stream is actually
+ * playing (never while missing, buffering, paused, or errored), and invokes `POST v1/eco/reward`
+ * once genuine watch completion is reached.
+ */
+@Composable
+private fun RewardedAdPlayerDialog(
+    ad: EcoRewardedAdDto,
+    claiming: Boolean,
+    onClaimReward: ((Result<String>) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
+    val totalSec = remember(ad.id, ad.duration) {
+        RewardedAdHelper.normalizeDurationSeconds(ad.duration)
+    }
+    val totalMs = totalSec * 1000L
+    val requiresVideo = remember(ad.id, ad.mediaMode) {
+        RewardedAdHelper.requiresVideoPlayback(ad)
+    }
+    val playableUrl = remember(ad.id, ad.mediaMode, ad.videoUrl) {
+        RewardedAdHelper.resolvePlayableVideoUrl(ad)
+    }
+    val hasPlayableUrl = playableUrl != null
+
+    var elapsedMs by remember(ad.id) { mutableLongStateOf(0L) }
+    var isPlaying by remember(ad.id) { mutableStateOf(false) }
+    var isBuffering by remember(ad.id) { mutableStateOf(hasPlayableUrl) }
+    var hasError by remember(ad.id) { mutableStateOf(false) }
+    var errorDetail by remember(ad.id) { mutableStateOf("") }
+    var completed by remember(ad.id) { mutableStateOf(false) }
+    var claimStarted by remember(ad.id) { mutableStateOf(false) }
+    var claimSuccessText by remember(ad.id) { mutableStateOf<String?>(null) }
+    var claimErrorText by remember(ad.id) { mutableStateOf<String?>(null) }
+
+    val exoPlayer = remember(ad.id, playableUrl) {
+        if (playableUrl == null) {
+            null
+        } else {
+            ExoPlayer.Builder(context)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .setUsage(C.USAGE_MEDIA)
+                        .build(),
+                    /* handleAudioFocus = */ true,
+                )
+                .build()
+                .apply {
+                    repeatMode = Player.REPEAT_MODE_OFF
+                    playWhenReady = true
+                    setMediaItem(MediaItem.fromUri(playableUrl))
+                    prepare()
+                }
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        if (exoPlayer == null) {
+            onDispose {}
+        } else {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    isBuffering = playbackState == Player.STATE_BUFFERING
+                    if (playbackState == Player.STATE_READY) {
+                        hasError = false
+                        errorDetail = ""
+                    }
+                    // If a real advertiser video finishes naturally after at least 3s of playback,
+                    // treat the ad watch as genuinely completed.
+                    if (playbackState == Player.STATE_ENDED && !completed && !hasError && elapsedMs >= 3_000L) {
+                        elapsedMs = totalMs
+                        completed = true
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    hasError = true
+                    isPlaying = false
+                    isBuffering = false
+                    errorDetail = error.localizedMessage ?: "تعذّر تحميل دفق الفيديو"
+                }
+            }
+            exoPlayer.addListener(listener)
+            onDispose {
+                exoPlayer.removeListener(listener)
+                exoPlayer.release()
+            }
+        }
+    }
+
+    LaunchedEffect(ad.id, requiresVideo, hasPlayableUrl, isPlaying, hasError, completed) {
+        if (completed) return@LaunchedEffect
+        while (!completed) {
+            delay(250L)
+            val canTick = RewardedAdHelper.canAdvanceRewardTimer(
+                requiresVideo = requiresVideo,
+                hasPlayableUrl = hasPlayableUrl,
+                isPlaying = isPlaying,
+                hasError = hasError,
+            )
+            if (canTick) {
+                elapsedMs = (elapsedMs + 250L).coerceAtMost(totalMs)
+                if (elapsedMs >= totalMs) {
+                    completed = true
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(completed, claimStarted) {
+        if (completed && !claimStarted) {
+            claimStarted = true
+            onClaimReward { res ->
+                res.onSuccess { msg ->
+                    claimSuccessText = msg
+                    claimErrorText = null
+                }.onFailure { err ->
+                    claimErrorText = err.message ?: "تعذّر استلام مكافأة الإعلان"
+                }
+            }
+        }
+    }
+
+    val progress = (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+    val remainingSec = ceil(((totalMs - elapsedMs).coerceAtLeast(0L)) / 1000.0).toInt()
+    val statusText = RewardedAdHelper.formatTimerStatus(
+        completed = completed,
+        remainingSec = remainingSec,
+        requiresVideo = requiresVideo,
+        hasPlayableUrl = hasPlayableUrl,
+        isBuffering = isBuffering,
+        isPlaying = isPlaying,
+        hasError = hasError,
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = tr("🎬 مشاهدة الإعلان"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = RewardedAdHelper.rewardSummaryLabel(ad),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.success,
+                        )
+                    }
+                    Text(
+                        text = ad.title,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    if (ad.sponsor.isNotBlank()) {
+                        Text(
+                            text = ad.sponsor,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    }
+
+                    // Real Video Player surface (Media3 ExoPlayer) OR honest error/banner card
+                    if (requiresVideo) {
+                        if (exoPlayer != null && hasPlayableUrl) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        PlayerView(ctx).apply {
+                                            player = exoPlayer
+                                            useController = true
+                                        }
+                                    },
+                                    update = { view ->
+                                        if (view.player !== exoPlayer) view.player = exoPlayer
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (isBuffering && !hasError) {
+                                    CircularProgressIndicator(
+                                        color = g.accent,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(36.dp),
+                                    )
+                                }
+                                if (hasError) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.82f))
+                                            .padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(
+                                            text = tr("تعذّر تشغيل الفيديو"),
+                                            color = g.danger,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                        if (errorDetail.isNotBlank()) {
+                                            Text(
+                                                text = errorDetail.take(120),
+                                                color = Color.White.copy(alpha = 0.8f),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        AlaisaiPillButton(
+                                            text = tr("↻ إعادة المحاولة"),
+                                            onClick = {
+                                                hasError = false
+                                                isBuffering = true
+                                                errorDetail = ""
+                                                exoPlayer.prepare()
+                                                exoPlayer.playWhenReady = true
+                                                exoPlayer.play()
+                                            },
+                                            containerColor = g.accent,
+                                            contentColor = g.accentInk,
+                                            borderColor = g.accent,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            AlaisaiPanel(
+                                backgroundColor = g.danger.copy(alpha = 0.12f),
+                                borderColor = g.danger.copy(alpha = 0.6f),
+                                contentPadding = 14.dp,
+                            ) {
+                                Text(
+                                    text = tr("⚠️ لا يمكن تشغيل هذا الإعلان لعدم توفر رابط فيديو HTTPS صالح."),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.danger,
+                                )
+                                if (ad.videoName.isNotBlank()) {
+                                    Text(
+                                        text = AlaisaiErrorFormatter.isolateLtr(ad.videoName),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Banner card mode (explicitly no video)
+                        AlaisaiPanel(
+                            backgroundColor = g.accent.copy(alpha = 0.1f),
+                            borderColor = g.accent.copy(alpha = 0.45f),
+                            contentPadding = 22.dp,
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text("📺", fontSize = 44.sp)
+                                    Text(
+                                        text = ad.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = g.text,
+                                    )
+                                    if (ad.sponsor.isNotBlank()) {
+                                        Text(ad.sponsor, style = MaterialTheme.typography.bodySmall, color = g.muted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        color = if (hasError || (requiresVideo && !hasPlayableUrl)) g.danger else if (completed) g.success else g.accent,
+                        trackColor = g.border.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = when {
+                            completed -> g.success
+                            hasError || (requiresVideo && !hasPlayableUrl) -> g.danger
+                            isBuffering || (requiresVideo && !isPlaying) -> g.warn
+                            else -> g.accent
+                        },
+                    )
+                    if (claiming) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp), color = g.accent)
+                            Text(tr("جارٍ تسجيل المكافأة من الخادم..."), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                        }
+                    }
+                    claimSuccessText?.let { okMsg ->
+                        AlaisaiPanel(
+                            backgroundColor = g.success.copy(alpha = 0.14f),
+                            borderColor = g.success.copy(alpha = 0.55f),
+                            contentPadding = 10.dp,
+                        ) {
+                            Text(okMsg, color = g.success, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
+                        }
+                    }
+                    claimErrorText?.let { errMsg ->
+                        AlaisaiPanel(
+                            backgroundColor = g.warn.copy(alpha = 0.14f),
+                            borderColor = g.warn.copy(alpha = 0.55f),
+                            contentPadding = 10.dp,
+                        ) {
+                            Text(errMsg, color = g.warn, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
+                        }
+                    }
+                    AlaisaiPillButton(
+                        text = if (completed) tr("تم") else tr("إغلاق"),
+                        onClick = onDismiss,
+                        containerColor = if (completed) g.accent else g.glass,
+                        contentColor = if (completed) g.accentInk else g.text,
+                        borderColor = if (completed) g.accent else g.border,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
