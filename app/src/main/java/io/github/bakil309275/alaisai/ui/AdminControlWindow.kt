@@ -207,9 +207,6 @@ fun AdminControlWindow(
     var ownerVerifyBusy by remember { mutableStateOf(false) }
     var ownerVerifyError by remember { mutableStateOf<String?>(null) }
 
-    val visibleTabs = remember(state.hasOwnerKey) {
-        if (state.hasOwnerKey) AdminTab.entries else AdminTab.entries.filter { it != AdminTab.OWNER }
-    }
     LaunchedEffect(state.hasOwnerKey) {
         if (!state.hasOwnerKey && selectedTab == AdminTab.OWNER) {
             selectedTab = AdminTab.APPS
@@ -351,22 +348,45 @@ fun AdminControlWindow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            visibleTabs.forEach { tab ->
-                val active = tab == selectedTab
+            AdminTab.entries.forEach { tab ->
+                val isOwnerEntry = tab == AdminTab.OWNER
+                val active = tab == selectedTab && (!isOwnerEntry || state.hasOwnerKey)
+                val tabLabel = if (isOwnerEntry && !state.hasOwnerKey) {
+                    tr("🔐 دخول المالك")
+                } else {
+                    tr(tab.label)
+                }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (active) g.accent else g.glass,
-                    border = BorderStroke(1.dp, if (active) g.accent else g.border),
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            active -> g.accent
+                            isOwnerEntry && !state.hasOwnerKey -> g.accent.copy(alpha = 0.45f)
+                            else -> g.border
+                        },
+                    ),
                     modifier = Modifier.clickable {
-                        selectedTab = tab
-                        if (tab == AdminTab.OWNER) viewModel.refreshOwnerStatus()
+                        if (isOwnerEntry && !state.hasOwnerKey) {
+                            ownerKeyInput = ""
+                            ownerVerifyError = null
+                            showOwnerVerifyDialog = true
+                        } else {
+                            selectedTab = tab
+                            if (tab == AdminTab.OWNER) viewModel.refreshOwnerStatus()
+                        }
                     },
                 ) {
                     Text(
-                        text = tr(tab.label),
-                        color = if (active) g.accentInk else g.text,
+                        text = tabLabel,
+                        color = when {
+                            active -> g.accentInk
+                            isOwnerEntry && !state.hasOwnerKey -> g.accent
+                            else -> g.text
+                        },
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (active || isOwnerEntry) FontWeight.Bold else FontWeight.Medium,
                         ),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
@@ -612,20 +632,6 @@ fun AdminControlWindow(
                                     borderColor = g.dangerBtn,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                if (!state.hasOwnerKey) {
-                                    AlaisaiPillButton(
-                                        text = tr("🔐 دخول المالك"),
-                                        onClick = {
-                                            ownerKeyInput = ""
-                                            ownerVerifyError = null
-                                            showOwnerVerifyDialog = true
-                                        },
-                                        containerColor = g.panel2,
-                                        contentColor = g.muted,
-                                        borderColor = g.border,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
                             }
                         }
                     }

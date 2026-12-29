@@ -26,6 +26,7 @@ data class UserPreferences(
     val language: String = "ar",
     val bookmarkedPostIds: Set<Int> = emptySet(),
     val followedUserIds: Set<Int> = emptySet(),
+    val welcomeAddonsDismissed: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_MEDIA_CACHE_BYTES = 700L * 1024L * 1024L // 700 MB
@@ -55,6 +56,7 @@ class UserPreferencesDataStore @Inject constructor(
                 ?.mapNotNull { it.toIntOrNull() }
                 ?.toSet()
                 .orEmpty(),
+            welcomeAddonsDismissed = prefs[KEY_WELCOME_ADDONS_DISMISSED] ?: false,
         )
     }
 
@@ -84,6 +86,10 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun setLanguage(lang: String) {
         context.alaisaiDataStore.edit { it[KEY_LANGUAGE] = if (lang == "en") "en" else "ar" }
+    }
+
+    suspend fun setWelcomeAddonsDismissed(dismissed: Boolean) {
+        context.alaisaiDataStore.edit { it[KEY_WELCOME_ADDONS_DISMISSED] = dismissed }
     }
 
     suspend fun toggleBookmarkedPost(postId: Int): Boolean {
@@ -121,5 +127,6 @@ class UserPreferencesDataStore @Inject constructor(
         private val KEY_LANGUAGE = stringPreferencesKey("language")
         private val KEY_BOOKMARKED_POST_IDS = stringSetPreferencesKey("bookmarked_post_ids")
         private val KEY_FOLLOWED_USER_IDS = stringSetPreferencesKey("followed_user_ids")
+        private val KEY_WELCOME_ADDONS_DISMISSED = booleanPreferencesKey("welcome_addons_dismissed")
     }
 }

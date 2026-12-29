@@ -173,6 +173,11 @@ fun AlaisaiMainShell(
     val lifecycleOwner = LocalLifecycleOwner.current
     val isCompactPhone = LocalConfiguration.current.screenWidthDp <= 600
     var communitySheetFraction by remember { mutableFloatStateOf(0.70f) }
+    var welcomeDismissedThisSession by remember { mutableStateOf(false) }
+    val showWelcomeAddonsPopup = !prefs.welcomeAddonsDismissed &&
+        !welcomeDismissedThisSession &&
+        state.shortcuts.isEmpty() &&
+        currentWindow == null
 
     // Live digital clock matching `src/main.js` line 301: `tick(); setInterval(tick, 10000);`
     LaunchedEffect(Unit) {
@@ -257,6 +262,10 @@ fun AlaisaiMainShell(
     BackHandler {
         when {
             showWhatsNew -> showWhatsNew = false
+            showWelcomeAddonsPopup -> {
+                welcomeDismissedThisSession = true
+                viewModel.dismissWelcomeAddonsPrompt()
+            }
             inspectedAddon != null -> inspectedAddon = null
             currentWindow == ActiveWindow.CHAT && state.activeDmFriend != null -> viewModel.closeDm()
             currentWindow == ActiveWindow.COMMUNITY && state.activeDmFriend != null -> viewModel.closeDm()
@@ -749,6 +758,68 @@ fun AlaisaiMainShell(
         if (showWhatsNew) {
             WhatsNewDialog(onDismiss = { showWhatsNew = false })
         }
+
+        if (showWelcomeAddonsPopup) {
+            Dialog(
+                onDismissRequest = {
+                    welcomeDismissedThisSession = true
+                    viewModel.dismissWelcomeAddonsPrompt()
+                },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(glass.dialogScrim)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .clickable {
+                            welcomeDismissedThisSession = true
+                            viewModel.dismissWelcomeAddonsPrompt()
+                        }
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                        Text(
+                            text = tr("مرحباً بك في العيسائي برو"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = glass.text,
+                        )
+                        Text(
+                            text = tr("تثبيت الإضافات اختياري — يمكنك استخدام التطبيق مباشرة أو تصفّح المتجر في أي وقت."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glass.muted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AlaisaiPillButton(
+                                text = tr("🛍️ تصفّح متجر الإضافات"),
+                                onClick = {
+                                    welcomeDismissedThisSession = true
+                                    viewModel.dismissWelcomeAddonsPrompt()
+                                    openWindow(ActiveWindow.STORE)
+                                },
+                                containerColor = glass.accent,
+                                contentColor = glass.accentInk,
+                                borderColor = glass.accent,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AlaisaiPillButton(
+                                text = tr("تخطّي الآن"),
+                                onClick = {
+                                    welcomeDismissedThisSession = true
+                                    viewModel.dismissWelcomeAddonsPrompt()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1085,89 +1156,35 @@ internal fun DesktopHomeContent(
                 }
             }
 
-            // Exact `.start-card` mirroring `renderStart()` in `src/main.js` (no version badge!)
+            // Quiet optional empty-desktop hint (first-launch message is shown as a dismissible popup)
             if (shortcuts.isEmpty() && searchQuery.isBlank()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
+                            .padding(top = 36.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        AlaisaiGlassPanel(
-                            shape = RoundedCornerShape(20.dp),
+                        Column(
                             modifier = Modifier
-                                .widthIn(max = 560.dp)
+                                .widthIn(max = 360.dp)
                                 .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = AlaisaiI18n.t("مرحباً بك في العيسائي برو", lang),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                                    color = g.text,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Text(
-                                    text = AlaisaiI18n.t("إضافاتك الحقيقية في المتجر. اختر ما يناسب عملك وثبّته بنقرة، فيظهر هنا على سطح المكتب.", lang),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = g.muted,
-                                    textAlign = TextAlign.Center,
-                                )
-                                catalogSuggestions.forEach { addon ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 56.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .border(BorderStroke(1.dp, g.border), RoundedCornerShape(14.dp))
-                                            .clickable { onQuickInstall(addon) }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Text(text = addon.icon, fontSize = 24.sp)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = addon.name,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = g.text,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = addon.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = g.muted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = g.success,
-                                        ) {
-                                            Text(
-                                                text = AlaisaiI18n.t("تثبيت", lang),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = g.onSuccess,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                AlaisaiPillButton(
-                                    text = AlaisaiI18n.t("🛍️ تصفّح متجر الإضافات", lang),
-                                    onClick = onOpenStore,
-                                    containerColor = g.accent,
-                                    contentColor = g.accentInk,
-                                    borderColor = g.accent,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
+                            Text(
+                                text = AlaisaiI18n.t("لا توجد إضافات مثبّتة — التثبيت اختياري في أي وقت.", lang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.muted,
+                                textAlign = TextAlign.Center,
+                            )
+                            AlaisaiPillButton(
+                                text = AlaisaiI18n.t("🛍️ تصفّح متجر الإضافات", lang),
+                                onClick = onOpenStore,
+                                containerColor = g.glass,
+                                contentColor = g.accent,
+                                borderColor = g.accent.copy(alpha = 0.45f),
+                            )
                         }
                     }
                 }

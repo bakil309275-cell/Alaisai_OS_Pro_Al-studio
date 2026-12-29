@@ -1439,6 +1439,9 @@ object AlaisaiI18n {
         "نوع المحتوى:" to "Media type:",
         "نوع المكافأة:" to "Reward type:",
         "🎥 رفع فيديو من الجهاز" to "🎥 Upload video from device",
+        "تثبيت الإضافات اختياري — يمكنك استخدام التطبيق مباشرة أو تصفّح المتجر في أي وقت." to "Installing add-ons is optional — use the app directly or browse the store anytime.",
+        "تخطّي الآن" to "Skip for now",
+        "لا توجد إضافات مثبّتة — التثبيت اختياري في أي وقت." to "No add-ons installed — installing is optional anytime.",
     )
 
     fun t(text: String, lang: String, vararg args: Any): String {

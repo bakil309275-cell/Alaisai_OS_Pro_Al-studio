@@ -36,11 +36,14 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,8 +121,15 @@ fun WalletScreen(
     var pin by remember { mutableStateOf("") }
     var selectedPayMethodId by remember { mutableStateOf("") }
     var localCopiedHint by remember { mutableStateOf<String?>(null) }
+    var showCardCheckSection by remember { mutableStateOf(false) }
+    var showTransferSection by remember { mutableStateOf(false) }
+    var showGiftSection by remember { mutableStateOf(false) }
     var showPayoutSection by remember { mutableStateOf(false) }
     var showBulkSection by remember { mutableStateOf(false) }
+    var showAgentsSection by remember { mutableStateOf(false) }
+    var showLedgerSection by remember { mutableStateOf(false) }
+    var showAdsSection by remember { mutableStateOf(false) }
+    var showStoreSection by remember { mutableStateOf(false) }
     var checkPinsText by remember { mutableStateOf("") }
     var transferTo by remember { mutableStateOf("") }
     var transferAmount by remember { mutableStateOf("") }
@@ -371,12 +381,14 @@ fun WalletScreen(
                 AlaisaiPillButton(
                     text = "💸 ${tr("تحويل نقاط لصديق")}",
                     onClick = {
+                        showTransferSection = true
                         scope.launch { listState.animateScrollToItem(transferItemIdx) }
                     },
                 )
                 AlaisaiPillButton(
                     text = "🏪 ${tr("الوكلاء ونقاط البيع")}",
                     onClick = {
+                        showAgentsSection = true
                         scope.launch { listState.animateScrollToItem(agentsItemIdx) }
                     },
                 )
@@ -407,41 +419,18 @@ fun WalletScreen(
                     )
                 }
                 if (state.config.payments.isNotEmpty()) {
-                    Text(
-                        text = tr("اختر وسيلة التحويل أو الدفع:"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = g.muted,
+                    WalletDropdownField(
+                        label = tr("اختر وسيلة التحويل أو الدفع:"),
+                        options = state.config.payments,
+                        selected = activePayMethod ?: state.config.payments.first(),
+                        optionLabel = { method ->
+                            listOfNotNull(
+                                method.icon.takeIf { it.isNotBlank() },
+                                method.name.ifBlank { method.id },
+                            ).joinToString(" ")
+                        },
+                        onSelect = { selectedPayMethodId = it.id },
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        state.config.payments.forEach { method ->
-                            val selected = activePayMethod?.id == method.id
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) g.accent.copy(alpha = 0.16f) else g.panel,
-                                border = BorderStroke(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) g.accent else g.border,
-                                ),
-                                modifier = Modifier.clickable { selectedPayMethodId = method.id },
-                            ) {
-                                Text(
-                                    text = listOfNotNull(
-                                        method.icon.takeIf { it.isNotBlank() },
-                                        method.name.ifBlank { method.id },
-                                    ).joinToString(" "),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    color = if (selected) g.accent else g.text,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
                     if (activePayMethod != null && activePayMethod.account.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -499,46 +488,62 @@ fun WalletScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 HorizontalDivider(color = g.border, modifier = Modifier.padding(vertical = 4.dp))
-                Text(
-                    text = tr("فحص حالة كرت أو عدة كروت"),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = g.text,
-                )
-                AlaisaiFieldInput(
-                    value = checkPinsText,
-                    onValueChange = { checkPinsText = it },
-                    placeholder = tr("أرقام الكروت مفصولة بمسافة أو سطر"),
-                    singleLine = false,
-                    minLines = 2,
-                )
-                AlaisaiPillButton(
-                    text = tr("فحص الحالة"),
-                    onClick = { viewModel.checkCards(checkPinsText) },
-                    enabled = !state.busy && checkPinsText.isNotBlank(),
-                    containerColor = g.panel,
-                    contentColor = g.accent,
-                    borderColor = g.accent.copy(alpha = 0.5f),
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.cardCheckResults.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        state.cardCheckResults.forEach { card ->
-                            val (lbl, col) = when (card.st) {
-                                "ok", "unused" -> tr("صالح للاستخدام") to g.success
-                                "used" -> tr("مستخدم مسبقاً") to g.warn
-                                else -> tr("ملغى أو غير صالح") to g.danger
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(g.panel)
-                                    .border(BorderStroke(1.dp, col.copy(alpha = 0.4f)), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(text = card.pin, color = g.text, style = MaterialTheme.typography.labelLarge)
-                                Text(text = lbl, color = col, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = tr("فحص حالة كرت أو عدة كروت"),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(
+                        text = if (showCardCheckSection) tr("إخفاء") else tr("عرض"),
+                        onClick = { showCardCheckSection = !showCardCheckSection },
+                        containerColor = g.panel,
+                        contentColor = g.accent,
+                        borderColor = g.accent.copy(alpha = 0.45f),
+                    )
+                }
+                if (showCardCheckSection) {
+                    AlaisaiFieldInput(
+                        value = checkPinsText,
+                        onValueChange = { checkPinsText = it },
+                        placeholder = tr("أرقام الكروت مفصولة بمسافة أو سطر"),
+                        singleLine = false,
+                        minLines = 2,
+                    )
+                    AlaisaiPillButton(
+                        text = tr("فحص الحالة"),
+                        onClick = { viewModel.checkCards(checkPinsText) },
+                        enabled = !state.busy && checkPinsText.isNotBlank(),
+                        containerColor = g.panel,
+                        contentColor = g.accent,
+                        borderColor = g.accent.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (state.cardCheckResults.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            state.cardCheckResults.forEach { card ->
+                                val (lbl, col) = when (card.st) {
+                                    "ok", "unused" -> tr("صالح للاستخدام") to g.success
+                                    "used" -> tr("مستخدم مسبقاً") to g.warn
+                                    else -> tr("ملغى أو غير صالح") to g.danger
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(g.panel)
+                                        .border(BorderStroke(1.dp, col.copy(alpha = 0.4f)), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(text = card.pin, color = g.text, style = MaterialTheme.typography.labelLarge)
+                                    Text(text = lbl, color = col, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                                }
                             }
                         }
                     }
@@ -546,74 +551,91 @@ fun WalletScreen(
             }
         }
 
-        // Transfer Points
+        // Transfer Points (default collapsed)
         item {
             AlaisaiPanel(
                 backgroundColor = g.panel2,
                 borderColor = g.border,
                 contentPadding = 14.dp,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = null,
-                        tint = g.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = tr("تحويل نقاط لمحفظة صديق"),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AlaisaiFieldInput(
-                        value = transferTo,
-                        onValueChange = { transferTo = it },
-                        placeholder = tr("رقم المحفظة"),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = null,
+                            tint = g.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = tr("تحويل نقاط لمحفظة صديق"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                    }
                     AlaisaiPillButton(
-                        text = tr("تحقق"),
-                        onClick = { viewModel.lookupRecipient(transferTo) },
+                        text = if (showTransferSection) tr("إخفاء") else tr("عرض"),
+                        onClick = { showTransferSection = !showTransferSection },
                         containerColor = g.panel,
                         contentColor = g.accent,
-                        borderColor = g.accent.copy(alpha = 0.5f),
+                        borderColor = g.accent.copy(alpha = 0.45f),
                     )
                 }
-                state.lookupName?.let { name ->
-                    Text(
-                        text = "${tr("المستلم:")} $name",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = g.success,
+                if (showTransferSection) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AlaisaiFieldInput(
+                            value = transferTo,
+                            onValueChange = { transferTo = it },
+                            placeholder = tr("رقم المحفظة"),
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("تحقق"),
+                            onClick = { viewModel.lookupRecipient(transferTo) },
+                            containerColor = g.panel,
+                            contentColor = g.accent,
+                            borderColor = g.accent.copy(alpha = 0.5f),
+                        )
+                    }
+                    state.lookupName?.let { name ->
+                        Text(
+                            text = "${tr("المستلم:")} $name",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = g.success,
+                        )
+                    }
+                    AlaisaiFieldInput(
+                        value = transferAmount,
+                        onValueChange = { transferAmount = it },
+                        placeholder = tr("المبلغ بالدولار (مثال: 1.5)"),
+                    )
+                    AlaisaiPillButton(
+                        text = tr("تحويل الآن"),
+                        onClick = { viewModel.transfer(transferTo, transferAmount) },
+                        enabled = !state.busy,
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                AlaisaiFieldInput(
-                    value = transferAmount,
-                    onValueChange = { transferAmount = it },
-                    placeholder = tr("المبلغ بالدولار (مثال: 1.5)"),
-                )
-                AlaisaiPillButton(
-                    text = tr("تحويل الآن"),
-                    onClick = { viewModel.transfer(transferTo, transferAmount) },
-                    enabled = !state.busy,
-                    containerColor = g.accent,
-                    contentColor = g.accentInk,
-                    borderColor = g.accent,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 
-        // Send Gift Panel (wired to POST v1/eco/gift)
+        // Send Gift Panel (default collapsed + compact dropdown matching reference style)
         if (state.config.gifts.isNotEmpty()) {
             item {
-                val activeGiftId = selectedGiftId.ifBlank { state.config.gifts.first().id }
+                val activeGift = state.config.gifts.firstOrNull { it.id == selectedGiftId }
+                    ?: state.config.gifts.first()
+                val activeGiftId = activeGift.id
                 val inventoryCount = state.wallet?.inventory
                     ?.firstOrNull { it.gid == activeGiftId }?.n ?: 0
                 AlaisaiPanel(
@@ -621,63 +643,65 @@ fun WalletScreen(
                     borderColor = g.border,
                     contentPadding = 14.dp,
                 ) {
-                    Text(
-                        text = tr("إرسال هدية لمحفظة أو مبدع"),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
-                    AlaisaiFieldInput(
-                        value = giftTo,
-                        onValueChange = { giftTo = it },
-                        placeholder = tr("رقم محفظة المستلم"),
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        state.config.gifts.forEach { gift ->
-                            val selected = gift.id == activeGiftId
+                        Text(
+                            text = "${tr("إرسال هدية لمحفظة أو مبدع")} (${state.config.gifts.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = if (showGiftSection) tr("إخفاء") else tr("عرض"),
+                            onClick = { showGiftSection = !showGiftSection },
+                            containerColor = g.panel,
+                            contentColor = g.accent,
+                            borderColor = g.accent.copy(alpha = 0.45f),
+                        )
+                    }
+                    if (showGiftSection) {
+                        AlaisaiFieldInput(
+                            value = giftTo,
+                            onValueChange = { giftTo = it },
+                            placeholder = tr("رقم محفظة المستلم"),
+                        )
+                        WalletDropdownField(
+                            label = tr("الهدية:"),
+                            options = state.config.gifts,
+                            selected = activeGift,
+                            optionLabel = { gift ->
+                                "${gift.icon} ${gift.name} (${String.format(java.util.Locale.US, "%.2f", gift.price)}$)"
+                            },
+                            onSelect = { selectedGiftId = it.id },
+                        )
+                        if (inventoryCount > 0) {
                             Text(
-                                text = "${gift.icon} ${gift.name} (${gift.price}$)",
+                                text = if (useFreeGift) "${tr("✓ استخدام هدية مجانية من مخزونك")} ($inventoryCount)" else "${tr("لديك")} $inventoryCount ${tr("هدية مجانية — اضغط لاستخدامها")}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) g.accentInk else g.text,
+                                color = if (useFreeGift) g.success else g.warn,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) g.accent else g.panel)
-                                    .border(
-                                        BorderStroke(1.dp, if (selected) g.accent else g.border),
-                                        RoundedCornerShape(999.dp),
-                                    )
-                                    .clickable { selectedGiftId = gift.id }
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(g.panel)
+                                    .clickable { useFreeGift = !useFreeGift }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             )
                         }
-                    }
-                    if (inventoryCount > 0) {
-                        Text(
-                            text = if (useFreeGift) "${tr("✓ استخدام هدية مجانية من مخزونك")} ($inventoryCount)" else "${tr("لديك")} $inventoryCount ${tr("هدية مجانية — اضغط لاستخدامها")}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (useFreeGift) g.success else g.warn,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(g.panel)
-                                .clickable { useFreeGift = !useFreeGift }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        AlaisaiPillButton(
+                            text = tr("إرسال الهدية"),
+                            onClick = {
+                                viewModel.sendGift(giftTo, activeGiftId, useFreeGift && inventoryCount > 0)
+                            },
+                            enabled = !state.busy && giftTo.isNotBlank(),
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    AlaisaiPillButton(
-                        text = tr("إرسال الهدية"),
-                        onClick = {
-                            viewModel.sendGift(giftTo, activeGiftId, useFreeGift && inventoryCount > 0)
-                        },
-                        enabled = !state.busy && giftTo.isNotBlank(),
-                        containerColor = g.accent,
-                        contentColor = g.accentInk,
-                        borderColor = g.accent,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
@@ -818,33 +842,50 @@ fun WalletScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Storefront,
-                            contentDescription = null,
-                            tint = g.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "${tr("الوكلاء ونقاط البيع")} (${filteredAgents.size}/${state.agents.size})",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = g.text,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Storefront,
+                                contentDescription = null,
+                                tint = g.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${tr("الوكلاء ونقاط البيع")} (${filteredAgents.size}/${state.agents.size})",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                        }
+                        AlaisaiPillButton(
+                            text = if (showAgentsSection) tr("إخفاء") else tr("عرض"),
+                            onClick = { showAgentsSection = !showAgentsSection },
+                            containerColor = g.panel,
+                            contentColor = g.accent,
+                            borderColor = g.accent.copy(alpha = 0.45f),
                         )
                     }
-                    AlaisaiPillButton(
-                        text = if (showAgentForm) tr("إخفاء الطلب") else tr("كن وكيلاً"),
-                        onClick = { showAgentForm = !showAgentForm },
-                        containerColor = g.panel2,
-                        contentColor = g.accent,
-                        borderColor = g.accent.copy(alpha = 0.5f),
-                    )
+                    if (showAgentsSection) {
+                        AlaisaiPillButton(
+                            text = if (showAgentForm) tr("إخفاء الطلب") else tr("كن وكيلاً"),
+                            onClick = { showAgentForm = !showAgentForm },
+                            containerColor = g.panel,
+                            contentColor = g.accent,
+                            borderColor = g.accent.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
+                if (showAgentsSection) {
 
                 state.myAgent?.let { mine ->
                     val statusLbl = when (mine.st) {
@@ -970,10 +1011,11 @@ fun WalletScreen(
                         }
                     }
                 }
+                }
             }
         }
 
-        if (filteredAgents.isEmpty()) {
+        if (showAgentsSection && filteredAgents.isEmpty()) {
             item {
                 Text(
                     text = if (state.agents.isEmpty()) tr("لا يوجد وكلاء معروضون حالياً.") else tr("لا وكلاء مطابقون لهذه التصفية."),
@@ -981,7 +1023,7 @@ fun WalletScreen(
                     color = g.muted,
                 )
             }
-        } else {
+        } else if (showAgentsSection) {
             items(filteredAgents, key = { it.id }) { agent ->
                 Column(
                     modifier = Modifier
@@ -1042,17 +1084,37 @@ fun WalletScreen(
             }
         }
 
-        // Ledger
+        // Ledger (default collapsed)
         val ledger = state.wallet?.ledger.orEmpty()
         if (ledger.isNotEmpty()) {
             item {
-                HorizontalDivider(color = g.border, modifier = Modifier.padding(vertical = 4.dp))
-                Text(
-                    text = tr("آخر الحركات المالية"),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = g.text,
-                )
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("آخر الحركات المالية")} (${ledger.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = if (showLedgerSection) tr("إخفاء") else tr("عرض"),
+                            onClick = { showLedgerSection = !showLedgerSection },
+                            containerColor = g.panel,
+                            contentColor = g.accent,
+                            borderColor = g.accent.copy(alpha = 0.45f),
+                        )
+                    }
+                }
             }
+            if (showLedgerSection) {
             items(ledger.take(20), key = { it.id }) { entry ->
                 Row(
                     modifier = Modifier
@@ -1085,22 +1147,46 @@ fun WalletScreen(
                     )
                 }
             }
+            }
         }
 
-        // Real Sponsored Ads & Reward Claims (GET v1/eco/ads + POST v1/eco/reward)
+        // Real Sponsored Ads & Reward Claims (default collapsed)
+        val totalAdsCount = state.config.rewardedAds.size + state.ads.size
         item {
-            HorizontalDivider(color = g.border, modifier = Modifier.padding(vertical = 4.dp))
-            Text(
-                text = tr("الإعلانات الممولة والمكافآت"),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = g.text,
-            )
+            AlaisaiPanel(
+                backgroundColor = g.panel2,
+                borderColor = g.border,
+                contentPadding = 14.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${tr("الإعلانات الممولة والمكافآت")} ($totalAdsCount)",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(
+                        text = if (showAdsSection) tr("إخفاء") else tr("عرض"),
+                        onClick = { showAdsSection = !showAdsSection },
+                        containerColor = g.panel,
+                        contentColor = g.accent,
+                        borderColor = g.accent.copy(alpha = 0.45f),
+                    )
+                }
+            }
         }
+        if (showAdsSection) {
         if (state.config.rewardedAds.isNotEmpty()) {
             items(state.config.rewardedAds, key = { "rad_${it.id}" }) { rad ->
+                val needsVideo = RewardedAdHelper.requiresVideoPlayback(rad)
+                val hasValidVideo = !needsVideo || RewardedAdHelper.resolvePlayableVideoUrl(rad) != null
                 AlaisaiPanel(
                     backgroundColor = g.panel2,
-                    borderColor = g.accent.copy(alpha = 0.45f),
+                    borderColor = if (hasValidVideo) g.accent.copy(alpha = 0.45f) else g.danger.copy(alpha = 0.45f),
                     contentPadding = 12.dp,
                 ) {
                     Row(
@@ -1129,7 +1215,7 @@ fun WalletScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = g.muted,
                     )
-                    if (RewardedAdHelper.requiresVideoPlayback(rad) && RewardedAdHelper.resolvePlayableVideoUrl(rad) == null) {
+                    if (!hasValidVideo) {
                         Text(
                             text = tr("⚠️ لا يوجد رابط فيديو صالح — لن تُحتسب المكافأة."),
                             style = MaterialTheme.typography.labelSmall,
@@ -1138,10 +1224,11 @@ fun WalletScreen(
                     }
                     AlaisaiPillButton(
                         text = tr("▶ مشاهدة"),
+                        enabled = hasValidVideo,
                         onClick = { activeRewardedAd = rad },
-                        containerColor = g.accent,
-                        contentColor = g.accentInk,
-                        borderColor = g.accent,
+                        containerColor = if (hasValidVideo) g.accent else g.glass,
+                        contentColor = if (hasValidVideo) g.accentInk else g.muted,
+                        borderColor = if (hasValidVideo) g.accent else g.border,
                     )
                 }
             }
@@ -1209,29 +1296,50 @@ fun WalletScreen(
             }
         }
 
-        // Real Eco Spend Storefront (POST v1/eco/spend — plans, channels, addons, adPackages)
-        val hasStoreCatalog = state.config.plans.isNotEmpty() ||
-            state.config.channels.isNotEmpty() ||
-            state.config.addons.isNotEmpty() ||
-            state.config.adPackages.isNotEmpty()
-        if (hasStoreCatalog) {
+        }
+
+        // Real Eco Spend Storefront (default collapsed)
+        val totalStoreCount = state.config.plans.size +
+            state.config.channels.size +
+            state.config.addons.size +
+            state.config.adPackages.size
+        if (totalStoreCount > 0) {
             item {
-                HorizontalDivider(color = g.border, modifier = Modifier.padding(vertical = 4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Storefront,
-                        contentDescription = null,
-                        tint = g.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = tr("المتجر والباقات المدفوعة"),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Storefront,
+                                contentDescription = null,
+                                tint = g.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${tr("المتجر والباقات المدفوعة")} ($totalStoreCount)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                        }
+                        AlaisaiPillButton(
+                            text = if (showStoreSection) tr("إخفاء") else tr("عرض"),
+                            onClick = { showStoreSection = !showStoreSection },
+                            containerColor = g.panel,
+                            contentColor = g.accent,
+                            borderColor = g.accent.copy(alpha = 0.45f),
+                        )
+                    }
                 }
             }
+            if (showStoreSection) {
             if (state.config.plans.isNotEmpty()) {
                 item {
                     Text(tr("باقات الاشتراك"), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = g.accent)
@@ -1357,6 +1465,7 @@ fun WalletScreen(
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -2108,6 +2217,79 @@ private fun RewardedAdPlayerDialog(
                         contentColor = if (completed) g.accentInk else g.text,
                         borderColor = if (completed) g.accent else g.border,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> WalletDropdownField(
+    label: String,
+    options: List<T>,
+    selected: T,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val g = LocalAlaisaiGlass.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = g.muted)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = g.panel,
+                border = BorderStroke(1.dp, if (expanded) g.accent else g.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = true },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = optionLabel(selected),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = g.text,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = g.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(g.panel2)
+                    .heightIn(max = 280.dp),
+            ) {
+                options.forEach { option ->
+                    val isCurrent = option == selected
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = optionLabel(option),
+                                color = if (isCurrent) g.accent else g.text,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        },
+                        onClick = {
+                            onSelect(option)
+                            expanded = false
+                        },
                     )
                 }
             }

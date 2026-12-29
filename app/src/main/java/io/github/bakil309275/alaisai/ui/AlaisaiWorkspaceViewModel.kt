@@ -3029,6 +3029,10 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
         viewModelScope.launch { preferencesDataStore.setLanguage(normalized) }
     }
 
+    fun dismissWelcomeAddonsPrompt() {
+        viewModelScope.launch { preferencesDataStore.setWelcomeAddonsDismissed(true) }
+    }
+
     fun toggleLanguage() {
         val next = if (_uiState.value.language == "en") "ar" else "en"
         setLanguage(next)
