@@ -1399,6 +1399,8 @@ object AlaisaiI18n {
         "⚠️ لا يمكن تشغيل هذا الإعلان لعدم توفر رابط فيديو HTTPS صالح." to "⚠️ Cannot play this ad because no valid HTTPS video URL is set.",
         "⚠️ لا يوجد رابط فيديو صالح — لن تُحتسب المكافأة." to "⚠️ No valid video URL — reward will not be granted.",
         "🎬 مشاهدة الإعلان" to "🎬 Watch Ad",
+        "اختر هدية من المتجر أو أدخل معرّفها حتى لا تفشل المكافأة على الخادم." to "Choose a gift from the store or enter its ID so the reward does not fail on the server.",
+        "معرّف الهدية (مطلوب لهدية المتجر)" to "Gift ID (required for store gift)",
     )
 
     fun t(text: String, lang: String, vararg args: Any): String {

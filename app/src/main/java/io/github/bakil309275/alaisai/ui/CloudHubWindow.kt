@@ -58,6 +58,7 @@ import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.core.network.api.CloudSyncFileDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudSecurityPolicy
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudStorageItem
 
@@ -510,9 +511,9 @@ fun CloudHubWindow(
                             modifier = Modifier.clickable {
                                 if (isBrowsable) {
                                     onOpenBrowser(src)
-                                } else if (src.url.startsWith("https://")) {
+                                } else if (SafeUrlHelper.isSafeHttpsUrl(src.url)) {
                                     runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url)))
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url.trim())))
                                     }
                                 }
                             },

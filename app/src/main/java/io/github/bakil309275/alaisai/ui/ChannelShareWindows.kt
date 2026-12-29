@@ -58,6 +58,7 @@ import io.github.bakil309275.alaisai.core.design.util.QrCodeCanvas
 import io.github.bakil309275.alaisai.core.design.util.QrCodeGenerator
 import io.github.bakil309275.alaisai.core.network.api.RemoteJsonClient
 import io.github.bakil309275.alaisai.core.network.model.ChannelConfigDto
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import java.io.File
 import java.io.FileOutputStream
 
@@ -137,7 +138,7 @@ fun ChannelAnnouncementsWindow(
                             style = MaterialTheme.typography.bodyMedium,
                             color = g.text,
                         )
-                        if (entry.link.startsWith("https://")) {
+                        if (SafeUrlHelper.isSafeHttpsUrl(entry.link)) {
                             Surface(
                                 color = g.glass,
                                 border = BorderStroke(1.dp, g.border),
@@ -146,7 +147,7 @@ fun ChannelAnnouncementsWindow(
                                     .fillMaxWidth()
                                     .clickable {
                                         runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.link)))
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.link.trim())))
                                         }
                                     },
                             ) {
@@ -238,8 +239,12 @@ fun ShareAppWindow(onClose: () -> Unit) {
     }
 
     fun openExternal(uriString: String) {
+        if (!SafeUrlHelper.isSafeExternalShareUrl(uriString)) {
+            feedback = "تم حظر الرابط لأسباب أمنية"
+            return
+        }
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uriString)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uriString.trim())))
         }.onFailure {
             feedback = "تعذّر فتح التطبيق الخارجي"
         }

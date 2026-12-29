@@ -88,6 +88,7 @@ import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.AlaisaiI18n
 import io.github.bakil309275.alaisai.core.design.util.LocalAlaisaiLanguage
 import io.github.bakil309275.alaisai.core.network.model.CatalogAddonDto
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import io.github.bakil309275.alaisai.fcm.DeviceApprovalBus
 import io.github.bakil309275.alaisai.fcm.DeviceApprovalEvent
 import io.github.bakil309275.alaisai.fcm.OwnerActivityAlert
@@ -318,9 +319,9 @@ fun AlaisaiMainShell(
                             when {
                                 item.kind == "native_notes" -> openWindow(ActiveWindow.NOTES)
                                 isOfficialAddon(item.id) || isOfficialAddon(item.name) -> openAddonWindow(item)
-                                item.kind == "url" && item.target.startsWith("https://") -> {
+                                item.kind == "url" && SafeUrlHelper.isSafeHttpsUrl(item.target) -> {
                                     runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.target)))
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.target.trim())))
                                     }
                                 }
                                 else -> inspectedAddon = item

@@ -15,6 +15,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoConfigDto
 import io.github.bakil309275.alaisai.core.network.model.EcoMeResponse
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
+import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,32 +55,51 @@ data class WalletUiState(
 class WalletViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: WalletRepository,
+    private val sessionStore: SecureSessionStore,
 ) : ViewModel() {
 
-    private val vaultPrefs by lazy {
-        context.getSharedPreferences("alaisai_wallet_vault", Context.MODE_PRIVATE)
+    private fun loadEncryptedVault(): Pair<List<WalletVaultCardDto>, Boolean> {
+        // One-time migration from legacy plaintext SharedPreferences to Tink-encrypted SecureSessionStore.
+        val legacy = context.getSharedPreferences(LEGACY_VAULT_PREFS, Context.MODE_PRIVATE)
+        val legacyCardsRaw = legacy.getString("cards_json", null)
+        val hasLegacyAuto = legacy.contains("auto_charge")
+        if (!legacyCardsRaw.isNullOrBlank() || hasLegacyAuto) {
+            val currentSecure = sessionStore.getWalletVaultCardsJson()
+            if (currentSecure.isBlank() && !legacyCardsRaw.isNullOrBlank()) {
+                sessionStore.setWalletVaultCardsJson(legacyCardsRaw)
+            }
+            if (hasLegacyAuto) {
+                sessionStore.setWalletAutoCharge(legacy.getBoolean("auto_charge", false))
+            }
+            // Immediately wipe legacy plaintext card PINs from disk.
+            legacy.edit().clear().commit()
+            runCatching { context.deleteSharedPreferences(LEGACY_VAULT_PREFS) }
+        }
+        val cards = ChannelSettingsHelper.decodeVaultCards(sessionStore.getWalletVaultCardsJson())
+        val autoCharge = sessionStore.getWalletAutoCharge()
+        return cards to autoCharge
     }
 
     private fun saveVault(cards: List<WalletVaultCardDto>, autoCharge: Boolean = _uiState.value.autoChargeVault) {
         val capped = cards.take(ChannelSettingsHelper.MAX_VAULT_CARDS)
-        vaultPrefs.edit()
-            .putString("cards_json", ChannelSettingsHelper.encodeVaultCards(capped))
-            .putBoolean("auto_charge", autoCharge)
-            .apply()
+        sessionStore.setWalletVaultCardsJson(ChannelSettingsHelper.encodeVaultCards(capped))
+        sessionStore.setWalletAutoCharge(autoCharge)
         _uiState.update { it.copy(vaultCards = capped, autoChargeVault = autoCharge) }
     }
 
     private val _uiState = MutableStateFlow(
-        WalletUiState(
-            vaultCards = ChannelSettingsHelper.decodeVaultCards(
-                context.getSharedPreferences("alaisai_wallet_vault", Context.MODE_PRIVATE)
-                    .getString("cards_json", "").orEmpty(),
-            ),
-            autoChargeVault = context.getSharedPreferences("alaisai_wallet_vault", Context.MODE_PRIVATE)
-                .getBoolean("auto_charge", false),
-        ),
+        loadEncryptedVault().let { (cards, autoCharge) ->
+            WalletUiState(
+                vaultCards = cards,
+                autoChargeVault = autoCharge,
+            )
+        },
     )
     val uiState: StateFlow<WalletUiState> = _uiState.asStateFlow()
+
+    companion object {
+        private const val LEGACY_VAULT_PREFS = "alaisai_wallet_vault"
+    }
 
     init {
         refresh()

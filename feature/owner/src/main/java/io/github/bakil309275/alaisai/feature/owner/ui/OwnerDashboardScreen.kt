@@ -3190,12 +3190,21 @@ private fun RewardedAdEditorDialog(
                             }
                         }
                     }
-                    AlaisaiFieldInput(value = giftId, onValueChange = { giftId = it }, placeholder = tr("معرّف الهدية (اختياري)"))
+                    AlaisaiFieldInput(value = giftId, onValueChange = { giftId = it }, placeholder = tr("معرّف الهدية (مطلوب لهدية المتجر)"))
+                    if (giftId.isBlank()) {
+                        Text(
+                            text = tr("اختر هدية من المتجر أو أدخل معرّفها حتى لا تفشل المكافأة على الخادم."),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.warn,
+                        )
+                    }
                 } else {
                     AlaisaiFieldInput(value = amountText, onValueChange = { amountText = it }, placeholder = tr("قيمة المكافأة $"))
                 }
                 AlaisaiFieldInput(value = rewardLabel, onValueChange = { rewardLabel = it }, placeholder = tr("وصف المكافأة (اختياري)"))
 
+                val giftMissing = rewardType == "gift" && giftId.isBlank()
+                val amountInvalid = rewardType == "balance" && (amountText.trim().toDoubleOrNull() ?: 0.0) < RewardedAdHelper.MIN_AMOUNT
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AlaisaiPillButton(
                         text = tr("إلغاء"),
@@ -3204,7 +3213,7 @@ private fun RewardedAdEditorDialog(
                     )
                     AlaisaiPillButton(
                         text = if (busy) tr("جارٍ الحفظ...") else tr("حفظ الإعلان"),
-                        enabled = !busy && title.isNotBlank() && !urlInvalid && !videoUrlMissing,
+                        enabled = !busy && title.isNotBlank() && !urlInvalid && !videoUrlMissing && !giftMissing && !amountInvalid,
                         onClick = {
                             val dur = RewardedAdHelper.normalizeDurationSeconds(
                                 durationText.toIntOrNull() ?: RewardedAdHelper.DEFAULT_DURATION_SEC,

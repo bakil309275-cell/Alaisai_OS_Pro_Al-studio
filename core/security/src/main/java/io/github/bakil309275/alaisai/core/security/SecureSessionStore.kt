@@ -228,6 +228,16 @@ class SecureSessionStore @Inject constructor(
         writeString(KEY_PENDING_CHALLENGE, challengeJson?.takeIf { it.isNotBlank() })
     }
 
+    fun getWalletVaultCardsJson(): String = readString(KEY_WALLET_VAULT_CARDS).orEmpty()
+    fun setWalletVaultCardsJson(cardsJson: String?) {
+        writeString(KEY_WALLET_VAULT_CARDS, cardsJson?.takeIf { it.isNotBlank() })
+    }
+
+    fun getWalletAutoCharge(): Boolean = readString(KEY_WALLET_AUTO_CHARGE) == "1"
+    fun setWalletAutoCharge(enabled: Boolean) {
+        writeString(KEY_WALLET_AUTO_CHARGE, if (enabled) "1" else "0")
+    }
+
     fun getSyncRepo(): String =
         readString(KEY_SYNC_REPO)?.takeIf { it.isNotBlank() } ?: "bakil309275-cell/Alaisai_OS_Pro"
 
@@ -364,6 +374,8 @@ class SecureSessionStore @Inject constructor(
         private const val KEY_FCM_TOKEN = "fcm_token"
         private const val KEY_CACHED_USER = "cached_user_json"
         private const val KEY_PENDING_CHALLENGE = "pending_challenge_json"
+        private const val KEY_WALLET_VAULT_CARDS = "wallet_vault_cards_json"
+        private const val KEY_WALLET_AUTO_CHARGE = "wallet_auto_charge"
         private const val KEY_SYNC_REPO = "sync_repo"
         private const val KEY_SYNC_BRANCH = "sync_branch"
         private const val KEY_ADMIN_RECORD = "admin_hash_record"
@@ -383,6 +395,8 @@ class SecureSessionStore @Inject constructor(
             KEY_FCM_TOKEN,
             KEY_CACHED_USER,
             KEY_PENDING_CHALLENGE,
+            KEY_WALLET_VAULT_CARDS,
+            KEY_WALLET_AUTO_CHARGE,
             KEY_SYNC_REPO,
             KEY_SYNC_BRANCH,
             KEY_ADMIN_RECORD,

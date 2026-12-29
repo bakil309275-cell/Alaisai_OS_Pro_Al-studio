@@ -52,6 +52,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiFieldInput
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
 import io.github.bakil309275.alaisai.core.security.BackupEnvelopeV2
 import kotlinx.coroutines.Dispatchers
@@ -307,7 +308,10 @@ internal fun LawyerOfficeAddonWindow() {
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         if (cl.phone.isNotBlank()) {
                                             Text(tr("📞 اتصال"), color = accentLight, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.clickable {
-                                                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${cl.phone}"))) }
+                                                val safePhone = SafeUrlHelper.sanitizeTelNumber(cl.phone)
+                                                if (safePhone.isNotBlank()) {
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$safePhone"))) }
+                                                }
                                             })
                                         }
                                         Text("🗑", modifier = Modifier.clickable { persist(state.copy(clients = state.clients.filterNot { it.id == cl.id })) })

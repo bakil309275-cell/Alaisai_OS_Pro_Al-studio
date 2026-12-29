@@ -148,6 +148,7 @@ import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
 import io.github.bakil309275.alaisai.core.network.model.ExternalPageEntry
 import io.github.bakil309275.alaisai.core.network.model.PostComposerParityHelper
 import io.github.bakil309275.alaisai.core.network.model.ReactionKind
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -280,8 +281,10 @@ fun FeedScreen(
     }
 
     val openLink: (String) -> Unit = { url ->
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        if (SafeUrlHelper.isSafeWebUrl(url)) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())))
+            }
         }
     }
     val sharePost: (FeedCardUiModel) -> Unit = { post ->
@@ -293,7 +296,7 @@ fun FeedScreen(
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shareText)
         }
-        context.startActivity(Intent.createChooser(intent, "مشاركة المنشور"))
+        runCatching { context.startActivity(Intent.createChooser(intent, "مشاركة المنشور")) }
     }
     val openAuthor: (FeedCardUiModel) -> Unit = { post ->
         viewModel.openAuthorProfile(

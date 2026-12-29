@@ -121,4 +121,28 @@ class RewardedAdHelperTest {
                 .contains("اكتملت المشاهدة"),
         )
     }
+
+    @Test
+    fun hasValidRewardConfig_enforcesGiftIdAndMinimumBalance() {
+        assertFalse(
+            RewardedAdHelper.hasValidRewardConfig(
+                EcoRewardedAdDto(id = "rad-g0", title = "هدية بلا معرّف", rewardType = "gift", giftId = "   "),
+            ),
+        )
+        assertTrue(
+            RewardedAdHelper.hasValidRewardConfig(
+                EcoRewardedAdDto(id = "rad-g1", title = "هدية متجر", rewardType = "gift", giftId = "gift_rose"),
+            ),
+        )
+        assertFalse(
+            RewardedAdHelper.hasValidRewardConfig(
+                EcoRewardedAdDto(id = "rad-b0", title = "رصيد أقل من الحد", rewardType = "balance", amount = 0.04),
+            ),
+        )
+        assertTrue(
+            RewardedAdHelper.hasValidRewardConfig(
+                EcoRewardedAdDto(id = "rad-b1", title = "رصيد صالح", rewardType = "balance", amount = 0.05),
+            ),
+        )
+    }
 }

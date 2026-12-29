@@ -134,6 +134,13 @@ object RewardedAdHelper {
         return true
     }
 
+    /** Returns `true` when the reward config matches `eco.js` rules (gift needs non-blank giftId, balance needs >= MIN_AMOUNT). */
+    fun hasValidRewardConfig(ad: EcoRewardedAdDto): Boolean = when (normalizeRewardType(ad.rewardType)) {
+        "gift" -> ad.giftId.trim().isNotEmpty()
+        "balance" -> normalizeAmount(ad.amount) >= MIN_AMOUNT
+        else -> false
+    }
+
     /**
      * Returns an honest Arabic status label for the rewarded ad player modal.
      */

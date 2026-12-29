@@ -3,7 +3,13 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
-## [2.33.2-native] — 2026-12-29 (الدفعات #4–#28)
+## [2.33.2-native] — 2026-12-29 (الدفعات #4–#29)
+- **الدفعة #29 (تشفير خزينة كروت `مشترياتي` بـ Tink + تقييد ترويسة الجلسة + توحيد فحص الروابط وأرقام الاتصال + مطابقة شرط مكافآت الإعلانات مع الخادم ← 1,354 مفتاح ترجمة و127 دالة Retrofit و37 حزمة اختبار):**
+  - **تشفير خزينة كروت الشحن (`SecureSessionStore.kt`، `WalletViewModel.kt`):** نقل كروت `مشترياتي` وإعداد الشحن التلقائي من ملف `SharedPreferences` النصي العادي إلى تخزين **Android Keystore + Google Tink (`AES256_GCM`) DataStore** مع ترحيل تلقائي لمرة واحدة ومحو فوري ومتزامن (`commit()`) وحذف الملف القديم `alaisai_wallet_vault`.
+  - **تقييد ترويسة المصادقة بأقل صلاحية (`AuthHeaderInterceptor.kt`):** قصر الإرفاق التلقائي لـ `Authorization: Bearer` على رمز المستخدم `user_token` فقط (إزالة التراجع التلقائي إلى `owner_key`) وعلى طلبات **`HTTPS`** الموجهة إلى نطاقات مرحِّلات العيسائي الموثوقة في `ServerEndpoints.apiFailoverList` فقط، بينما تحتفظ مسارات المالك بترويساتها الصريحة.
+  - **توحيد حراسة الروابط الخارجية وأرقام الاتصال (`SafeUrlHelper.kt`):** إنشاء مساعد نقي بدون تبعيات Android يمنع المخططات الخطرة (`javascript:`، `file:`، `content:`، `data:`، `intent:`) ومحارف التحكم وتضليل بيانات المستخدم (`@`) ويعقّم أرقام `tel:` مع سقف طول، وربطه في **`FeedScreen.kt`** (مع حماية `sharePost` بـ `runCatching`) و**`ChannelShareWindows.kt`** و**`CloudHubWindow.kt`** و**`AlaisaiMainShell.kt`** و**`StandaloneAddonWindows.kt`**.
+  - **مطابقة عقد مكافآت الإعلانات (`RewardedAdHelper.kt`، `OwnerViewModel.kt`، `OwnerDashboardScreen.kt`):** إضافة `hasValidRewardConfig(ad)` لإلزام وجود `giftId` غير فارغ لإعلانات الهدايا وحدّ أدنى `0.05` لإعلانات الرصيد، مع منع الحفظ وتوضيح السبب للمالك قبل أن يفشل الطلب على الخادم.
+  - **الاختبارات والترجمة:** إضافة حزمة الاختبار رقم **37** (**`SafeUrlHelperTest.kt`**) وتوسيع **`RewardedAdHelperTest.kt`** وتسجيلها في `.github/workflows/android-ci.yml` (`36 → 37`)، وإضافة مفتاحي ترجمة إنجليزيين فريدين (`1,352 → 1,354`، `0` مكررات، `0` مفقودات).
 - **الدفعة #28 (تشغيل حقيقي لإعلانات الفيديو بـ Media3/ExoPlayer ومنع احتساب المكافأة الوهمي + طي القوائم الطويلة افتراضياً وتحديد متعدد بالضغط المطوّل في لوحة المالك ← 1,352 مفتاح ترجمة و127 دالة Retrofit و36 حزمة اختبار):**
   - **تشغيل حقيقي لإعلانات الفيديو (`:feature:wallet` → `:core:media`، `WalletScreen.kt`، `WalletRepository.kt`، `WalletViewModel.kt`، `RewardedAdHelper.kt`):**
     - ربط `feature/wallet/build.gradle.kts` بوحدة `:core:media` وتشغيل إعلانات الفيديو فعلياً عبر **Media3/ExoPlayer (`PlayerView` بنسبة 16:9)** مع مؤشر تحميل وحالة خطأ وزر **`↻ إعادة المحاولة`** وإفراج صحيح عن المشغّل (`DisposableEffect`).

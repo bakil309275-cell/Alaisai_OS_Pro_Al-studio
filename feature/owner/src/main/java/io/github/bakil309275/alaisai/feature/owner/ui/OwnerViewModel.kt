@@ -679,6 +679,18 @@ class OwnerViewModel @Inject constructor(
             _uiState.update { it.copy(error = "أدخل عنواناً صالحاً لإعلان الفيديو") }
             return
         }
+        if (!RewardedAdHelper.hasValidRewardConfig(sanitized)) {
+            _uiState.update {
+                it.copy(
+                    error = if (sanitized.rewardType == "gift") {
+                        "اختر هدية صالحة أو أدخل معرّف الهدية قبل الحفظ"
+                    } else {
+                        "أدخل قيمة مكافأة صالحة لا تقل عن 0.05$"
+                    },
+                )
+            }
+            return
+        }
         val cur = _uiState.value.ecoConfig
         val existingIdx = cur.rewardedAds.indexOfFirst { it.id == sanitized.id }
         val updatedList = if (existingIdx >= 0) {
