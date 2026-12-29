@@ -805,8 +805,8 @@ fun OwnerDashboardScreen(
                                             )
                                             OwnerActionChip(tr("حذف"), g.danger) {
                                                 confirmPrompt = OwnerConfirmPrompt(
-                                                    message = tr("حذف رسالة صندوق الوارد؟"),
-                                                    confirmLabel = tr("حذف"),
+                                                    message = "حذف رسالة صندوق الوارد؟",
+                                                    confirmLabel = "حذف",
                                                     onConfirm = { viewModel.deleteInboxMessage(msg.id) },
                                                 )
                                             }
@@ -1618,8 +1618,8 @@ fun OwnerDashboardScreen(
                                     }
                                     OwnerActionChip(tr("حذف"), g.danger) {
                                         confirmPrompt = OwnerConfirmPrompt(
-                                            message = tr("حذف هذا الإعلان؟"),
-                                            confirmLabel = tr("حذف"),
+                                            message = "حذف هذا الإعلان؟",
+                                            confirmLabel = "حذف",
                                             onConfirm = { viewModel.deleteRewardedAd(ad.id) },
                                         )
                                     }
@@ -1895,16 +1895,16 @@ fun OwnerDashboardScreen(
                                             viewModel.banUser(u.id, unban = true) { viewModel.loadAdminUsers() }
                                         } else {
                                             confirmPrompt = OwnerConfirmPrompt(
-                                                message = tr("حظر هذا الحساب؟"),
-                                                confirmLabel = tr("حظر"),
+                                                message = "حظر هذا الحساب؟",
+                                                confirmLabel = "حظر",
                                                 onConfirm = { viewModel.banUser(u.id, unban = false) { viewModel.loadAdminUsers() } },
                                             )
                                         }
                                     }
                                     OwnerActionChip(tr("حذف"), g.danger) {
                                         confirmPrompt = OwnerConfirmPrompt(
-                                            message = tr("حذف هذا الحساب نهائياً مع كل بياناته؟"),
-                                            confirmLabel = tr("حذف"),
+                                            message = "حذف هذا الحساب نهائياً مع كل بياناته؟",
+                                            confirmLabel = "حذف",
                                             onConfirm = { viewModel.deleteUser(u.id) { viewModel.loadAdminUsers() } },
                                         )
                                     }
@@ -2439,16 +2439,16 @@ fun OwnerDashboardScreen(
                                                     viewModel.banUser(u.id, unban = true) { viewModel.runGlobalSearch(searchQuery) }
                                                 } else {
                                                     confirmPrompt = OwnerConfirmPrompt(
-                                                        message = tr("حظر هذا الحساب؟"),
-                                                        confirmLabel = tr("حظر"),
+                                                        message = "حظر هذا الحساب؟",
+                                                        confirmLabel = "حظر",
                                                         onConfirm = { viewModel.banUser(u.id, unban = false) { viewModel.runGlobalSearch(searchQuery) } },
                                                     )
                                                 }
                                             }
                                             OwnerActionChip(tr("حذف"), g.danger) {
                                                 confirmPrompt = OwnerConfirmPrompt(
-                                                    message = tr("حذف هذا الحساب نهائياً مع كل بياناته؟"),
-                                                    confirmLabel = tr("حذف"),
+                                                    message = "حذف هذا الحساب نهائياً مع كل بياناته؟",
+                                                    confirmLabel = "حذف",
                                                     onConfirm = { viewModel.deleteUser(u.id) { viewModel.runGlobalSearch(searchQuery) } },
                                                 )
                                             }
@@ -2486,16 +2486,16 @@ fun OwnerDashboardScreen(
                                                     viewModel.hidePost(p.id, unhide = true) { viewModel.runGlobalSearch(searchQuery) }
                                                 } else {
                                                     confirmPrompt = OwnerConfirmPrompt(
-                                                        message = tr("إخفاء هذا المنشور؟"),
-                                                        confirmLabel = tr("إخفاء"),
+                                                        message = "إخفاء هذا المنشور؟",
+                                                        confirmLabel = "إخفاء",
                                                         onConfirm = { viewModel.hidePost(p.id, unhide = false) { viewModel.runGlobalSearch(searchQuery) } },
                                                     )
                                                 }
                                             }
                                             OwnerActionChip(tr("حذف"), g.danger) {
                                                 confirmPrompt = OwnerConfirmPrompt(
-                                                    message = tr("حذف هذا المنشور نهائياً مع ملفاته وتعليقاته؟"),
-                                                    confirmLabel = tr("حذف"),
+                                                    message = "حذف هذا المنشور نهائياً مع ملفاته وتعليقاته؟",
+                                                    confirmLabel = "حذف",
                                                     onConfirm = { viewModel.deletePost(p.id) { viewModel.runGlobalSearch(searchQuery) } },
                                                 )
                                             }
@@ -2548,7 +2548,7 @@ fun OwnerDashboardScreen(
             ) {
                 AlaisaiDialogFrame {
                     Text(
-                        text = prompt.message,
+                        text = tr(prompt.message),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = g.text,
                     )
@@ -2557,7 +2557,7 @@ fun OwnerDashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AlaisaiPillButton(
-                            text = prompt.confirmLabel,
+                            text = tr(prompt.confirmLabel),
                             onClick = {
                                 confirmPrompt = null
                                 prompt.onConfirm()
