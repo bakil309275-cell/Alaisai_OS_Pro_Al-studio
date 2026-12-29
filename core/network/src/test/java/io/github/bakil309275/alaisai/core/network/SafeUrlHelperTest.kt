@@ -56,7 +56,10 @@ class SafeUrlHelperTest {
     fun sanitizeTelNumber_stripsInjectionCharsAndCapsLength() {
         assertEquals("+967770123456", SafeUrlHelper.sanitizeTelNumber("+967 770-123-456".replace("-", "")))
         assertEquals("+967-770*12#", SafeUrlHelper.sanitizeTelNumber("+967-770*12#;tel:?&abc"))
+        assertEquals("*123#", SafeUrlHelper.sanitizeTelNumber("*123#"))
         assertEquals("", SafeUrlHelper.sanitizeTelNumber("javascript:alert(1)"))
+        assertEquals("", SafeUrlHelper.sanitizeTelNumber("https://evil.example/12345"))
+        assertEquals("", SafeUrlHelper.sanitizeTelNumber("12"))
         assertEquals(24, SafeUrlHelper.sanitizeTelNumber("1".repeat(40)).length)
     }
 }

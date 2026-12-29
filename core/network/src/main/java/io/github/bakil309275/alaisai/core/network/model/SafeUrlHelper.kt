@@ -46,6 +46,22 @@ object SafeUrlHelper {
         return isSafeHttpsUrl(clean)
     }
 
-    fun sanitizeTelNumber(raw: String): String =
-        raw.replace(TEL_ALLOWED_RE, "").take(MAX_TEL_LEN)
+    fun sanitizeTelNumber(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val lower = trimmed.lowercase()
+        if (
+            lower.startsWith("javascript:") ||
+            lower.startsWith("data:") ||
+            lower.startsWith("file:") ||
+            lower.startsWith("content:") ||
+            lower.startsWith("intent:") ||
+            lower.startsWith("http:") ||
+            lower.startsWith("https:")
+        ) {
+            return ""
+        }
+        val cleaned = trimmed.replace(TEL_ALLOWED_RE, "").take(MAX_TEL_LEN)
+        return if (cleaned.count(Char::isDigit) >= 3) cleaned else ""
+    }
 }

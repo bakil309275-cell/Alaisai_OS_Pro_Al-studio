@@ -1401,6 +1401,19 @@ object AlaisaiI18n {
         "🎬 مشاهدة الإعلان" to "🎬 Watch Ad",
         "اختر هدية من المتجر أو أدخل معرّفها حتى لا تفشل المكافأة على الخادم." to "Choose a gift from the store or enter its ID so the reward does not fail on the server.",
         "معرّف الهدية (مطلوب لهدية المتجر)" to "Gift ID (required for store gift)",
+        "GitFlash (للمالك فقط)" to "GitFlash (Owner only)",
+        "أزرار وأقسام" to "Actions & sections",
+        "إخفاء هذا المنشور؟" to "Hide this post?",
+        "إعدادات القناة المتقدمة" to "Advanced channel settings",
+        "إعلانات الفيديو والمكافآت" to "Rewarded video ads",
+        "حذف رسالة صندوق الوارد؟" to "Delete this inbox message?",
+        "حذف هذا الإعلان؟" to "Delete this ad?",
+        "حذف هذا الحساب نهائياً مع كل بياناته؟" to "Permanently delete this account and all its data?",
+        "حذف هذا المنشور نهائياً مع ملفاته وتعليقاته؟" to "Permanently delete this post, its files, and comments?",
+        "حظر هذا الحساب؟" to "Ban this account?",
+        "صندوق الوارد الكامل" to "Full inbox",
+        "طلبات السحب والعمولات" to "Payout requests & commissions",
+        "كروت الشحن والطباعة" to "Recharge cards & printing",
     )
 
     fun t(text: String, lang: String, vararg args: Any): String {

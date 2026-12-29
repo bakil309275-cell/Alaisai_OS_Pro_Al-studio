@@ -97,6 +97,7 @@ import io.github.bakil309275.alaisai.core.network.model.ChannelPlanDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
 import io.github.bakil309275.alaisai.core.network.model.EcoGiftDto
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
+import io.github.bakil309275.alaisai.core.network.model.OwnerSearchHelper
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.feature.owner.print.A4CardPdfPrinter
 
@@ -173,6 +174,7 @@ fun OwnerDashboardScreen(
     var selectedGuardIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selectedAlertIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selectedBackupIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var confirmPrompt by remember { mutableStateOf<OwnerConfirmPrompt?>(null) }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -183,7 +185,7 @@ fun OwnerDashboardScreen(
 
     val anySelectionActive = selectedSubIds.isNotEmpty() || selectedGuardIds.isNotEmpty() ||
         selectedAlertIds.isNotEmpty() || selectedBackupIds.isNotEmpty()
-    val anyOverlayOrListOpen = anySelectionActive || showSearch || rejectPayoutId != null || showAddAgentDialog ||
+    val anyOverlayOrListOpen = confirmPrompt != null || anySelectionActive || showSearch || rejectPayoutId != null || showAddAgentDialog ||
         showEcoSearch || showRewardedAdDialog || showPrintPreview || editingPolicyId != null ||
         showPlansDialog || showContactDialog || showRetainDialog || showPayMethodsDialog ||
         showExtChannelsDialog || showAddChannelItemDialog || showCardsList || showAdminUsers ||
@@ -191,6 +193,7 @@ fun OwnerDashboardScreen(
         showSubRequestsList || showGuardList || showAlertsList || showReportsList || showBackupsList
     BackHandler(enabled = anyOverlayOrListOpen) {
         when {
+            confirmPrompt != null -> confirmPrompt = null
             selectedSubIds.isNotEmpty() -> selectedSubIds = emptySet()
             selectedGuardIds.isNotEmpty() -> selectedGuardIds = emptySet()
             selectedAlertIds.isNotEmpty() -> selectedAlertIds = emptySet()
@@ -801,7 +804,11 @@ fun OwnerDashboardScreen(
                                                 color = g.accent,
                                             )
                                             OwnerActionChip(tr("حذف"), g.danger) {
-                                                viewModel.deleteInboxMessage(msg.id)
+                                                confirmPrompt = OwnerConfirmPrompt(
+                                                    message = tr("حذف رسالة صندوق الوارد؟"),
+                                                    confirmLabel = tr("حذف"),
+                                                    onConfirm = { viewModel.deleteInboxMessage(msg.id) },
+                                                )
                                             }
                                         }
                                         if (msg.subject.isNotBlank()) {
@@ -1610,7 +1617,11 @@ fun OwnerDashboardScreen(
                                         showRewardedAdDialog = true
                                     }
                                     OwnerActionChip(tr("حذف"), g.danger) {
-                                        viewModel.deleteRewardedAd(ad.id)
+                                        confirmPrompt = OwnerConfirmPrompt(
+                                            message = tr("حذف هذا الإعلان؟"),
+                                            confirmLabel = tr("حذف"),
+                                            onConfirm = { viewModel.deleteRewardedAd(ad.id) },
+                                        )
                                     }
                                 }
                             }
@@ -1879,9 +1890,23 @@ fun OwnerDashboardScreen(
                                     OwnerActionChip(
                                         label = if (u.isBanned) tr("رفع الحظر") else tr("حظر"),
                                         tint = if (u.isBanned) g.success else g.warn,
-                                    ) { viewModel.banUser(u.id, unban = u.isBanned) { viewModel.loadAdminUsers() } }
+                                    ) {
+                                        if (u.isBanned) {
+                                            viewModel.banUser(u.id, unban = true) { viewModel.loadAdminUsers() }
+                                        } else {
+                                            confirmPrompt = OwnerConfirmPrompt(
+                                                message = tr("حظر هذا الحساب؟"),
+                                                confirmLabel = tr("حظر"),
+                                                onConfirm = { viewModel.banUser(u.id, unban = false) { viewModel.loadAdminUsers() } },
+                                            )
+                                        }
+                                    }
                                     OwnerActionChip(tr("حذف"), g.danger) {
-                                        viewModel.deleteUser(u.id) { viewModel.loadAdminUsers() }
+                                        confirmPrompt = OwnerConfirmPrompt(
+                                            message = tr("حذف هذا الحساب نهائياً مع كل بياناته؟"),
+                                            confirmLabel = tr("حذف"),
+                                            onConfirm = { viewModel.deleteUser(u.id) { viewModel.loadAdminUsers() } },
+                                        )
                                     }
                                 }
                             }
@@ -2340,6 +2365,61 @@ fun OwnerDashboardScreen(
                             },
                             placeholder = tr("اسم، بريد، رقم، طلب، بلاغ، منشور..."),
                         )
+                        val quickSections = remember(searchQuery, onOpenGitFlash) {
+                            OwnerSearchHelper.filterQuickSections(
+                                query = searchQuery,
+                                includeGitFlash = onOpenGitFlash != null,
+                            )
+                        }
+                        if (quickSections.isNotEmpty()) {
+                            Text(
+                                text = "⚡ ${tr("أزرار وأقسام")}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = g.accent,
+                            )
+                            quickSections.forEach { sec ->
+                                AlaisaiPanel(
+                                    backgroundColor = g.panel2,
+                                    borderColor = g.border,
+                                    contentPadding = 10.dp,
+                                    modifier = Modifier.clickable {
+                                        showSearch = false
+                                        viewModel.clearSearch()
+                                        when (sec.id) {
+                                            OwnerSearchHelper.SEC_GUARD -> showGuardList = true
+                                            OwnerSearchHelper.SEC_SUBS -> showSubRequestsList = true
+                                            OwnerSearchHelper.SEC_CHANNEL -> showChannelAdvanced = true
+                                            OwnerSearchHelper.SEC_USERS -> {
+                                                showAdminUsers = true
+                                                viewModel.loadAdminUsers()
+                                            }
+                                            OwnerSearchHelper.SEC_REPORTS -> showReportsList = true
+                                            OwnerSearchHelper.SEC_INBOX -> showAllInbox = true
+                                            OwnerSearchHelper.SEC_ADS -> {
+                                                editingRewardedAd = null
+                                                showRewardedAdDialog = true
+                                            }
+                                            OwnerSearchHelper.SEC_CARDS -> showCardsList = true
+                                            OwnerSearchHelper.SEC_PAYOUTS -> showPayoutsList = true
+                                            OwnerSearchHelper.SEC_AGENTS -> showAgentsList = true
+                                            OwnerSearchHelper.SEC_ALERTS -> showAlertsList = true
+                                            OwnerSearchHelper.SEC_BACKUPS -> {
+                                                showBackupsList = true
+                                                viewModel.loadOwnerBackups()
+                                            }
+                                            OwnerSearchHelper.SEC_GITFLASH -> onOpenGitFlash?.invoke()
+                                            else -> {}
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        text = "${sec.icon} ${tr(sec.titleAr)}",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = g.text,
+                                    )
+                                }
+                            }
+                        }
                         if (state.searchLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), color = g.accent)
                         }
@@ -2354,8 +2434,24 @@ fun OwnerDashboardScreen(
                                             OwnerActionChip(
                                                 label = if (u.banned != 0) tr("رفع الحظر") else tr("حظر"),
                                                 tint = if (u.banned != 0) g.success else g.warn,
-                                            ) { viewModel.banUser(u.id, unban = u.banned != 0) { viewModel.runGlobalSearch(searchQuery) } }
-                                            OwnerActionChip(tr("حذف"), g.danger) { viewModel.deleteUser(u.id) { viewModel.runGlobalSearch(searchQuery) } }
+                                            ) {
+                                                if (u.banned != 0) {
+                                                    viewModel.banUser(u.id, unban = true) { viewModel.runGlobalSearch(searchQuery) }
+                                                } else {
+                                                    confirmPrompt = OwnerConfirmPrompt(
+                                                        message = tr("حظر هذا الحساب؟"),
+                                                        confirmLabel = tr("حظر"),
+                                                        onConfirm = { viewModel.banUser(u.id, unban = false) { viewModel.runGlobalSearch(searchQuery) } },
+                                                    )
+                                                }
+                                            }
+                                            OwnerActionChip(tr("حذف"), g.danger) {
+                                                confirmPrompt = OwnerConfirmPrompt(
+                                                    message = tr("حذف هذا الحساب نهائياً مع كل بياناته؟"),
+                                                    confirmLabel = tr("حذف"),
+                                                    onConfirm = { viewModel.deleteUser(u.id) { viewModel.runGlobalSearch(searchQuery) } },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2386,10 +2482,22 @@ fun OwnerDashboardScreen(
                                         Text(p.text, style = MaterialTheme.typography.labelSmall, color = g.muted)
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OwnerActionChip(if (p.hidden != 0) tr("إظهار") else tr("إخفاء"), g.accent) {
-                                                viewModel.hidePost(p.id, unhide = p.hidden != 0) { viewModel.runGlobalSearch(searchQuery) }
+                                                if (p.hidden != 0) {
+                                                    viewModel.hidePost(p.id, unhide = true) { viewModel.runGlobalSearch(searchQuery) }
+                                                } else {
+                                                    confirmPrompt = OwnerConfirmPrompt(
+                                                        message = tr("إخفاء هذا المنشور؟"),
+                                                        confirmLabel = tr("إخفاء"),
+                                                        onConfirm = { viewModel.hidePost(p.id, unhide = false) { viewModel.runGlobalSearch(searchQuery) } },
+                                                    )
+                                                }
                                             }
                                             OwnerActionChip(tr("حذف"), g.danger) {
-                                                viewModel.deletePost(p.id) { viewModel.runGlobalSearch(searchQuery) }
+                                                confirmPrompt = OwnerConfirmPrompt(
+                                                    message = tr("حذف هذا المنشور نهائياً مع ملفاته وتعليقاته؟"),
+                                                    confirmLabel = tr("حذف"),
+                                                    onConfirm = { viewModel.deletePost(p.id) { viewModel.runGlobalSearch(searchQuery) } },
+                                                )
                                             }
                                         }
                                     }
@@ -2417,6 +2525,57 @@ fun OwnerDashboardScreen(
                         borderColor = g.border,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+            }
+        }
+    }
+
+    confirmPrompt?.let { prompt ->
+        Dialog(
+            onDismissRequest = { confirmPrompt = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { confirmPrompt = null }
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame {
+                    Text(
+                        text = prompt.message,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = prompt.confirmLabel,
+                            onClick = {
+                                confirmPrompt = null
+                                prompt.onConfirm()
+                            },
+                            containerColor = g.danger,
+                            contentColor = Color.White,
+                            borderColor = g.danger,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("إلغاء"),
+                            onClick = { confirmPrompt = null },
+                            containerColor = g.panel2,
+                            contentColor = g.text,
+                            borderColor = g.border,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -3675,3 +3834,9 @@ private fun AddChannelItemDialog(
         }
     }
 }
+
+private data class OwnerConfirmPrompt(
+    val message: String,
+    val confirmLabel: String,
+    val onConfirm: () -> Unit,
+)
