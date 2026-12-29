@@ -1,10 +1,13 @@
 package io.github.bakil309275.alaisai.feature.owner.ui
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.bakil309275.alaisai.core.network.ServerEndpoints
 import io.github.bakil309275.alaisai.core.network.api.AlaisaiApi
 import io.github.bakil309275.alaisai.core.network.api.EcoApi
 import io.github.bakil309275.alaisai.core.network.api.RemoteJsonClient
@@ -56,14 +59,22 @@ import io.github.bakil309275.alaisai.core.network.model.EcoTestDevStatusResponse
 import io.github.bakil309275.alaisai.core.network.model.GuardActionRequest
 import io.github.bakil309275.alaisai.core.network.model.GuardClearRequest
 import io.github.bakil309275.alaisai.core.network.model.InboxMessageDto
+import io.github.bakil309275.alaisai.core.network.model.InitFileUploadRequest
+import io.github.bakil309275.alaisai.core.network.model.OwnerAccessHelper
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody
+import okio.BufferedSink
 import javax.inject.Inject
 
 data class OwnerUiState(
@@ -156,18 +167,59 @@ class OwnerViewModel @Inject constructor(
         }
     }
 
+    fun syncOwnerKeyFromStore() {
+        val hasKey = !sessionStore.getOwnerKey().isNullOrBlank()
+        val prev = _uiState.value.hasOwnerKey
+        if (hasKey != prev) {
+            if (hasKey) {
+                _uiState.update { it.copy(hasOwnerKey = true, error = null) }
+                refresh()
+            } else {
+                _uiState.update { OwnerUiState(hasOwnerKey = false) }
+            }
+        }
+    }
+
     fun saveOwnerKey(key: String) {
-        val clean = key.trim()
-        if (clean.length < 16) {
+        val clean = OwnerAccessHelper.normalizeOwnerKey(key)
+        if (!OwnerAccessHelper.isOwnerKeyLengthValid(clean)) {
             _uiState.update { it.copy(error = "مفتاح المالك يجب أن لا يقل عن 16 حرفاً") }
             return
         }
-        sessionStore.setOwnerKey(clean)
-        _uiState.update { it.copy(hasOwnerKey = true, error = null) }
         viewModelScope.launch {
-            fcmTokenRegistrar.registerOwnerToken(clean)
+            _uiState.update { it.copy(loading = true, error = null, notice = null) }
+            val verifyRes = runCatching { api.getAdminStats("Bearer $clean") }
+            verifyRes.onSuccess { stats ->
+                sessionStore.setOwnerKey(clean)
+                _uiState.update {
+                    it.copy(
+                        hasOwnerKey = true,
+                        loading = false,
+                        stats = stats,
+                        error = null,
+                        notice = "تم التحقق من صلاحيات المالك بنجاح ✅",
+                    )
+                }
+                launch {
+                    fcmTokenRegistrar.registerOwnerToken(clean)
+                }
+                refresh()
+            }.onFailure { err ->
+                val unauthorized = err is retrofit2.HttpException &&
+                    OwnerAccessHelper.isOwnerUnauthorizedHttp(err.code())
+                _uiState.update {
+                    it.copy(
+                        hasOwnerKey = false,
+                        loading = false,
+                        error = if (unauthorized) {
+                            "مفتاح المالك غير صحيح أو غير مصرّح به."
+                        } else {
+                            "تعذّر التحقق من مفتاح المالك مع الخادم — تحقّق من الاتصال والمفتاح."
+                        },
+                    )
+                }
+            }
         }
-        refresh()
     }
 
     fun clearOwnerKey() {
@@ -237,6 +289,19 @@ class OwnerViewModel @Inject constructor(
             val backupsDef = async { runCatching { ecoApi.getOwnerBackups(bearer) } }
 
             val statsRes = statsDef.await()
+            val statsErr = statsRes.exceptionOrNull()
+            val statsUnauthorized = statsErr is retrofit2.HttpException &&
+                OwnerAccessHelper.isOwnerUnauthorizedHttp(statsErr.code())
+            if (statsUnauthorized) {
+                sessionStore.setOwnerKey(null)
+                _uiState.update {
+                    OwnerUiState(
+                        hasOwnerKey = false,
+                        error = "تم رفض مفتاح المالك من الخادم — يرجى إعادة التحقق.",
+                    )
+                }
+                return@launch
+            }
             val summaryRes = summaryDef.await()
             val auditRes = auditDef.await()
             val pushRes = pushDef.await()
@@ -721,6 +786,123 @@ class OwnerViewModel @Inject constructor(
                 onDone()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر حفظ إعلان الفيديو") }
+            }
+        }
+    }
+
+    /**
+     * Streams a picked video file to `/v1/files` (`POST` init -> R2 `POST /v1/files/{id}/up`)
+     * without loading the full video into memory. Requires a signed-in community token and
+     * active R2 storage on the Worker so every user can stream the resulting HTTPS URL.
+     */
+    fun uploadRewardedAdVideo(
+        uri: Uri,
+        fileName: String,
+        mimeType: String,
+        onProgress: (Int) -> Unit = {},
+        onResult: (Result<String>) -> Unit,
+    ) {
+        if (sessionStore.getUserToken().isNullOrBlank()) {
+            onResult(
+                Result.failure(
+                    IllegalStateException("سجّل الدخول إلى حسابك في المجتمع أولاً لرفع الفيديو إلى الخادم، أو الصق رابط HTTPS مباشر."),
+                ),
+            )
+            return
+        }
+        viewModelScope.launch {
+            val outcome = runCatching {
+                val (size, resolvedMime) = withContext(Dispatchers.IO) {
+                    val mime = mimeType.trim().lowercase().takeIf { it.startsWith("video/") }
+                        ?: context.contentResolver.getType(uri)?.trim()?.lowercase()?.takeIf { it.startsWith("video/") }
+                        ?: "video/mp4"
+                    var detectedSize = runCatching {
+                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                    }.getOrDefault(-1L)
+                    if (detectedSize <= 0L) {
+                        detectedSize = runCatching {
+                            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+                            } ?: -1L
+                        }.getOrDefault(-1L)
+                    }
+                    detectedSize to mime
+                }
+                if (size <= 0L) {
+                    throw IllegalStateException("تعذّر قراءة حجم ملف الفيديو المختار.")
+                }
+                if (size > 60L * 1024L * 1024L) {
+                    throw IllegalStateException("حجم الفيديو يتجاوز 60 ميجابايت — استخدم ملفاً أصغر أو رابط HTTPS مباشر.")
+                }
+                val cleanName = fileName.trim().ifBlank { "ad-video.mp4" }.take(RewardedAdHelper.MAX_VIDEO_NAME_LEN)
+                onProgress(5)
+                val initRes = api.initFileUpload(
+                    InitFileUploadRequest(
+                        name = cleanName,
+                        type = resolvedMime,
+                        size = size,
+                        own = true,
+                    ),
+                )
+                if (!initRes.ok || initRes.id.isBlank()) {
+                    throw IllegalStateException(initRes.error?.takeIf { it.isNotBlank() } ?: "تعذّر تهيئة رفع الفيديو على الخادم.")
+                }
+                if (initRes.mode != "r2") {
+                    runCatching { api.deleteDraftFile(initRes.id) }
+                    throw IllegalStateException(
+                        "تخزين R2 غير مفعّل على الخادم حالياً لبث الفيديو لكل المستخدمين — فعّل R2 من لوحة التخزين أو استخدم رابط فيديو HTTPS.",
+                    )
+                }
+                val mediaType: MediaType? = resolvedMime.toMediaTypeOrNull()
+                val streamBody = object : RequestBody() {
+                    override fun contentType(): MediaType? = mediaType
+                    override fun contentLength(): Long = size
+                    override fun writeTo(sink: BufferedSink) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("تعذّر فتح ملف الفيديو للقراءة.")
+                        input.use { stream ->
+                            val buf = ByteArray(16 * 1024)
+                            var sent = 0L
+                            var lastPct = 5
+                            while (true) {
+                                val read = stream.read(buf)
+                                if (read <= 0) break
+                                sink.write(buf, 0, read)
+                                sent += read
+                                val pct = (5 + ((sent * 90L) / size)).toInt().coerceIn(5, 95)
+                                if (pct >= lastPct + 3 || pct == 95) {
+                                    lastPct = pct
+                                    viewModelScope.launch(Dispatchers.Main.immediate) { onProgress(pct) }
+                                }
+                            }
+                        }
+                    }
+                }
+                val doneRes = withContext(Dispatchers.IO) {
+                    api.uploadR2File(fileId = initRes.id, body = streamBody)
+                }
+                if (!doneRes.ok) {
+                    throw IllegalStateException(doneRes.error?.takeIf { it.isNotBlank() } ?: "لم يكتمل رفع الفيديو على الخادم.")
+                }
+                onProgress(100)
+                ServerEndpoints.fileStreamUrl(initRes.id)
+            }
+            outcome.onSuccess { url ->
+                onResult(Result.success(url))
+            }.onFailure { err ->
+                val friendly = when {
+                    err is retrofit2.HttpException && err.code() == 401 ->
+                        "سجّل الدخول إلى حسابك في المجتمع أولاً لرفع الفيديو إلى الخادم."
+                    err is retrofit2.HttpException && err.code() == 413 ->
+                        "حجم الفيديو يتجاوز الحد المسموح على الخادم."
+                    err is retrofit2.HttpException && err.code() == 422 ->
+                        "رُفض الفيديو لاحتوائه على اسم أو بصمة منصة أخرى."
+                    err is retrofit2.HttpException && err.code() == 429 ->
+                        "تم تجاوز حد رفع الملفات في الساعة — حاول لاحقاً."
+                    !err.message.isNullOrBlank() -> err.message!!
+                    else -> "تعذّر رفع الفيديو إلى الخادم."
+                }
+                onResult(Result.failure(IllegalStateException(friendly)))
             }
         }
     }

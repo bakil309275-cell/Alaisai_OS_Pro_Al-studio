@@ -150,7 +150,6 @@ fun AlaisaiMainShell(
 
     fun openWindow(window: ActiveWindow) {
         if (window == ActiveWindow.GITFLASH && !state.hasOwnerKey) {
-            viewModel.showMessage("GitFlash مخصّص للمالك فقط — فعّل مفتاح المالك من تبويب «المالك» أولاً")
             return
         }
         windowStack.remove(window)
@@ -215,9 +214,14 @@ fun AlaisaiMainShell(
         }
     }
 
-    // Owner real-time audio & popup alert listener
-    LaunchedEffect(prefs.ownerAudioAlertsEnabled) {
+    // Owner real-time audio & popup alert listener (active strictly when verified owner key exists)
+    LaunchedEffect(prefs.ownerAudioAlertsEnabled, state.hasOwnerKey) {
+        if (!state.hasOwnerKey) {
+            activeOwnerAlert = null
+            return@LaunchedEffect
+        }
         OwnerAlertBus.alerts.collect { alert ->
+            if (!state.hasOwnerKey) return@collect
             activeOwnerAlert = alert
             if (prefs.ownerAudioAlertsEnabled) {
                 runCatching {
@@ -424,7 +428,10 @@ fun AlaisaiMainShell(
                                     onClose = { closeTopWindow() },
                                 )
 
-                                ActiveWindow.SHARE -> ShareAppWindow(onClose = { closeTopWindow() })
+                                ActiveWindow.SHARE -> ShareAppWindow(
+                                    onClose = { closeTopWindow() },
+                                    isOwner = state.hasOwnerKey,
+                                )
 
                                 ActiveWindow.CLOUD_HUB -> CloudHubWindow(
                                     shortcutsCount = state.shortcuts.size,
@@ -476,40 +483,7 @@ fun AlaisaiMainShell(
                                         },
                                     )
                                 } else {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(glass.panel)
-                                            .padding(24.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text(
-                                            text = "🔒 ${tr("GitFlash مخصّص للمالك فقط")}",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = glass.text,
-                                        )
-                                        Text(
-                                            text = tr("فعّل مفتاح المالك من تبويب «المالك» داخل منصة المجتمع للوصول إلى GitFlash."),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = glass.muted,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                        AlaisaiPillButton(
-                                            text = tr("فتح لوحة المالك"),
-                                            onClick = {
-                                                communityTab = CommunityTab.OWNER
-                                                openWindow(ActiveWindow.COMMUNITY)
-                                            },
-                                            containerColor = glass.accent,
-                                            contentColor = glass.accentInk,
-                                            borderColor = glass.accent,
-                                        )
-                                        AlaisaiPillButton(
-                                            text = tr("إغلاق"),
-                                            onClick = { closeTopWindow() },
-                                        )
-                                    }
+                                    LaunchedEffect(Unit) { closeTopWindow() }
                                 }
 
                                 ActiveWindow.STORE -> AddonStoreWindow(
@@ -594,7 +568,7 @@ fun AlaisaiMainShell(
         inspectedAddon?.let { addon ->
             Dialog(
                 onDismissRequest = { inspectedAddon = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 Box(
                     modifier = Modifier
@@ -623,7 +597,7 @@ fun AlaisaiMainShell(
         if (showExitConfirm) {
             Dialog(
                 onDismissRequest = { showExitConfirm = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 Box(
                     modifier = Modifier
@@ -649,10 +623,10 @@ fun AlaisaiMainShell(
             }
         }
 
-        activeOwnerAlert?.let { alert ->
+        if (state.hasOwnerKey) activeOwnerAlert?.let { alert ->
             Dialog(
                 onDismissRequest = { activeOwnerAlert = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 Box(
                     modifier = Modifier
@@ -713,7 +687,7 @@ fun AlaisaiMainShell(
         activeDeviceApproval?.let { approved ->
             Dialog(
                 onDismissRequest = { activeDeviceApproval = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 Box(
                     modifier = Modifier

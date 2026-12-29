@@ -239,7 +239,7 @@ class SecureSessionStore @Inject constructor(
     }
 
     fun getSyncRepo(): String =
-        readString(KEY_SYNC_REPO)?.takeIf { it.isNotBlank() } ?: "bakil309275-cell/Alaisai_OS_Pro"
+        readString(KEY_SYNC_REPO)?.takeIf { it.isNotBlank() }.orEmpty()
 
     fun setSyncRepo(repo: String) {
         writeString(KEY_SYNC_REPO, repo.trim())

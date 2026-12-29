@@ -1363,7 +1363,7 @@ fun WalletScreen(
 
     confirmSpend?.let { (kind, id, info) ->
         val (title, price) = info
-        Dialog(onDismissRequest = { confirmSpend = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog(onDismissRequest = { confirmSpend = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1402,7 +1402,7 @@ fun WalletScreen(
     }
 
     pendingAdPkg?.let { pkg ->
-        Dialog(onDismissRequest = { pendingAdPkg = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog(onDismissRequest = { pendingAdPkg = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1550,7 +1550,7 @@ private fun MyPurchasesDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier
@@ -1888,7 +1888,7 @@ private fun RewardedAdPlayerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier

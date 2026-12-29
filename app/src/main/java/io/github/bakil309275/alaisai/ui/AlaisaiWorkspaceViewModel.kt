@@ -86,6 +86,7 @@ import io.github.bakil309275.alaisai.core.network.model.TrustedDeviceDto
 import io.github.bakil309275.alaisai.core.network.model.UpdateProfileRequest
 import io.github.bakil309275.alaisai.core.network.model.UserPrivateDto
 import io.github.bakil309275.alaisai.core.network.model.AlaisaiErrorFormatter
+import io.github.bakil309275.alaisai.core.network.model.OwnerAccessHelper
 import io.github.bakil309275.alaisai.core.network.model.VerifyEmailRequest
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
 import io.github.bakil309275.alaisai.core.security.BackupEnvelopeV2
@@ -321,7 +322,7 @@ data class WorkspaceUiState(
     val adminUnlocked: Boolean = false,
     val adminPasswordSet: Boolean = false,
     val adminLockError: String? = null,
-    val syncRepo: String = "bakil309275-cell/Alaisai_OS_Pro",
+    val syncRepo: String = "",
     val syncBranch: String = "main",
     val hasGithubPat: Boolean = false,
     val syncBusy: Boolean = false,
@@ -581,6 +582,38 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     fun refreshOwnerStatus() {
         _uiState.update { it.copy(hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank()) }
+    }
+
+    /**
+     * Verifies the provided owner key against `/v1/admin/stats` before persisting it
+     * or enabling any owner-only UI surface.
+     */
+    fun verifyAndSaveOwnerKey(rawKey: String, onResult: (Result<Unit>) -> Unit) {
+        val clean = OwnerAccessHelper.normalizeOwnerKey(rawKey)
+        if (!OwnerAccessHelper.isOwnerKeyLengthValid(clean)) {
+            onResult(Result.failure(IllegalArgumentException("مفتاح المالك يجب أن لا يقل عن 16 حرفاً")))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                api.getAdminStats("Bearer $clean")
+            }.onSuccess {
+                sessionStore.setOwnerKey(clean)
+                _uiState.update { it.copy(hasOwnerKey = true) }
+                launch { fcmTokenRegistrar.registerOwnerToken(clean) }
+                toast("تم التحقق من صلاحيات المالك بنجاح ✅")
+                onResult(Result.success(Unit))
+            }.onFailure { err ->
+                val unauthorized = err is retrofit2.HttpException &&
+                    OwnerAccessHelper.isOwnerUnauthorizedHttp(err.code())
+                val msg = if (unauthorized) {
+                    "مفتاح المالك غير صحيح أو غير مصرّح به."
+                } else {
+                    "تعذّر التحقق من مفتاح المالك مع الخادم — تحقّق من الاتصال والمفتاح."
+                }
+                onResult(Result.failure(IllegalStateException(msg)))
+            }
+        }
     }
 
     fun refreshAllOnline() {
@@ -1247,7 +1280,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                                 else -> "تم إنشاء حسابك بنجاح 🎉"
                             },
                             authError = if (verify?.needed == true && !verify.mailed) {
-                                "تعذّر إرسال رمز التأكيد عبر البريد لأن خدمة البريد (Resend / Webhook) غير مفعّلة في لوحة المالك ← المزوّدون."
+                                "تعذّر إرسال رمز التأكيد عبر البريد حالياً. يرجى المحاولة لاحقاً أو التواصل مع الدعم."
                             } else null,
                         )
                     }
@@ -1614,7 +1647,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 authBusy = false,
-                                authError = "لم تصل الرسالة لأن خدمة البريد غير مفعّلة أو رفض المزوّد الإرسال. تأكّد من مفتاح Resend ونطاق المرسل أو Webhook في لوحة المالك ← المزوّدون.",
+                                authError = "تعذّر إرسال رسالة التحقق حالياً. يرجى المحاولة لاحقاً أو التواصل مع الدعم.",
                             )
                         }
                     } else {
@@ -3015,7 +3048,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     fun saveSyncSettings(repo: String, branch: String) {
         val cleanRepo = repo.trim()
-        if (SyncConfigHelper.parseOwnerRepo(cleanRepo) == null) {
+        if (cleanRepo.isNotEmpty() && SyncConfigHelper.parseOwnerRepo(cleanRepo) == null) {
             toast("صيغة المستودع غير صالحة (المتوقع owner/repo)")
             return
         }
@@ -3030,10 +3063,10 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             it.copy(
                 syncRepo = sessionStore.getSyncRepo(),
                 syncBranch = sessionStore.getSyncBranch(),
-                syncStatusText = "تم حفظ إعدادات المستودع",
+                syncStatusText = if (cleanRepo.isEmpty()) "تم مسح المستودع" else "تم حفظ إعدادات المستودع",
             )
         }
-        toast("تم حفظ إعدادات المزامنة")
+        toast(if (cleanRepo.isEmpty()) "تم مسح إعدادات المستودع" else "تم حفظ إعدادات المزامنة")
     }
 
     fun saveGithubPat(rawPat: String) {

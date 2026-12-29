@@ -217,7 +217,10 @@ fun ChannelAnnouncementsWindow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ShareAppWindow(onClose: () -> Unit) {
+fun ShareAppWindow(
+    onClose: () -> Unit,
+    isOwner: Boolean = false,
+) {
     val g = LocalAlaisaiGlass.current
     val context = LocalContext.current
     val url = RemoteJsonClient.PUBLIC_APP_URL
@@ -380,11 +383,13 @@ fun ShareAppWindow(onClose: () -> Unit) {
                 AlaisaiPillButton(text = "💾 ${tr("حفظ QR")}", onClick = ::saveQrPng)
             }
 
-            AlaisaiPillButton(
-                text = tr("فتح صفحة المستودع الرسمي"),
-                onClick = { openExternal(RemoteJsonClient.PUBLIC_REPO_URL) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (isOwner) {
+                AlaisaiPillButton(
+                    text = tr("فتح صفحة المستودع الرسمي"),
+                    onClick = { openExternal(RemoteJsonClient.PUBLIC_REPO_URL) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

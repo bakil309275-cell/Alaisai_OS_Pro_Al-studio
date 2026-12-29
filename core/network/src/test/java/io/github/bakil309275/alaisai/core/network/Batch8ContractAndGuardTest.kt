@@ -17,6 +17,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoSpendRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoSpendResponse
 import io.github.bakil309275.alaisai.core.network.model.GuardAnswerResponse
 import io.github.bakil309275.alaisai.core.network.model.GuardPendingResponse
+import io.github.bakil309275.alaisai.core.network.model.OwnerAccessHelper
 import io.github.bakil309275.alaisai.core.network.model.SubAckRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -218,5 +219,26 @@ class Batch8ContractAndGuardTest {
         assertEquals(1, me.owned.size)
         assertEquals("plan", me.owned.first().kind)
         assertEquals("pro", me.owned.first().id)
+    }
+
+    @Test
+    fun ownerAccessHelper_enforcesKeyLengthUnauthorizedRevocationAndRepoIsolation() {
+        assertEquals("abc123", OwnerAccessHelper.normalizeOwnerKey("  abc123  "))
+        assertFalse(OwnerAccessHelper.isOwnerKeyLengthValid(""))
+        assertFalse(OwnerAccessHelper.isOwnerKeyLengthValid("short_key_15chr"))
+        assertTrue(OwnerAccessHelper.isOwnerKeyLengthValid("valid_key_16char"))
+        assertTrue(OwnerAccessHelper.isOwnerKeyLengthValid("   valid_key_16char   "))
+
+        assertTrue(OwnerAccessHelper.isOwnerUnauthorizedHttp(401))
+        assertTrue(OwnerAccessHelper.isOwnerUnauthorizedHttp(403))
+        assertFalse(OwnerAccessHelper.isOwnerUnauthorizedHttp(500))
+        assertFalse(OwnerAccessHelper.isOwnerUnauthorizedHttp(503))
+        assertFalse(OwnerAccessHelper.isOwnerUnauthorizedHttp(429))
+        assertFalse(OwnerAccessHelper.isOwnerUnauthorizedHttp(0))
+
+        assertTrue(OwnerAccessHelper.isDisallowedUserDefaultRepo("bakil309275-cell/Alaisai_OS_Pro"))
+        assertTrue(OwnerAccessHelper.isDisallowedUserDefaultRepo("  BAKIL309275-CELL/alaisai_os_pro  "))
+        assertFalse(OwnerAccessHelper.isDisallowedUserDefaultRepo(""))
+        assertFalse(OwnerAccessHelper.isDisallowedUserDefaultRepo("my-user/my-private-sync"))
     }
 }

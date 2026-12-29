@@ -75,7 +75,7 @@ private val PRIVACY_SECTIONS = listOf(
     ),
     LegalSection(
         title = "المزامنة مع GitHub وسحابة العيسائي",
-        body = "عند تفعيل المزامنة أو GitFlash تنتقل ملفاتك مباشرة من جهازك إلى المستودع أو الخدمة السحابية التي تحددها أنت (GitHub أو سحابة العيسائي أو WebDAV)، مع إمكانية التشفير بعبارة لا نعرفها ولا نخزّنها. لا نبيع بياناتك ولا نشاركها مع معلنين.",
+        body = "عند تفعيل المزامنة تنتقل ملفاتك مباشرة من جهازك إلى المستودع أو الخدمة السحابية التي تحددها أنت (GitHub أو سحابة العيسائي أو WebDAV)، مع إمكانية التشفير بعبارة لا نعرفها ولا نخزّنها. لا نبيع بياناتك ولا نشاركها مع معلنين.",
     ),
     LegalSection(
         title = "مساعد كلود وفحص الفيديو والإشراف",
@@ -305,7 +305,7 @@ fun LegalInfoDialog(
     val g = LocalAlaisaiGlass.current
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier

@@ -45,15 +45,22 @@ import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -112,6 +119,7 @@ fun OwnerDashboardScreen(
     modifier: Modifier = Modifier,
     onOpenGitFlash: (() -> Unit)? = null,
     onPublishChannelJson: ((String, (Result<String>) -> Unit) -> Unit)? = null,
+    onOwnerStatusChanged: (() -> Unit)? = null,
     viewModel: OwnerViewModel = hiltViewModel(),
 ) {
     val g = LocalAlaisaiGlass.current
@@ -175,6 +183,17 @@ fun OwnerDashboardScreen(
     var selectedAlertIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selectedBackupIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var confirmPrompt by remember { mutableStateOf<OwnerConfirmPrompt?>(null) }
+
+    var prevOwnerKey by remember { mutableStateOf(state.hasOwnerKey) }
+    LaunchedEffect(Unit) {
+        viewModel.syncOwnerKeyFromStore()
+    }
+    LaunchedEffect(state.hasOwnerKey) {
+        if (state.hasOwnerKey != prevOwnerKey) {
+            prevOwnerKey = state.hasOwnerKey
+            onOwnerStatusChanged?.invoke()
+        }
+    }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -360,7 +379,8 @@ fun OwnerDashboardScreen(
                         visualTransformation = PasswordVisualTransformation(),
                     )
                     AlaisaiPillButton(
-                        text = tr("دخول إلى لوحة المالك"),
+                        text = if (state.loading) tr("جارٍ التحقق...") else tr("دخول إلى لوحة المالك"),
+                        enabled = !state.loading,
                         onClick = { viewModel.saveOwnerKey(keyInput); keyInput = "" },
                         containerColor = g.accent,
                         contentColor = g.accentInk,
@@ -2328,7 +2348,7 @@ fun OwnerDashboardScreen(
                 showSearch = false
                 viewModel.clearSearch()
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -2533,7 +2553,7 @@ fun OwnerDashboardScreen(
     confirmPrompt?.let { prompt ->
         Dialog(
             onDismissRequest = { confirmPrompt = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -2585,7 +2605,7 @@ fun OwnerDashboardScreen(
     rejectPayoutId?.let { targetId ->
         Dialog(
             onDismissRequest = { rejectPayoutId = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -2643,7 +2663,7 @@ fun OwnerDashboardScreen(
     if (showAddAgentDialog) {
         Dialog(
             onDismissRequest = { showAddAgentDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -2712,7 +2732,7 @@ fun OwnerDashboardScreen(
                 showEcoSearch = false
                 viewModel.clearEcoSearch()
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -2803,6 +2823,15 @@ fun OwnerDashboardScreen(
             initial = editingRewardedAd,
             availableGifts = state.ecoConfig.gifts,
             busy = state.financeBusy,
+            onUploadVideo = { uri, name, mime, onProgress, onResult ->
+                viewModel.uploadRewardedAdVideo(
+                    uri = uri,
+                    fileName = name,
+                    mimeType = mime,
+                    onProgress = onProgress,
+                    onResult = onResult,
+                )
+            },
             onDismiss = {
                 showRewardedAdDialog = false
                 editingRewardedAd = null
@@ -2822,7 +2851,7 @@ fun OwnerDashboardScreen(
         val pagesCount = ((state.freshCards.size + 23) / 24).coerceAtLeast(1)
         Dialog(
             onDismissRequest = { showPrintPreview = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -3170,12 +3199,94 @@ private fun OwnerSelectionBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> OwnerDropdownField(
+    label: String,
+    selectedText: String,
+    options: List<Pair<T, String>>,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (label.isNotBlank()) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = g.muted)
+        }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = g.glass,
+                border = BorderStroke(1.dp, if (expanded) g.accent else g.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = enabled) { expanded = true },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = selectedText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) g.text else g.muted,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = if (expanded) g.accent else g.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(g.panel2)
+                    .heightIn(max = 280.dp),
+            ) {
+                options.forEach { (value, text) ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (text == selectedText) g.accent else g.text,
+                                fontWeight = if (text == selectedText) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(value)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RewardedAdEditorDialog(
     initial: EcoRewardedAdDto?,
     availableGifts: List<EcoGiftDto>,
     busy: Boolean,
+    onUploadVideo: (
+        uri: Uri,
+        fileName: String,
+        mimeType: String,
+        onProgress: (Int) -> Unit,
+        onResult: (Result<String>) -> Unit,
+    ) -> Unit,
     onDismiss: () -> Unit,
     onSave: (EcoRewardedAdDto) -> Unit,
 ) {
@@ -3183,40 +3294,123 @@ private fun RewardedAdEditorDialog(
     val context = LocalContext.current
     var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var sponsor by remember(initial?.id) { mutableStateOf(initial?.sponsor.orEmpty()) }
-    var mediaMode by remember(initial?.id) { mutableStateOf(RewardedAdHelper.normalizeMediaMode(initial?.mediaMode.orEmpty())) }
+    var mediaMode by remember(initial?.id) {
+        mutableStateOf(
+            if (initial == null) "upload"
+            else RewardedAdHelper.normalizeMediaMode(initial.mediaMode),
+        )
+    }
     var videoUrl by remember(initial?.id) { mutableStateOf(initial?.videoUrl.orEmpty()) }
     var videoName by remember(initial?.id) { mutableStateOf(initial?.videoName.orEmpty()) }
+    var pickedVideoUri by remember(initial?.id) { mutableStateOf<Uri?>(null) }
+    var pickedVideoMime by remember(initial?.id) { mutableStateOf("video/mp4") }
+    var pickedVideoSizeText by remember(initial?.id) { mutableStateOf("") }
+    var ownsVideoRights by remember(initial?.id) { mutableStateOf(false) }
+    var uploadingVideo by remember(initial?.id) { mutableStateOf(false) }
+    var uploadProgress by remember(initial?.id) { mutableIntStateOf(0) }
+    var uploadError by remember(initial?.id) { mutableStateOf<String?>(null) }
+    var uploadDoneUrl by remember(initial?.id) { mutableStateOf(initial?.videoUrl.orEmpty().takeIf { RewardedAdHelper.isValidVideoUrl(it) }.orEmpty()) }
     var durationText by remember(initial?.id) {
         mutableStateOf((initial?.duration ?: RewardedAdHelper.DEFAULT_DURATION_SEC).toString())
     }
-    var rewardType by remember(initial?.id) { mutableStateOf(RewardedAdHelper.normalizeRewardType(initial?.rewardType.orEmpty())) }
-    var giftId by remember(initial?.id) { mutableStateOf(initial?.giftId.orEmpty()) }
-    var amountText by remember(initial?.id) {
-        mutableStateOf(if ((initial?.amount ?: 0.0) > 0.0) initial?.amount.toString() else "0.50")
+    var rewardType by remember(initial?.id) {
+        mutableStateOf(RewardedAdHelper.normalizeRewardType(initial?.rewardType.orEmpty()))
     }
-    var rewardLabel by remember(initial?.id) { mutableStateOf(initial?.rewardLabel.orEmpty()) }
+    var giftId by remember(initial?.id, availableGifts) {
+        mutableStateOf(
+            initial?.giftId?.takeIf { it.isNotBlank() }
+                ?: availableGifts.firstOrNull()?.id.orEmpty(),
+        )
+    }
+    var amountText by remember(initial?.id) {
+        mutableStateOf(if ((initial?.amount ?: 0.0) > 0.0) initial?.amount.toString() else "0.25")
+    }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri != null) {
+            var resolvedSize = -1L
             val resolvedName = runCatching {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            resolvedSize = cursor.getLong(sizeIdx)
+                        }
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx >= 0 && !cursor.isNull(nameIdx)) cursor.getString(nameIdx) else null
+                    } else null
                 }
             }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment.orEmpty().ifBlank { "video.mp4" } }
+            val resolvedMime = context.contentResolver.getType(uri)?.trim()?.lowercase().orEmpty()
+                .ifBlank { "video/mp4" }
+            pickedVideoUri = uri
+            pickedVideoMime = resolvedMime
+            pickedVideoSizeText = if (resolvedSize > 0L) {
+                "%.1f MB".format(java.util.Locale.US, resolvedSize / (1024.0 * 1024.0))
+            } else ""
             videoName = resolvedName.take(RewardedAdHelper.MAX_VIDEO_NAME_LEN)
             mediaMode = "upload"
+            uploadError = null
+            uploadDoneUrl = ""
+            videoUrl = ""
         }
     }
+
+    val mediaModeOptions = listOf(
+        "upload" to tr("🎥 رفع فيديو من الجهاز"),
+        "url" to tr("🔗 رابط فيديو"),
+        "banner" to tr("🖼️ بطاقة إعلان"),
+    )
+    val rewardTypeOptions = listOf(
+        "gift" to tr("هدية مجانية"),
+        "balance" to tr("رصيد للمحفظة"),
+    )
+    val giftOptions = remember(availableGifts) {
+        availableGifts.map { gift ->
+            val priceStr = "%.2f".format(java.util.Locale.US, gift.price)
+            val display = listOfNotNull(
+                gift.icon.takeIf { it.isNotBlank() },
+                gift.name.ifBlank { gift.id },
+                "(${priceStr}$)",
+            ).joinToString(" ")
+            gift.id to display
+        }
+    }
+    val selectedGiftLabel = giftOptions.firstOrNull { it.first == giftId }?.second
+        ?: tr("اختر هدية من المتجر")
 
     val requiresVideoUrl = mediaMode == "url" || mediaMode == "upload"
     val urlInvalid = requiresVideoUrl && videoUrl.isNotBlank() && !RewardedAdHelper.isValidVideoUrl(videoUrl)
     val videoUrlMissing = requiresVideoUrl && videoUrl.isBlank()
+    val giftMissing = rewardType == "gift" && giftId.isBlank()
+    val amountInvalid = rewardType == "balance" && (amountText.trim().toDoubleOrNull() ?: 0.0) < RewardedAdHelper.MIN_AMOUNT
+    val isBusy = busy || uploadingVideo
+
+    fun buildRewardLabel(): String = if (rewardType == "gift") {
+        val gItem = availableGifts.firstOrNull { it.id == giftId }
+        if (gItem != null) {
+            val priceStr = "%.2f".format(java.util.Locale.US, gItem.price)
+            "هدية ${gItem.icon} ${gItem.name} (${priceStr}$)".trim()
+        } else {
+            "هدية مجانية"
+        }
+    } else {
+        val amt = (amountText.trim().toDoubleOrNull() ?: 0.0).coerceAtLeast(RewardedAdHelper.MIN_AMOUNT)
+        val pts = Math.round(amt * 100.0)
+        "رصيد ${"%.2f".format(java.util.Locale.US, amt)}$ ($pts نقطة)"
+    }
 
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = { if (!uploadingVideo) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Box(
             modifier = Modifier
@@ -3225,154 +3419,261 @@ private fun RewardedAdEditorDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .clickable(onClick = onDismiss)
-                .padding(16.dp),
+                .clickable(enabled = !uploadingVideo, onClick = onDismiss)
+                .padding(horizontal = 14.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
             AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
-                Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+                // Pinned Header
                 Text(
-                    text = if (initial == null) tr("إضافة إعلان فيديو") else tr("تعديل إعلان الفيديو"),
+                    text = if (initial == null) tr("➕ إضافة إعلان / فيديو") else tr("✏️ تعديل إعلان / فيديو"),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = g.text,
                 )
-                AlaisaiFieldInput(value = title, onValueChange = { title = it }, placeholder = tr("عنوان الإعلان"))
-                AlaisaiFieldInput(value = sponsor, onValueChange = { sponsor = it }, placeholder = tr("اسم الراعي (اختياري)"))
 
-                Text(tr("نوع الوسائط"), style = MaterialTheme.typography.labelSmall, color = g.muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        "upload" to tr("🎥 رفع فيديو"),
-                        "url" to tr("🔗 رابط فيديو"),
-                        "banner" to tr("🖼️ بطاقة إعلان"),
-                    ).forEach { (mode, label) ->
-                        OwnerFilterPill(label = label, selected = mediaMode == mode) { mediaMode = mode }
+                // Scrollable Form Body (keeps footer buttons permanently above Android navigation bar)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("العنوان:"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                        AlaisaiFieldInput(value = title, onValueChange = { title = it }, placeholder = tr("عنوان الإعلان"))
                     }
-                }
 
-                when (mediaMode) {
-                    "upload" -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OwnerActionChip(tr("اختيار ملف فيديو"), g.accent) { videoPicker.launch("video/*") }
-                            Text(
-                                text = videoName.ifBlank { tr("لم يتم اختيار ملف فيديو") },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (videoName.isNotBlank()) g.success else g.muted,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        AlaisaiFieldInput(
-                            value = videoUrl,
-                            onValueChange = { videoUrl = it },
-                            placeholder = tr("رابط الفيديو HTTPS بعد الرفع (مطلوب للبث الفعلي)"),
-                        )
-                        if (videoUrlMissing) {
-                            Text(
-                                text = tr("أضف رابط فيديو HTTPS قابل للتشغيل (يتطلب R2 للملفات المرفوعة) أو اختر بطاقة إعلان."),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = g.warn,
-                            )
-                        } else if (urlInvalid) {
-                            Text(
-                                text = tr("يجب أن يبدأ رابط الفيديو بـ https://"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = g.danger,
-                            )
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("المعلن:"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                        AlaisaiFieldInput(value = sponsor, onValueChange = { sponsor = it }, placeholder = tr("اسم الراعي (اختياري)"))
                     }
-                    "url" -> {
-                        AlaisaiFieldInput(
-                            value = videoUrl,
-                            onValueChange = { videoUrl = it },
-                            placeholder = "https://example.com/ad.mp4",
-                        )
-                        if (videoUrlMissing) {
-                            Text(
-                                text = tr("أضف رابط فيديو HTTPS قابل للتشغيل أو اختر بطاقة إعلان."),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = g.warn,
-                            )
-                        } else if (urlInvalid) {
-                            Text(
-                                text = tr("يجب أن يبدأ رابط الفيديو بـ https://"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = g.danger,
-                            )
-                        }
-                    }
-                }
 
-                AlaisaiFieldInput(
-                    value = durationText,
-                    onValueChange = { durationText = it.filter(Char::isDigit).take(3) },
-                    placeholder = tr("مدة المشاهدة بالثواني (3..120)"),
-                )
+                    OwnerDropdownField(
+                        label = tr("نوع المحتوى:"),
+                        selectedText = mediaModeOptions.firstOrNull { it.first == mediaMode }?.second ?: tr("🖼️ بطاقة إعلان"),
+                        options = mediaModeOptions,
+                        enabled = !isBusy,
+                        onSelect = { next ->
+                            mediaMode = next
+                            uploadError = null
+                        },
+                    )
 
-                Text(tr("نوع المكافأة"), style = MaterialTheme.typography.labelSmall, color = g.muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OwnerFilterPill(label = tr("هدية مجانية"), selected = rewardType == "gift") { rewardType = "gift" }
-                    OwnerFilterPill(label = tr("رصيد محفظة"), selected = rewardType == "balance") { rewardType = "balance" }
-                }
-
-                if (rewardType == "gift") {
-                    if (availableGifts.isNotEmpty()) {
-                        Text(tr("اختر هدية من المتجر"), style = MaterialTheme.typography.labelSmall, color = g.muted)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            availableGifts.forEach { gift ->
-                                val priceStr = "%.2f".format(java.util.Locale.US, gift.price)
-                                val chipLabel = listOfNotNull(
-                                    gift.icon.takeIf { it.isNotBlank() },
-                                    gift.name.ifBlank { gift.id },
-                                    "(${priceStr}$)",
-                                ).joinToString(" ")
-                                OwnerFilterPill(
-                                    label = chipLabel,
-                                    selected = giftId == gift.id,
+                    when (mediaMode) {
+                        "upload" -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(tr("ملف الفيديو:"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = g.glass,
+                                    border = BorderStroke(1.dp, g.border),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    giftId = gift.id
-                                    if (rewardLabel.isBlank()) {
-                                        rewardLabel = "${gift.icon} ${gift.name}".trim()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AlaisaiPillButton(
+                                            text = tr("اختيار ملفّ"),
+                                            enabled = !isBusy,
+                                            onClick = { videoPicker.launch("video/*") },
+                                            containerColor = g.panel2,
+                                            contentColor = g.text,
+                                            borderColor = g.border,
+                                        )
+                                        Text(
+                                            text = if (videoName.isNotBlank()) {
+                                                listOf(
+                                                    "✅ $videoName",
+                                                    pickedVideoSizeText.takeIf { it.isNotBlank() }?.let { "($it)" }.orEmpty(),
+                                                ).filter { it.isNotBlank() }.joinToString(" ")
+                                            } else {
+                                                tr("لم يتم اختيار أي ملفّ")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (videoName.isNotBlank()) g.success else g.muted,
+                                            maxLines = 2,
+                                            modifier = Modifier.weight(1f),
+                                        )
                                     }
+                                }
+
+                                if (pickedVideoUri != null && uploadDoneUrl.isBlank()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !isBusy) { ownsVideoRights = !ownsVideoRights },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = ownsVideoRights,
+                                            onCheckedChange = { if (!isBusy) ownsVideoRights = it },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = g.accent,
+                                                checkmarkColor = g.accentInk,
+                                            ),
+                                        )
+                                        Text(
+                                            text = tr("أقرّ بأنني أملك حقوق استخدام هذا الفيديو"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = g.text,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    AlaisaiPillButton(
+                                        text = if (uploadingVideo) "${tr("جارٍ رفع الفيديو...")} ${uploadProgress}%" else tr("⬆️ رفع الفيديو إلى الخادم"),
+                                        enabled = !isBusy && ownsVideoRights,
+                                        onClick = {
+                                            val targetUri = pickedVideoUri ?: return@AlaisaiPillButton
+                                            uploadingVideo = true
+                                            uploadProgress = 0
+                                            uploadError = null
+                                            onUploadVideo(
+                                                targetUri,
+                                                videoName,
+                                                pickedVideoMime,
+                                                { pct -> uploadProgress = pct },
+                                                { res ->
+                                                    uploadingVideo = false
+                                                    res.onSuccess { uploadedUrl ->
+                                                        uploadDoneUrl = uploadedUrl
+                                                        videoUrl = uploadedUrl
+                                                    }.onFailure { err ->
+                                                        uploadError = err.message ?: "تعذّر رفع الفيديو إلى الخادم."
+                                                    }
+                                                },
+                                            )
+                                        },
+                                        containerColor = g.panel2,
+                                        contentColor = g.accent,
+                                        borderColor = g.accent.copy(alpha = 0.6f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                uploadError?.let { err ->
+                                    Text(text = err, style = MaterialTheme.typography.labelSmall, color = g.danger)
+                                }
+                                if (uploadDoneUrl.isNotBlank()) {
+                                    Text(
+                                        text = tr("✅ تم تجهيز رابط البث بنجاح"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.success,
+                                    )
+                                }
+
+                                Text(tr("رابط الفيديو (https://):"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                AlaisaiFieldInput(
+                                    value = videoUrl,
+                                    onValueChange = { videoUrl = it; uploadDoneUrl = it.trim().takeIf { u -> RewardedAdHelper.isValidVideoUrl(u) }.orEmpty() },
+                                    placeholder = "https://...",
+                                )
+                                if (videoUrlMissing && pickedVideoUri == null) {
+                                    Text(
+                                        text = tr("ارفع الفيديو إلى الخادم (يتطلب R2 وتسجيل الدخول) أو الصق رابط HTTPS مباشر."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.warn,
+                                    )
+                                } else if (urlInvalid) {
+                                    Text(
+                                        text = tr("يجب أن يبدأ رابط الفيديو بـ https://"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.danger,
+                                    )
+                                }
+                            }
+                        }
+                        "url" -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(tr("رابط الفيديو (https://):"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                AlaisaiFieldInput(
+                                    value = videoUrl,
+                                    onValueChange = { videoUrl = it },
+                                    placeholder = "https://example.com/ad.mp4",
+                                )
+                                if (videoUrlMissing) {
+                                    Text(
+                                        text = tr("أضف رابط فيديو HTTPS قابل للتشغيل أو اختر بطاقة إعلان."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.warn,
+                                    )
+                                } else if (urlInvalid) {
+                                    Text(
+                                        text = tr("يجب أن يبدأ رابط الفيديو بـ https://"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.danger,
+                                    )
                                 }
                             }
                         }
                     }
-                    AlaisaiFieldInput(value = giftId, onValueChange = { giftId = it }, placeholder = tr("معرّف الهدية (مطلوب لهدية المتجر)"))
-                    if (giftId.isBlank()) {
-                        Text(
-                            text = tr("اختر هدية من المتجر أو أدخل معرّفها حتى لا تفشل المكافأة على الخادم."),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = g.warn,
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("المدة (بالثواني 3 - 120):"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                        AlaisaiFieldInput(
+                            value = durationText,
+                            onValueChange = { durationText = it.filter(Char::isDigit).take(3) },
+                            placeholder = "5",
                         )
                     }
-                } else {
-                    AlaisaiFieldInput(value = amountText, onValueChange = { amountText = it }, placeholder = tr("قيمة المكافأة $"))
-                }
-                AlaisaiFieldInput(value = rewardLabel, onValueChange = { rewardLabel = it }, placeholder = tr("وصف المكافأة (اختياري)"))
 
-                val giftMissing = rewardType == "gift" && giftId.isBlank()
-                val amountInvalid = rewardType == "balance" && (amountText.trim().toDoubleOrNull() ?: 0.0) < RewardedAdHelper.MIN_AMOUNT
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AlaisaiPillButton(
-                        text = tr("إلغاء"),
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
+                    OwnerDropdownField(
+                        label = tr("نوع المكافأة:"),
+                        selectedText = rewardTypeOptions.firstOrNull { it.first == rewardType }?.second ?: tr("هدية مجانية"),
+                        options = rewardTypeOptions,
+                        enabled = !isBusy,
+                        onSelect = { rewardType = it },
                     )
+
+                    if (rewardType == "gift") {
+                        if (giftOptions.isNotEmpty()) {
+                            OwnerDropdownField(
+                                label = tr("الهدية:"),
+                                selectedText = selectedGiftLabel,
+                                options = giftOptions,
+                                enabled = !isBusy,
+                                onSelect = { giftId = it },
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(tr("معرّف الهدية:"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                AlaisaiFieldInput(
+                                    value = giftId,
+                                    onValueChange = { giftId = it },
+                                    placeholder = "g-1",
+                                )
+                                Text(
+                                    text = tr("اختر هدية من المتجر أو أدخل معرّفها حتى لا تفشل المكافأة على الخادم."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.warn,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(tr("قيمة الرصيد ($):"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            AlaisaiFieldInput(
+                                value = amountText,
+                                onValueChange = { amountText = it },
+                                placeholder = "0.25",
+                            )
+                        }
+                    }
+                }
+
+                // Pinned Footer (always visible above Android phone navigation buttons)
+                HorizontalDivider(color = g.border)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     AlaisaiPillButton(
-                        text = if (busy) tr("جارٍ الحفظ...") else tr("حفظ الإعلان"),
-                        enabled = !busy && title.isNotBlank() && !urlInvalid && !videoUrlMissing && !giftMissing && !amountInvalid,
+                        text = if (busy) tr("جارٍ الحفظ...") else tr("💾 حفظ"),
+                        enabled = !isBusy && title.isNotBlank() && !urlInvalid && !videoUrlMissing && !giftMissing && !amountInvalid,
                         onClick = {
                             val dur = RewardedAdHelper.normalizeDurationSeconds(
                                 durationText.toIntOrNull() ?: RewardedAdHelper.DEFAULT_DURATION_SEC,
@@ -3390,7 +3691,7 @@ private fun RewardedAdEditorDialog(
                                     rewardType = rewardType,
                                     giftId = giftId.trim(),
                                     amount = amt,
-                                    rewardLabel = rewardLabel.trim(),
+                                    rewardLabel = buildRewardLabel(),
                                 ),
                             )
                         },
@@ -3399,9 +3700,14 @@ private fun RewardedAdEditorDialog(
                         borderColor = g.accent,
                         modifier = Modifier.weight(1f),
                     )
+                    AlaisaiPillButton(
+                        text = tr("إلغاء"),
+                        enabled = !uploadingVideo,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-        }
         }
     }
 }
@@ -3421,7 +3727,7 @@ private fun AddonPolicyEditorDialog(
     var reqAccount by remember(initialId) { mutableStateOf(initialPolicy?.account ?: false) }
     var reqSub by remember(initialId) { mutableStateOf(initialPolicy?.sub ?: false) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3490,7 +3796,7 @@ private fun ChannelPlansEditorDialog(
     var newDays by remember { mutableStateOf("30") }
     var newPrice by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3607,7 +3913,7 @@ private fun ChannelContactEditorDialog(
     var fb by remember(initial) { mutableStateOf(initial.facebook) }
     var note by remember(initial) { mutableStateOf(initial.note) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3656,7 +3962,7 @@ private fun ChannelRetainEditorDialog(
     val delVal = delText.toIntOrNull() ?: 0
     val validationErr = ChannelSettingsHelper.validateRetain(archVal, delVal)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3712,7 +4018,7 @@ private fun ChannelLinesEditorDialog(
     val g = LocalAlaisaiGlass.current
     var text by remember(initialText) { mutableStateOf(initialText) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3765,7 +4071,7 @@ private fun AddChannelItemDialog(
     var aud by remember { mutableStateOf("all") }
     var pin by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

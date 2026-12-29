@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -201,6 +202,22 @@ fun AdminControlWindow(
     var showAddReportDialog by remember { mutableStateOf(false) }
     var reportText by remember { mutableStateOf("") }
     var showSyncGuide by remember { mutableStateOf(false) }
+    var showOwnerVerifyDialog by remember { mutableStateOf(false) }
+    var ownerKeyInput by remember { mutableStateOf("") }
+    var ownerVerifyBusy by remember { mutableStateOf(false) }
+    var ownerVerifyError by remember { mutableStateOf<String?>(null) }
+
+    val visibleTabs = remember(state.hasOwnerKey) {
+        if (state.hasOwnerKey) AdminTab.entries else AdminTab.entries.filter { it != AdminTab.OWNER }
+    }
+    LaunchedEffect(state.hasOwnerKey) {
+        if (!state.hasOwnerKey && selectedTab == AdminTab.OWNER) {
+            selectedTab = AdminTab.APPS
+        }
+    }
+    BackHandler(enabled = showOwnerVerifyDialog) {
+        if (!ownerVerifyBusy) showOwnerVerifyDialog = false
+    }
 
     val importAddonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -334,7 +351,7 @@ fun AdminControlWindow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            AdminTab.entries.forEach { tab ->
+            visibleTabs.forEach { tab ->
                 val active = tab == selectedTab
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -595,6 +612,20 @@ fun AdminControlWindow(
                                     borderColor = g.dangerBtn,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+                                if (!state.hasOwnerKey) {
+                                    AlaisaiPillButton(
+                                        text = tr("🔐 دخول المالك"),
+                                        onClick = {
+                                            ownerKeyInput = ""
+                                            ownerVerifyError = null
+                                            showOwnerVerifyDialog = true
+                                        },
+                                        containerColor = g.panel2,
+                                        contentColor = g.muted,
+                                        borderColor = g.border,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }
@@ -750,6 +781,11 @@ fun AdminControlWindow(
                                     text = tr("مستودع GitHub للمزامنة المشفّرة"),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = g.text,
+                                )
+                                Text(
+                                    text = tr("أدخل مستودعك الخاص (owner/repo) — يبقى فارغاً افتراضياً ولا يرتبط بأي مستودع خارجي."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
                                 )
                                 AlaisaiFieldInput(
                                     value = repo,
@@ -978,12 +1014,6 @@ fun AdminControlWindow(
                                         contentColor = g.accentInk,
                                         borderColor = g.accent,
                                         modifier = Modifier.fillMaxWidth(),
-                                    )
-                                } else {
-                                    Text(
-                                        text = "🔒 ${tr("GitFlash مخصّص للمالك فقط — فعّل مفتاح المالك من تبويب «المالك».")}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = g.muted,
                                     )
                                 }
                                 AlaisaiPillButton(
@@ -1236,12 +1266,15 @@ fun AdminControlWindow(
 
                 AdminTab.WALLET -> WalletScreen()
 
-                AdminTab.OWNER -> OwnerDashboardScreen(
-                    onOpenGitFlash = onOpenGitFlash,
-                    onPublishChannelJson = { json, cb ->
-                        viewModel.publishChannelJsonToGitHub(json, cb)
-                    },
-                )
+                AdminTab.OWNER -> if (state.hasOwnerKey) {
+                    OwnerDashboardScreen(
+                        onOpenGitFlash = onOpenGitFlash,
+                        onPublishChannelJson = { json, cb ->
+                            viewModel.publishChannelJsonToGitHub(json, cb)
+                        },
+                        onOwnerStatusChanged = viewModel::refreshOwnerStatus,
+                    )
+                }
             }
         }
     }
@@ -1249,7 +1282,7 @@ fun AdminControlWindow(
     if (showAddApp) {
         Dialog(
             onDismissRequest = { showAddApp = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -1299,7 +1332,7 @@ fun AdminControlWindow(
     if (pendingEncryptedImportJson != null) {
         Dialog(
             onDismissRequest = { pendingEncryptedImportJson = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -1366,7 +1399,7 @@ fun AdminControlWindow(
     if (showAddReportDialog) {
         Dialog(
             onDismissRequest = { showAddReportDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -1412,7 +1445,7 @@ fun AdminControlWindow(
     if (showChangePwDialog) {
         Dialog(
             onDismissRequest = { showChangePwDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -1471,7 +1504,7 @@ fun AdminControlWindow(
     if (showFactoryResetDialog) {
         Dialog(
             onDismissRequest = { showFactoryResetDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(
                 modifier = Modifier
@@ -1504,6 +1537,83 @@ fun AdminControlWindow(
                             modifier = Modifier.weight(1f),
                         )
                         AlaisaiPillButton(text = tr("إلغاء"), onClick = { showFactoryResetDialog = false })
+                    }
+                }
+            }
+        }
+    }
+
+    if (showOwnerVerifyDialog) {
+        Dialog(
+            onDismissRequest = { if (!ownerVerifyBusy) showOwnerVerifyDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { if (!ownerVerifyBusy) showOwnerVerifyDialog = false }
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(
+                        text = tr("🔐 دخول المالك"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = tr("يتم التحقق من المفتاح مع الخادم مباشرةً قبل فتح أدوات المالك."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.muted,
+                    )
+                    ownerVerifyError?.let { err ->
+                        AlaisaiPanel(
+                            backgroundColor = g.danger.copy(alpha = 0.14f),
+                            borderColor = g.danger,
+                            contentPadding = 10.dp,
+                        ) {
+                            Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    AlaisaiFieldInput(
+                        value = ownerKeyInput,
+                        onValueChange = { ownerKeyInput = it },
+                        placeholder = tr("أدخل مفتاح المالك"),
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlaisaiPillButton(
+                            text = if (ownerVerifyBusy) tr("جارٍ التحقق...") else tr("تحقق ودخول"),
+                            enabled = !ownerVerifyBusy && ownerKeyInput.isNotBlank(),
+                            onClick = {
+                                val candidate = ownerKeyInput
+                                ownerVerifyBusy = true
+                                ownerVerifyError = null
+                                viewModel.verifyAndSaveOwnerKey(candidate) { res ->
+                                    ownerVerifyBusy = false
+                                    res.onSuccess {
+                                        ownerKeyInput = ""
+                                        showOwnerVerifyDialog = false
+                                        selectedTab = AdminTab.OWNER
+                                    }.onFailure { err ->
+                                        ownerVerifyError = err.message ?: "تعذّر التحقق من المفتاح."
+                                    }
+                                }
+                            },
+                            containerColor = g.accent,
+                            contentColor = g.accentInk,
+                            borderColor = g.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("إلغاء"),
+                            enabled = !ownerVerifyBusy,
+                            onClick = { showOwnerVerifyDialog = false },
+                        )
                     }
                 }
             }

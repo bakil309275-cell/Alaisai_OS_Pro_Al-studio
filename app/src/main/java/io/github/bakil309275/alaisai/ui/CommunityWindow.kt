@@ -282,7 +282,12 @@ fun CommunityWindow(
                     onOpenFriendsTab = { onSelectTab(CommunityTab.CHAT) },
                 )
 
-                CommunityTab.OWNER -> OwnerDashboardScreen(onOpenGitFlash = onOpenGitFlash)
+                CommunityTab.OWNER -> if (state.hasOwnerKey) {
+                    OwnerDashboardScreen(
+                        onOpenGitFlash = onOpenGitFlash,
+                        onOwnerStatusChanged = viewModel::refreshOwnerStatus,
+                    )
+                }
             }
         }
 
