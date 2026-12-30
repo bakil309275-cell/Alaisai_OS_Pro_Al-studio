@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -67,9 +71,14 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
+import io.github.bakil309275.alaisai.feature.addons.AddonLocalProfile
+import io.github.bakil309275.alaisai.feature.addons.AddonPinVerifyOutcome
+import io.github.bakil309275.alaisai.feature.addons.AddonProfileLockStore
 import io.github.bakil309275.alaisai.feature.compat.CompatSandboxBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -191,7 +200,7 @@ internal fun AddonScrollDialog(
     val g = LocalAlaisaiGlass.current
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -281,76 +290,230 @@ fun OfficialAddonHostWindow(
     onToast: (String) -> Unit = {},
 ) {
     val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val kind = remember(addon.id, addon.name) {
         resolveOfficialAddon(addon.id) ?: resolveOfficialAddon(addon.name)
     }
-    var useCompatSandbox by remember(addon.id) { mutableStateOf(kind == null) }
+    val addonKey = remember(kind, addon.id) { kind?.name?.lowercase(Locale.US) ?: addon.id }
+    val store = remember(context) { AddonProfileLockStore(context.filesDir) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(g.panel),
-    ) {
-        AlaisaiWindowToolbar(
-            title = "${addon.icon.ifBlank { "🧩" }} ${addon.name}",
-            onClose = onClose,
-            extraActions = {
-                if (kind != null && onLoadSandboxBundle != null) {
-                    AlaisaiPillButton(
-                        text = if (useCompatSandbox) "أصلي" else "توافق",
-                        onClick = { useCompatSandbox = !useCompatSandbox },
-                        containerColor = if (useCompatSandbox) g.success.copy(alpha = 0.16f) else g.glass,
-                        contentColor = if (useCompatSandbox) g.success else g.toolbarInk,
-                        borderColor = if (useCompatSandbox) g.success.copy(alpha = 0.5f) else g.border,
-                    )
+    var localProfile by remember(addonKey) { mutableStateOf(store.loadProfile(addonKey)) }
+    var lockEnabled by remember(addonKey) { mutableStateOf(store.isLockEnabled(addonKey)) }
+    var unlocked by remember(addonKey) { mutableStateOf(!store.isLockEnabled(addonKey)) }
+    var remainingLockSec by remember(addonKey) { mutableStateOf(store.remainingLockSeconds(addonKey)) }
+    var unlockBusy by remember(addonKey) { mutableStateOf(false) }
+    var unlockError by remember(addonKey) { mutableStateOf<String?>(null) }
+
+    var showProfileDialog by remember(addonKey) { mutableStateOf(false) }
+    var activeSplashUrl by remember(addonKey) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(addonKey, unlocked) {
+        if (unlocked && AddonProfileLockStore.shouldShowSplashOnOpen(localProfile)) {
+            activeSplashUrl = localProfile.splashDataUrl
+            if (localProfile.splashMode == AddonLocalProfile.SPLASH_MODE_FIRST) {
+                localProfile = withContext(Dispatchers.IO) { store.markSplashSeen(addonKey) }
+            }
+        }
+    }
+
+    val headerTitle = localProfile.displayName.ifBlank { addon.name }
+    val emojiFallback = addon.icon.ifBlank { "🧩" }
+
+    if (lockEnabled && !unlocked) {
+        AddonLockGateOverlay(
+            addonName = headerTitle,
+            avatarDataUrl = localProfile.avatarDataUrl,
+            emojiFallback = emojiFallback,
+            remainingLockSeconds = remainingLockSec,
+            busy = unlockBusy,
+            errorMessage = unlockError,
+            onUnlock = { enteredPin ->
+                scope.launch {
+                    unlockBusy = true
+                    unlockError = null
+                    val outcome = withContext(Dispatchers.IO) { store.verifyPin(addonKey, enteredPin) }
+                    unlockBusy = false
+                    when (outcome) {
+                        AddonPinVerifyOutcome.Unlocked,
+                        AddonPinVerifyOutcome.NotLocked,
+                        -> {
+                            unlocked = true
+                            remainingLockSec = 0L
+                        }
+                        is AddonPinVerifyOutcome.LockedOut -> {
+                            remainingLockSec = outcome.remainingLockSeconds
+                            unlockError = "محاولات كثيرة. انتظر قليلاً."
+                        }
+                        is AddonPinVerifyOutcome.WrongPin -> {
+                            remainingLockSec = outcome.remainingLockSeconds
+                            unlockError = "كلمة المرور أو الرمز غير صحيح"
+                        }
+                    }
                 }
-                AlaisaiPillButton(
-                    text = tr("💬 مجتمع الإضافة"),
-                    onClick = onOpenCommunity,
-                    containerColor = g.accent,
-                    contentColor = g.accentInk,
-                    borderColor = g.accent,
-                )
             },
+            onClose = onClose,
         )
+        return
+    }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if ((useCompatSandbox || kind == null) && onLoadSandboxBundle != null) {
-                CompatAddonSandboxView(
-                    addon = addon,
-                    onLoadBundle = onLoadSandboxBundle,
-                    onToast = onToast,
-                )
-            } else {
-                when (kind) {
-                    OfficialAddonKind.SECTOR_BIZ -> SectorAddonWindow(SECTOR_CONFIGS.getValue("biz"))
-                    OfficialAddonKind.SECTOR_AGRI -> SectorAddonWindow(SECTOR_CONFIGS.getValue("agri"))
-                    OfficialAddonKind.SECTOR_TRIP -> SectorAddonWindow(SECTOR_CONFIGS.getValue("trip"))
-                    OfficialAddonKind.SECTOR_MED -> SectorAddonWindow(SECTOR_CONFIGS.getValue("med"))
-                    OfficialAddonKind.SECTOR_ESTATE -> SectorAddonWindow(SECTOR_CONFIGS.getValue("estate"))
-                    OfficialAddonKind.SECTOR_GOODS -> SectorAddonWindow(SECTOR_CONFIGS.getValue("goods"))
-                    OfficialAddonKind.LAWYER -> LawyerOfficeAddonWindow()
-                    OfficialAddonKind.VAULT -> DigitalVaultAddonWindow()
-                    OfficialAddonKind.BROWSER -> FastBrowserAddonWindow()
-                    null -> {
-                        Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                            AlaisaiPanel {
-                                Text(
-                                    text = addon.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = g.text,
-                                )
-                                Text(
-                                    text = addon.description.ifBlank { "إضافة مثبّتة محلياً." },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = g.muted,
-                                )
+    Box(modifier = Modifier.fillMaxSize().background(g.panel)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.panel),
+        ) {
+            AlaisaiWindowToolbar(
+                title = "$emojiFallback $headerTitle",
+                onClose = onClose,
+                extraActions = {
+                    AddonAvatarCircle(
+                        name = headerTitle,
+                        avatarDataUrl = localProfile.avatarDataUrl,
+                        emojiFallback = if (lockEnabled) "🔒" else "👤",
+                        size = 30.dp,
+                        borderColor = if (lockEnabled) g.success else g.border,
+                        bgColor = if (lockEnabled) g.success.copy(alpha = 0.16f) else g.glass,
+                        textColor = if (lockEnabled) g.success else g.toolbarInk,
+                        modifier = Modifier.clickable { showProfileDialog = true },
+                    )
+                    AlaisaiPillButton(
+                        text = tr("💬 مجتمع الإضافة"),
+                        onClick = onOpenCommunity,
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                    )
+                },
+            )
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (kind == null && onLoadSandboxBundle != null) {
+                    CompatAddonSandboxView(
+                        addon = addon,
+                        onLoadBundle = onLoadSandboxBundle,
+                        onToast = onToast,
+                    )
+                } else {
+                    when (kind) {
+                        OfficialAddonKind.SECTOR_BIZ -> SectorAddonWindow(
+                            cfg = SECTOR_CONFIGS.getValue("biz"),
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.SECTOR_AGRI -> SectorAddonWindow(
+                            cfg = SECTOR_CONFIGS.getValue("agri"),
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.SECTOR_TRIP -> SectorAddonWindow(
+                            cfg = SECTOR_CONFIGS.getValue("trip"),
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.SECTOR_MED -> SectorAddonWindow(
+                            cfg = SECTOR_CONFIGS.getValue("med"),
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.SECTOR_ESTATE -> SectorAddonWindow(
+                            cfg = SECTOR_CONFIGS.getValue("estate"),
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.SECTOR_GOODS -> SectorAddonWindow(
+                            cfg = SECTOR_CONFIGS.getValue("goods"),
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.LAWYER -> LawyerOfficeAddonWindow(
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                            onToast = onToast,
+                        )
+                        OfficialAddonKind.VAULT -> DigitalVaultAddonWindow(
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                        )
+                        OfficialAddonKind.BROWSER -> FastBrowserAddonWindow(
+                            localProfile = localProfile,
+                            lockEnabled = lockEnabled,
+                            onOpenProfileSecurity = { showProfileDialog = true },
+                        )
+                        null -> {
+                            Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                AlaisaiPanel {
+                                    Text(
+                                        text = headerTitle,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = g.text,
+                                    )
+                                    Text(
+                                        text = addon.description.ifBlank { tr("إضافة مثبّتة محلياً.") },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = g.muted,
+                                    )
+                                    AlaisaiPillButton(
+                                        text = tr("👤 الملف الشخصي وقفل الإضافة"),
+                                        onClick = { showProfileDialog = true },
+                                        containerColor = g.accent,
+                                        contentColor = g.accentInk,
+                                        borderColor = g.accent,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+
+        activeSplashUrl?.let { splash ->
+            AddonSplashOverlay(
+                splashDataUrl = splash,
+                onDismiss = { activeSplashUrl = null },
+            )
+        }
+    }
+
+    if (showProfileDialog) {
+        AddonProfileSecurityDialog(
+            addonKey = addonKey,
+            defaultName = addon.name,
+            emojiFallback = emojiFallback,
+            initialProfile = localProfile,
+            lockEnabled = lockEnabled,
+            store = store,
+            onProfileSaved = { updated -> localProfile = updated },
+            onLockChanged = { enabled ->
+                lockEnabled = enabled
+                if (!enabled) unlocked = true
+            },
+            onLockNow = {
+                if (lockEnabled) {
+                    unlocked = false
+                    unlockError = null
+                    remainingLockSec = store.remainingLockSeconds(addonKey)
+                }
+            },
+            onPreviewSplash = { url -> activeSplashUrl = url },
+            onToast = onToast,
+            onDismiss = { showProfileDialog = false },
+        )
     }
 }
 
@@ -582,10 +745,51 @@ private data class CustomerSummary(
 }
 
 @Composable
-private fun SectorAddonWindow(cfg: SectorConfig) {
+private fun SectorAddonWindow(
+    cfg: SectorConfig,
+    localProfile: AddonLocalProfile = AddonLocalProfile(),
+    lockEnabled: Boolean = false,
+    onOpenProfileSecurity: () -> Unit = {},
+    onToast: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val storageKey = "sector_${cfg.id}"
+    val exportCatalogLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val accentHex = String.format(
+                        Locale.US,
+                        "#%06X",
+                        0xFFFFFF and cfg.accent.toArgb(),
+                    )
+                    val curData = loadAddonData(context, storageKey, SectorState())
+                    val doc = buildHtmlCatalogDocument(
+                        title = localProfile.displayName.ifBlank { curData.profile.businessName }.ifBlank { cfg.defaultName },
+                        tagline = localProfile.tagline.ifBlank { curData.profile.kind }.ifBlank { cfg.kinds.firstOrNull().orEmpty() },
+                        avatarDataUrl = localProfile.avatarDataUrl,
+                        bio = localProfile.bio,
+                        phone = localProfile.phones.firstOrNull()?.value ?: curData.profile.phone,
+                        mapUrl = localProfile.safeMapUrl().orEmpty(),
+                        address = localProfile.formatAddress().ifBlank { curData.profile.address },
+                        sectionTitle = cfg.list1Title,
+                        items = curData.items.filter { it.listKind == 1 }.map {
+                            Triple(it.name, fmtMoney(it.price, curData.profile.currency), it.note)
+                        },
+                        accentHex = accentHex,
+                    )
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(doc.toByteArray(Charsets.UTF_8))
+                    }
+                }.isSuccess
+            }
+            onToast(if (saved) "تم حفظ ملف الكتالوج HTML بنجاح" else "تعذّر حفظ ملف الكتالوج")
+        }
+    }
 
     var data by remember(cfg.id) {
         mutableStateOf(
@@ -659,8 +863,11 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
     val expiringCount = if (cfg.hasExpiry) data.items.count { it.expiry.isNotBlank() && isExpiryWarning(it.expiry) } else 0
     val unreadInq = data.inquiries.count { !it.read }
     val activeBookings = data.bookings.filter { it.status != "ملغي" && it.status != cfg.statuses.getOrNull(2) }
-    val displayBizName = data.profile.businessName.ifBlank { cfg.defaultName }
-    val displayKind = data.profile.kind.ifBlank { cfg.kinds.firstOrNull().orEmpty() }
+    val displayBizName = localProfile.displayName.ifBlank { data.profile.businessName }.ifBlank { cfg.defaultName }
+    val displayKind = localProfile.tagline.ifBlank { data.profile.kind }.ifBlank { cfg.kinds.firstOrNull().orEmpty() }
+    val primaryPhone = localProfile.phones.firstOrNull()?.value?.ifBlank { data.profile.phone } ?: data.profile.phone
+    val displayAddress = localProfile.formatAddress().ifBlank { data.profile.address }
+    val storageBytes = remember(data) { addonStorageFile(context, storageKey).length() }
 
     val customers = remember(data.bookings) {
         validBookings
@@ -699,16 +906,16 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cfg.accent.copy(alpha = 0.2f))
-                        .border(BorderStroke(1.dp, cfg.accent2.copy(alpha = 0.6f)), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(cfg.emoji, fontSize = 20.sp)
-                }
+                AddonAvatarCircle(
+                    name = displayBizName,
+                    avatarDataUrl = localProfile.avatarDataUrl,
+                    emojiFallback = cfg.emoji,
+                    size = 40.dp,
+                    borderColor = cfg.accent2.copy(alpha = 0.6f),
+                    bgColor = cfg.accent.copy(alpha = 0.2f),
+                    textColor = cfg.accent2,
+                    modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayBizName,
@@ -779,19 +986,59 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(60.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.14f))
-                                            .border(BorderStroke(2.dp, cfg.accent2), CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Text(cfg.emoji, fontSize = 28.sp) }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    AddonAvatarCircle(
+                                        name = displayBizName,
+                                        avatarDataUrl = localProfile.avatarDataUrl,
+                                        emojiFallback = cfg.emoji,
+                                        size = 60.dp,
+                                        borderColor = cfg.accent2,
+                                        bgColor = Color.White.copy(alpha = 0.14f),
+                                        textColor = Color.White,
+                                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(displayBizName, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
                                         Text(displayKind, style = MaterialTheme.typography.bodySmall, color = cfg.accent2)
-                                        val meta = listOf(data.profile.phone, data.profile.address).filter { it.isNotBlank() }.joinToString(" · ")
+                                        val meta = listOf(primaryPhone, displayAddress).filter { it.isNotBlank() }.joinToString(" · ")
                                         if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                                        val mapUrl = localProfile.safeMapUrl()
+                                        if (primaryPhone.isNotBlank() || mapUrl != null) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                if (primaryPhone.isNotBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = Color.White.copy(alpha = 0.16f),
+                                                        modifier = Modifier.clickable {
+                                                            val safe = SafeUrlHelper.sanitizeTelNumber(primaryPhone)
+                                                            if (safe.isNotBlank()) runCatching {
+                                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$safe")))
+                                                            }
+                                                        },
+                                                    ) { Text(tr("📞 اتصال"), color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                                                    Surface(
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = Color.White.copy(alpha = 0.16f),
+                                                        modifier = Modifier.clickable {
+                                                            val wa = primaryPhone.filter { it.isDigit() }
+                                                            if (wa.isNotEmpty()) runCatching {
+                                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$wa")))
+                                                            }
+                                                        },
+                                                    ) { Text(tr("💬 واتساب"), color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                                                }
+                                                if (mapUrl != null) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = Color.White.copy(alpha = 0.16f),
+                                                        modifier = Modifier.clickable {
+                                                            runCatching {
+                                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mapUrl)))
+                                                            }
+                                                        },
+                                                    ) { Text(tr("📍 الموقع"), color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -840,6 +1087,30 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                                         LedgerCell("قيمة البيع", fmtMoney(saleVal, data.profile.currency), cfg.accent2, textMuted)
                                         LedgerCell("الربح المتوقع", fmtMoney(profitVal, data.profile.currency), if (profitVal >= 0) Color(0xFF4ADE80) else Color(0xFFFF6B81), textMuted)
                                     }
+                                }
+                                HorizontalDivider(color = borderCol)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "${tr("صافي التحصيل:")} ${fmtMoney(totalPaid, data.profile.currency)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textMuted,
+                                    )
+                                    Text(
+                                        text = tr("📤 مشاركة التقرير المالي"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = cfg.accent2,
+                                        modifier = Modifier.clickable {
+                                            val report = buildString {
+                                                appendLine("*$displayBizName*")
+                                                appendLine("التقرير المالي — ${todayIso()}")
+                                                appendLine("إجمالي المتفق عليه: ${fmtMoney(totalAgreed, data.profile.currency)}")
+                                                appendLine("المقبوض من العملاء: ${fmtMoney(totalPaid, data.profile.currency)}")
+                                                appendLine("المتبقي عند العملاء: ${fmtMoney(totalRemain, data.profile.currency)}")
+                                                appendLine("المحصّل هذا الشهر: ${fmtMoney(monthCollected, data.profile.currency)}")
+                                            }
+                                            shareAddonText(context, "التقرير المالي — $displayBizName", report)
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -1229,6 +1500,38 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    AddonAvatarCircle(
+                                        name = displayBizName,
+                                        avatarDataUrl = localProfile.avatarDataUrl,
+                                        emojiFallback = cfg.emoji,
+                                        size = 64.dp,
+                                        borderColor = cfg.accent2,
+                                        bgColor = cfg.accent.copy(alpha = 0.22f),
+                                        textColor = cfg.accent2,
+                                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(displayBizName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = textMain)
+                                        Text(
+                                            text = if (lockEnabled) tr("🔒 الإضافة محمية برمز / كلمة مرور") else tr("🔓 الإضافة بدون رمز قفل"),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (lockEnabled) Color(0xFF4ADE80) else textMuted,
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("🖼 الصورة / القفل / بيانات التواصل"),
+                                            onClick = onOpenProfileSecurity,
+                                            containerColor = cfg.accent,
+                                            contentColor = Color.White,
+                                            borderColor = cfg.accent2.copy(alpha = 0.55f),
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = borderCol)
                                 Text(tr("ملف النشاط التجاري"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain)
                                 AlaisaiFieldInput(value = pName, onValueChange = { pName = it }, placeholder = tr("اسم النشاط"))
                                 Text(tr("نوع النشاط"), style = MaterialTheme.typography.labelSmall, color = textMuted)
@@ -1267,6 +1570,23 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                                 HorizontalDivider(color = borderCol)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AlaisaiPillButton(
+                                        text = tr("🌐 كتالوج HTML"),
+                                        onClick = { exportCatalogLauncher.launch("${displayBizName}-catalog.html") },
+                                        containerColor = cfg.accent,
+                                        contentColor = Color.White,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AlaisaiPillButton(
+                                        text = tr("📤 مشاركة بطاقتي"),
+                                        onClick = {
+                                            val card = localProfile.buildBusinessCardText(displayBizName, displayKind)
+                                            shareAddonText(context, displayBizName, card)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AlaisaiPillButton(
                                         text = tr("📤 مشاركة الكتالوج"),
                                         onClick = { shareAddonText(context, "كتالوج $displayBizName", buildCatalogShareText()) },
                                         modifier = Modifier.weight(1f),
@@ -1285,6 +1605,11 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                                     borderColor = borderCol,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+                                Text(
+                                    text = "${tr("التخزين بلا حد من الإضافة؛ الحد سعة جهازك فقط.")} (${AddonProfileLockStore.formatStorageSize(storageBytes)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textMuted,
+                                )
                             }
                         }
                     }
@@ -1300,7 +1625,16 @@ private fun SectorAddonWindow(cfg: SectorConfig) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                    Text(cfg.emoji, fontSize = 24.sp)
+                    AddonAvatarCircle(
+                        name = displayBizName,
+                        avatarDataUrl = localProfile.avatarDataUrl,
+                        emojiFallback = cfg.emoji,
+                        size = 42.dp,
+                        borderColor = cfg.accent2,
+                        bgColor = cfg.accent.copy(alpha = 0.25f),
+                        textColor = cfg.accent2,
+                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                    )
                     Text(displayBizName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 navItems.forEach { (emoji, label, idx) ->

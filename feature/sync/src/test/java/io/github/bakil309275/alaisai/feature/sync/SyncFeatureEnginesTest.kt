@@ -373,4 +373,89 @@ class SyncFeatureEnginesTest {
         assertTrue(res.committed)
         assertTrue(res.updatedTrackedShas.containsKey("new-local"))
     }
+
+    @Test
+    fun `commitInChunks commits every batch incrementally and preserves earlier commits on failure`() = runTest {
+        var commitCounter = 0
+        var headCommit = "c0"
+        var headTree = "t0"
+        var blobSeq = 0
+        val commitMessages = mutableListOf<String>()
+
+        val okTransport = FakeGitHubTransport { req ->
+            when {
+                req.method == "GET" && req.path.endsWith("/git/ref/heads/main") ->
+                    GitHubHttpResponse(200, body = """{"object":{"sha":"$headCommit"}}""")
+                req.method == "GET" && req.path.contains("/git/commits/") ->
+                    GitHubHttpResponse(200, body = """{"sha":"$headCommit","tree":{"sha":"$headTree"}}""")
+                req.method == "POST" && req.path.endsWith("/git/blobs") -> {
+                    val seq = ++blobSeq
+                    GitHubHttpResponse(201, body = """{"sha":"blob-$seq"}""")
+                }
+                req.method == "POST" && req.path.endsWith("/git/trees") ->
+                    GitHubHttpResponse(201, body = """{"sha":"t-${commitCounter + 1}"}""")
+                req.method == "POST" && req.path.endsWith("/git/commits") -> {
+                    commitCounter++
+                    val msg = json.parseToJsonElement(req.body!!).jsonObject["message"]!!.jsonPrimitive.content
+                    commitMessages.add(msg)
+                    GitHubHttpResponse(201, body = """{"sha":"c-$commitCounter","tree":{"sha":"t-$commitCounter"}}""")
+                }
+                req.method == "PATCH" && req.path.endsWith("/git/refs/heads/main") -> {
+                    val obj = json.parseToJsonElement(req.body!!).jsonObject
+                    assertFalse(obj["force"]!!.jsonPrimitive.boolean)
+                    headCommit = obj["sha"]!!.jsonPrimitive.content
+                    headTree = "t-$commitCounter"
+                    GitHubHttpResponse(200, body = """{"object":{"sha":"$headCommit"}}""")
+                }
+                else -> GitHubHttpResponse(404)
+            }
+        }
+
+        val engine = GitFlashEngine(okTransport)
+        val ref = GitFlashRepoRef(owner = "user", repo = "demo", branch = "main")
+        val entries = (1..25).map { i ->
+            GitFlashCommitEntry(path = "src/f$i.txt", base64Content = "aGVsbG8=")
+        }
+        val chunkRes = engine.commitInChunks(ref = ref, token = validToken, entries = entries, message = "Batch", chunkSize = 10)
+        assertEquals(3, chunkRes.totalChunks)
+        assertEquals(3, chunkRes.committedChunks)
+        assertEquals(25, chunkRes.committedFiles)
+        assertEquals("c-3", chunkRes.lastCommitSha)
+        assertNull(chunkRes.failedAtChunk)
+        assertEquals(listOf("Batch [1/3]", "Batch [2/3]", "Batch [3/3]"), commitMessages)
+
+        // Now verify partial failure at chunk 3 leaves chunks 1 and 2 (20 files) committed
+        var failCommitNum = 0
+        var failBlobNum = 0
+        val partialTransport = FakeGitHubTransport { req ->
+            when {
+                req.method == "GET" && req.path.endsWith("/git/ref/heads/main") ->
+                    GitHubHttpResponse(200, body = """{"object":{"sha":"p-$failCommitNum"}}""")
+                req.method == "GET" && req.path.contains("/git/commits/") ->
+                    GitHubHttpResponse(200, body = """{"sha":"p-$failCommitNum","tree":{"sha":"pt-$failCommitNum"}}""")
+                req.method == "POST" && req.path.endsWith("/git/blobs") -> {
+                    failBlobNum++
+                    if (failBlobNum > 20) GitHubHttpResponse(503, body = "Network lost")
+                    else GitHubHttpResponse(201, body = """{"sha":"pb-$failBlobNum"}""")
+                }
+                req.method == "POST" && req.path.endsWith("/git/trees") ->
+                    GitHubHttpResponse(201, body = """{"sha":"pt-${failCommitNum + 1}"}""")
+                req.method == "POST" && req.path.endsWith("/git/commits") -> {
+                    failCommitNum++
+                    GitHubHttpResponse(201, body = """{"sha":"p-$failCommitNum","tree":{"sha":"pt-$failCommitNum"}}""")
+                }
+                req.method == "PATCH" && req.path.endsWith("/git/refs/heads/main") ->
+                    GitHubHttpResponse(200, body = """{"object":{"sha":"p-$failCommitNum"}}""")
+                else -> GitHubHttpResponse(404)
+            }
+        }
+        val partialEngine = GitFlashEngine(partialTransport)
+        val partialRes = partialEngine.commitInChunks(ref = ref, token = validToken, entries = entries, message = "Batch", chunkSize = 10)
+        assertEquals(3, partialRes.totalChunks)
+        assertEquals(2, partialRes.committedChunks)
+        assertEquals(20, partialRes.committedFiles)
+        assertEquals("p-2", partialRes.lastCommitSha)
+        assertEquals(3, partialRes.failedAtChunk)
+        assertTrue(partialRes.errorMessage != null)
+    }
 }

@@ -40,7 +40,7 @@ object AppVersionInfo {
             items = listOf(
                 "خط الأساس الأصلي Android (Kotlin + Jetpack Compose + Material 3 RTL) بـ 13 وحدة Gradle.",
                 "الأمان: استبدال security-crypto بـ Android Keystore + Google Tink + DataStore، وتشفير PBKDF2 بـ 600,000 دورة وغلاف alaisai-backup v2.",
-                "الإضافات والخزنة: مدقق حزم .alaisai-addon.json وخزنة filesDir + Room v3 ومشغّل التوافق المعزول (7b) وNative Plugin SDK v1 (7c).",
+                "الإضافات والخزنة: مدقق حزم .alaisai-addon.json وخزنة filesDir + Room v3 وNative Plugin SDK v1.",
                 "المزامنة والسحابة: مركز السحابة المتعدد (WebDAV بقواعد davOk، العيسائي كلاود alc_، Google Drive، SAF) وجدولة WorkManager وسياسة المرآة/الأساسي.",
                 "المجتمع والوسائط والمستكشف: رفع مجزّأ مستأنَف مع Media3/ExoPlayer وكاش محلي، المستكشف الآمن، شجرة 5 مستويات، فك ZIP محلي ضد Zip Slip، وطبقة المحادثة المباشرة.",
                 "التحديثات والاختبارات: محرك التحقق من التحديثات الأصلية (HTTPS + SHA-256 + التراجع الآمن) وحزمة اختبارات التكافؤ مع fixture legacy-backup-v1.json.",

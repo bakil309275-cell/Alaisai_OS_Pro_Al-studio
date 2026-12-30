@@ -55,13 +55,18 @@ import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
 import io.github.bakil309275.alaisai.core.security.BackupEnvelopeV2
+import io.github.bakil309275.alaisai.feature.addons.AddonLocalProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import io.github.bakil309275.alaisai.core.design.util.tr
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -105,6 +110,7 @@ private data class LegalClient(
 private data class LawyerState(
     val officeName: String = "مكتب المحامي",
     val lawyerName: String = "",
+    val currency: String = "ر.ي",
     val cases: List<LegalCase> = emptyList(),
     val clients: List<LegalClient> = emptyList(),
 )
@@ -159,7 +165,12 @@ private val LAWYER_LIBRARY_DOCS = listOf(
 )
 
 @Composable
-internal fun LawyerOfficeAddonWindow() {
+internal fun LawyerOfficeAddonWindow(
+    localProfile: AddonLocalProfile = AddonLocalProfile(),
+    lockEnabled: Boolean = false,
+    onOpenProfileSecurity: () -> Unit = {},
+    onToast: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val g = LocalAlaisaiGlass.current
@@ -172,20 +183,28 @@ internal fun LawyerOfficeAddonWindow() {
     val borderCol = if (g.isDark) Color(0x26FFFFFF) else Color(0x1A000000)
 
     var state by remember { mutableStateOf(loadAddonData(context, "lawyer_office", LawyerState())) }
-    var tab by remember { mutableIntStateOf(0) } // 0 اليوم, 1 القضايا, 2 الموكلون, 3 الأتعاب, 4 المكتبة
+    var tab by remember { mutableIntStateOf(0) } // 0 اليوم, 1 القضايا, 2 الموكلون, 3 الأتعاب, 4 المكتبة والأدوات
     var editingCase by remember { mutableStateOf<LegalCase?>(null) }
     var showCaseDialog by remember { mutableStateOf(false) }
     var paymentCase by remember { mutableStateOf<LegalCase?>(null) }
     var showAddClient by remember { mutableStateOf(false) }
+    var showOfficeDialog by remember { mutableStateOf(false) }
+    var showImportJson by remember { mutableStateOf(false) }
     var viewedDoc by remember { mutableStateOf<LibraryDoc?>(null) }
     var calcAmount by remember { mutableStateOf("") }
     var calcPct by remember { mutableStateOf("10") }
+    var dateStart by remember { mutableStateOf(todayIso()) }
+    var dateAddAmount by remember { mutableStateOf("30") }
+    var dateAddUnit by remember { mutableStateOf("d") } // d | m
+    var dateEnd by remember { mutableStateOf("") }
 
     fun persist(next: LawyerState) {
         state = next
         scope.launch(Dispatchers.IO) { saveAddonData(context, "lawyer_office", next) }
     }
 
+    val cur = state.currency.ifBlank { "ر.ي" }
+    val displayOffice = localProfile.displayName.ifBlank { state.officeName }.ifBlank { "مكتب المحامي" }
     val totalFees = state.cases.sumOf { it.fee }
     val totalPaid = state.cases.sumOf { it.effectivePaid() }
     val remain = (totalFees - totalPaid).coerceAtLeast(0.0)
@@ -206,10 +225,23 @@ internal fun LawyerOfficeAddonWindow() {
                         .padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("⚖️", fontSize = 32.sp)
+                        AddonAvatarCircle(
+                            name = displayOffice,
+                            avatarDataUrl = localProfile.avatarDataUrl,
+                            emojiFallback = "⚖️",
+                            size = 52.dp,
+                            borderColor = accentLight,
+                            bgColor = Color.White.copy(alpha = 0.14f),
+                            textColor = Color.White,
+                            modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                        )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(state.officeName, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                            Text(tr("إدارة القضايا والجلسات والموكلين والأتعاب والمكتبة"), style = MaterialTheme.typography.bodySmall, color = accentLight)
+                            Text(displayOffice, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                            val sub = buildString {
+                                if (state.lawyerName.isNotBlank()) append(state.lawyerName).append(" · ")
+                                append(if (lockEnabled) "🔒 محمي برمز" else "إدارة القضايا والجلسات والموكلين والأتعاب والمكتبة")
+                            }
+                            Text(sub, style = MaterialTheme.typography.bodySmall, color = accentLight)
                         }
                     }
                 }
@@ -228,9 +260,9 @@ internal fun LawyerOfficeAddonWindow() {
                         Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardBg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(tr("ملخص الأتعاب"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                LedgerCell("الإجمالي", fmtMoney(totalFees, "ر.ي"), textMain, textMuted)
-                                LedgerCell("المقبوض", fmtMoney(totalPaid, "ر.ي"), Color(0xFF4ADE80), textMuted)
-                                LedgerCell("المتبقي", fmtMoney(remain, "ر.ي"), if (remain > 0) Color(0xFFFF6B81) else textMain, textMuted)
+                                LedgerCell("الإجمالي", fmtMoney(totalFees, cur), textMain, textMuted)
+                                LedgerCell("المقبوض", fmtMoney(totalPaid, cur), Color(0xFF4ADE80), textMuted)
+                                LedgerCell("المتبقي", fmtMoney(remain, cur), if (remain > 0) Color(0xFFFF6B81) else textMain, textMuted)
                             }
                         }
                     }
@@ -313,6 +345,12 @@ internal fun LawyerOfficeAddonWindow() {
                                                     runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$safePhone"))) }
                                                 }
                                             })
+                                            Text(tr("واتساب"), color = Color(0xFF4ADE80), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.clickable {
+                                                val wa = cl.phone.filter { it.isDigit() }
+                                                if (wa.isNotEmpty()) {
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$wa"))) }
+                                                }
+                                            })
                                         }
                                         Text("🗑", modifier = Modifier.clickable { persist(state.copy(clients = state.clients.filterNot { it.id == cl.id })) })
                                     }
@@ -360,7 +398,7 @@ internal fun LawyerOfficeAddonWindow() {
                 }
 
                 4 -> {
-                    // Bundled Official Library Documents (`addons/مكتب المحامي/library/`)
+                    // Bundled Official Library Documents + Office Settings + Date Calculator + Backup
                     item { Text(tr("مكتبة المحامي (النماذج والمراجع)"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain) }
                     items(LAWYER_LIBRARY_DOCS, key = { it.id }) { doc ->
                         Column(
@@ -372,6 +410,67 @@ internal fun LawyerOfficeAddonWindow() {
                                 Text(doc.section, style = MaterialTheme.typography.labelSmall, color = accentLight)
                             }
                             Text(doc.desc, style = MaterialTheme.typography.bodySmall, color = textMuted)
+                        }
+                    }
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardBg).border(BorderStroke(1.dp, borderCol), RoundedCornerShape(14.dp)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(tr("🗓 حاسبة المواعيد"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiFieldInput(dateStart, { dateStart = it }, "من تاريخ (YYYY-MM-DD)", modifier = Modifier.weight(1.3f))
+                                AlaisaiFieldInput(dateAddAmount, { dateAddAmount = it }, "المدة", modifier = Modifier.weight(0.7f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("d" to tr("أيام"), "m" to tr("أشهر")).forEach { (u, lbl) ->
+                                    val sel = dateAddUnit == u
+                                    Surface(shape = RoundedCornerShape(999.dp), color = if (sel) accent else shellBg, border = BorderStroke(1.dp, if (sel) accentLight else borderCol), modifier = Modifier.clickable { dateAddUnit = u }) {
+                                        Text(lbl, color = if (sel) Color.White else textMain, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                                    }
+                                }
+                            }
+                            AlaisaiFieldInput(dateEnd, { dateEnd = it }, "إلى تاريخ لحساب الفرق (اختياري)")
+                            val calcOut = remember(dateStart, dateAddAmount, dateAddUnit, dateEnd) {
+                                val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+                                val start = runCatching { sdf.parse(dateStart.trim()) }.getOrNull()
+                                if (start == null) {
+                                    "أدخل تاريخاً بصيغة YYYY-MM-DD"
+                                } else buildString {
+                                    val n = dateAddAmount.trim().toIntOrNull() ?: 0
+                                    val cal = Calendar.getInstance().apply { time = start }
+                                    if (dateAddUnit == "m") cal.add(Calendar.MONTH, n) else cal.add(Calendar.DAY_OF_YEAR, n)
+                                    append("بعد $n ${if (dateAddUnit == "m") "شهر" else "يوم"}: ${sdf.format(cal.time)}")
+                                    val end = dateEnd.trim().takeIf { it.isNotEmpty() }?.let { runCatching { sdf.parse(it) }.getOrNull() }
+                                    if (end != null) {
+                                        val days = TimeUnit.MILLISECONDS.toDays(end.time - start.time)
+                                        append("\nالفرق: ${kotlin.math.abs(days)} يوماً${if (days < 0) " (قبل)" else ""}")
+                                    }
+                                }
+                            }
+                            Text(calcOut, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = accentLight)
+                            Text(tr("حساب حسابي فقط — تحقق من مواعيد الطعن والعطلات الرسمية."), style = MaterialTheme.typography.labelSmall, color = textMuted)
+                        }
+                    }
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardBg).border(BorderStroke(1.dp, borderCol), RoundedCornerShape(14.dp)).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(tr("⚙️ بيانات المكتب والأمان والنسخ الاحتياطي"), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain)
+                            Text(
+                                "${tr("المكتب:")} $displayOffice · ${tr("المحامي:")} ${state.lawyerName.ifBlank { "—" }} · ${tr("العملة:")} $cur",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = textMuted,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiPillButton(tr("تعديل المكتب"), { showOfficeDialog = true }, Modifier.weight(1f), accent, Color.White, accentLight)
+                                AlaisaiPillButton(tr("🖼 الصورة / القفل"), onOpenProfileSecurity, Modifier.weight(1f), cardBg, accentLight, accentLight)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiPillButton(tr("💾 تصدير JSON"), { shareAddonText(context, "نسخة مكتب المحامي", addonJson.encodeToString(state)) }, Modifier.weight(1f))
+                                AlaisaiPillButton(tr("📥 استيراد JSON"), { showImportJson = true }, Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -537,6 +636,61 @@ internal fun LawyerOfficeAddonWindow() {
             }
         }
     }
+
+    if (showOfficeDialog) {
+        var oName by remember { mutableStateOf(state.officeName) }
+        var lName by remember { mutableStateOf(state.lawyerName) }
+        var oCur by remember { mutableStateOf(state.currency.ifBlank { "ر.ي" }) }
+        AddonScrollDialog(onDismiss = { showOfficeDialog = false }) {
+            Text(tr("بيانات مكتب المحامي"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+            AlaisaiFieldInput(oName, { oName = it }, tr("اسم المكتب"))
+            AlaisaiFieldInput(lName, { lName = it }, tr("اسم المحامي"))
+            AlaisaiFieldInput(oCur, { oCur = it }, tr("العملة"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AlaisaiPillButton(
+                    text = tr("حفظ"),
+                    onClick = {
+                        persist(state.copy(officeName = oName.trim().ifBlank { "مكتب المحامي" }, lawyerName = lName.trim(), currency = oCur.trim().ifBlank { "ر.ي" }))
+                        showOfficeDialog = false
+                        onToast("تم حفظ بيانات المكتب")
+                    },
+                    containerColor = accent,
+                    contentColor = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                AlaisaiPillButton(tr("إلغاء"), { showOfficeDialog = false })
+            }
+        }
+    }
+
+    if (showImportJson) {
+        var rawJson by remember { mutableStateOf("") }
+        var importErr by remember { mutableStateOf<String?>(null) }
+        AddonScrollDialog(onDismiss = { showImportJson = false }) {
+            Text(tr("استيراد نسخة مكتب المحامي (JSON)"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
+            AlaisaiFieldInput(rawJson, { rawJson = it; importErr = null }, tr("محتوى JSON..."), singleLine = false, minLines = 5)
+            importErr?.let { Text(it, color = g.danger, style = MaterialTheme.typography.labelSmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AlaisaiPillButton(
+                    text = tr("استيراد واستبدال"),
+                    enabled = rawJson.isNotBlank(),
+                    onClick = {
+                        runCatching { addonJson.decodeFromString<LawyerState>(rawJson.trim()) }
+                            .onSuccess { restored ->
+                                persist(restored)
+                                showImportJson = false
+                                onToast("تم استيراد بيانات مكتب المحامي")
+                            }
+                            .onFailure { importErr = "تعذّر قراءة ملف JSON" }
+                    },
+                    containerColor = accent,
+                    contentColor = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                AlaisaiPillButton(tr("إلغاء"), { showImportJson = false })
+            }
+        }
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -568,7 +722,11 @@ private data class VaultPayload(
 )
 
 @Composable
-internal fun DigitalVaultAddonWindow() {
+internal fun DigitalVaultAddonWindow(
+    localProfile: AddonLocalProfile = AddonLocalProfile(),
+    lockEnabled: Boolean = false,
+    onOpenProfileSecurity: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val g = LocalAlaisaiGlass.current
@@ -608,7 +766,23 @@ internal fun DigitalVaultAddonWindow() {
     if (unlockedPass == null) {
         Box(modifier = Modifier.fillMaxSize().background(vaultBg).padding(20.dp), contentAlignment = Alignment.Center) {
             AlaisaiPanel(contentPadding = 20.dp) {
-                Text(tr("🔐 الخزنة الرقمية"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = g.text)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AddonAvatarCircle(
+                        name = localProfile.displayName.ifBlank { "الخزنة الرقمية" },
+                        avatarDataUrl = localProfile.avatarDataUrl,
+                        emojiFallback = "🔐",
+                        size = 44.dp,
+                        borderColor = g.accent,
+                        bgColor = g.accent.copy(alpha = 0.14f),
+                        textColor = g.accent,
+                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                    )
+                    Text(
+                        text = localProfile.displayName.ifBlank { tr("الخزنة الرقمية") },
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                }
                 Text(
                     text = if (vaultExists) "أدخل كلمة مرور الخزنة لفك تشفير الأقسام والعناصر محلياً (AES-256-GCM)."
                     else "مرحباً بك في الخزنة — أنشئ كلمة مرور قوية لحماية روابطك وحساباتك وأكوادك بتشفير AES-256-GCM.",
@@ -672,7 +846,17 @@ internal fun DigitalVaultAddonWindow() {
     }
 
     Column(modifier = Modifier.fillMaxSize().background(vaultBg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AddonAvatarCircle(
+                name = localProfile.displayName.ifBlank { "الخزنة" },
+                avatarDataUrl = localProfile.avatarDataUrl,
+                emojiFallback = if (lockEnabled) "🔒" else "👤",
+                size = 34.dp,
+                borderColor = if (lockEnabled) g.success else g.border,
+                bgColor = g.panel2,
+                textColor = g.accent,
+                modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+            )
             AlaisaiPillButton("➕ عنصر", { editingEntry = null; showEntryDialog = true }, Modifier.weight(1f), g.accent, g.accentInk, g.accent)
             AlaisaiPillButton("📁 قسم", { showSectionDialog = true })
             AlaisaiPillButton("🔑", { showChangePw = true })
@@ -921,7 +1105,11 @@ private val DEFAULT_PORTAL_SITES = listOf(
 )
 
 @Composable
-internal fun FastBrowserAddonWindow() {
+internal fun FastBrowserAddonWindow(
+    localProfile: AddonLocalProfile = AddonLocalProfile(),
+    lockEnabled: Boolean = false,
+    onOpenProfileSecurity: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val g = LocalAlaisaiGlass.current
@@ -945,6 +1133,16 @@ internal fun FastBrowserAddonWindow() {
 
     Column(modifier = Modifier.fillMaxSize().background(g.panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AddonAvatarCircle(
+                name = localProfile.displayName.ifBlank { "المتصفح" },
+                avatarDataUrl = localProfile.avatarDataUrl,
+                emojiFallback = if (lockEnabled) "🔒" else "🌐",
+                size = 34.dp,
+                borderColor = if (lockEnabled) g.success else g.border,
+                bgColor = g.panel2,
+                textColor = g.accent,
+                modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+            )
             AlaisaiFieldInput(search, { search = it }, "ابحث في 30+ موقع وقسم...", modifier = Modifier.weight(1f))
             AlaisaiPillButton("➕", { showAdd = true }, containerColor = g.accent, contentColor = g.accentInk, borderColor = g.accent)
             AlaisaiPillButton("↺", { persist(DEFAULT_PORTAL_SITES) })

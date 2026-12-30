@@ -365,6 +365,9 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     private val syncMetaFile by lazy {
         File(context.filesDir, "sync_state.json")
     }
+    private val uploadProgressStore by lazy {
+        io.github.bakil309275.alaisai.feature.sync.UploadProgressStore(File(context.filesDir, "upload_progress.json"))
+    }
     private val githubSyncEngine by lazy {
         EncryptedGitHubSyncEngine(OkHttpGitHubHttpTransport())
     }
@@ -3452,6 +3455,11 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     fun saveCloudKeyForSession(key: String?) {
         sessionStore.setCloudKey(key?.trim()?.takeIf { it.isNotBlank() })
     }
+
+    /**
+     * Persistent non-secret checkpoint store for resumable chunked uploads (GitHub & Alaisai Cloud).
+     */
+    fun getUploadProgressStore(): io.github.bakil309275.alaisai.feature.sync.UploadProgressStore = uploadProgressStore
 
     /**
      * Publishes `control/channel.json` directly to the configured GitHub repository

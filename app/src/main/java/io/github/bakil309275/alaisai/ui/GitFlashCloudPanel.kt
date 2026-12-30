@@ -1,17 +1,26 @@
 package io.github.bakil309275.alaisai.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,11 +42,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -47,6 +61,8 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.AlaisaiMonoFontFamily
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
+import io.github.bakil309275.alaisai.feature.sync.UploadProgressCheckpoint
 import io.github.bakil309275.alaisai.feature.sync.cloud.AlaisaiCloudGitFlashEngine
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudGitFlashConfig
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudLocalFileEntry
@@ -55,30 +71,165 @@ import io.github.bakil309275.alaisai.feature.sync.cloud.CloudManifestFile
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudProjectSummary
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudUploadFileEntry
 import io.github.bakil309275.alaisai.feature.sync.cloud.OkHttpCloudHttpTransport
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal data class GitFlashLogLine(
+    val time: String,
+    val level: String, // "ok" | "warn" | "err" | "info"
+    val message: String,
+)
+
+private data class PendingCloudSync(
+    val allEntries: List<GitFlashPickedFile>,
+    val skippedFromCheckpoint: Int,
+    val diff: CloudManifestDiff,
+    val rootPrefix: String,
+)
+
 /**
- * Native Arabic RTL Alaisai Cloud backend panel inside [GitFlashWindow].
- *
- * Parity with `reference/Alaisai_OS_Pro_v2.33.2/src/gitflash.js` (lines 25–164 & 253–270):
- * - Encrypted `alc_...` key stored via Android Keystore / Google Tink (`SecureSessionStore`).
- * - Project listing, search, selection, and creation.
- * - Manifest tree browser with path search and hash-diff check before upload.
- * - Single-file upload/create, delete, parallel upload with cancel, publish + broken-ref check, and ZIP download link.
+ * Shared dark monospace LTR log console matching `index_12ad83c0.html` style.
  */
+@Composable
+internal fun GitFlashLogConsole(
+    logs: List<GitFlashLogLine>,
+    onClear: () -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    if (logs.isEmpty()) return
+    AlaisaiPanel(
+        backgroundColor = Color(0xFF010409),
+        borderColor = g.border,
+        contentPadding = 10.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = tr("سجل العمليات"),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = g.text,
+            )
+            AlaisaiPillButton(
+                text = tr("مسح السجل"),
+                onClick = onClear,
+            )
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 170.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                logs.takeLast(24).forEach { line ->
+                    val color = when (line.level) {
+                        "ok" -> Color(0xFF2EA043)
+                        "warn" -> Color(0xFFE3B341)
+                        "err" -> Color(0xFFF85149)
+                        else -> Color(0xFF79C0FF)
+                    }
+                    Text(
+                        text = "[${line.time}] ${line.message}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = AlaisaiMonoFontFamily),
+                        color = color,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared saved-checkpoint banner for resumable chunked uploads on both GitHub and Alaisai Cloud.
+ */
+@Composable
+internal fun GitFlashCheckpointBanner(
+    checkpoint: UploadProgressCheckpoint,
+    onClear: () -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    val pct = if (checkpoint.totalFiles > 0) {
+        ((checkpoint.completedCount * 100f) / checkpoint.totalFiles).toInt().coerceIn(0, 100)
+    } else {
+        0
+    }
+    AlaisaiPanel(
+        backgroundColor = g.accent.copy(alpha = 0.12f),
+        borderColor = g.accent.copy(alpha = 0.7f),
+        contentPadding = 12.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${tr("💾 تم حفظ التقدم:")} ${checkpoint.completedCount}/${checkpoint.totalFiles} ($pct%)",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = g.text,
+                modifier = Modifier.weight(1f),
+            )
+            AlaisaiPillButton(
+                text = tr("مسح التقدم"),
+                onClick = onClear,
+            )
+        }
+        val details = buildString {
+            append(checkpoint.targetLabel)
+            if (checkpoint.rootPath.isNotBlank()) append(" · /${checkpoint.rootPath}")
+            if (checkpoint.totalChunks > 0) append(" · ${checkpoint.lastChunk}/${checkpoint.totalChunks}")
+            checkpoint.lastCommitSha?.take(7)?.let { append(" · $it") }
+        }
+        Text(
+            text = details,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AlaisaiMonoFontFamily),
+            color = g.muted,
+        )
+        Text(
+            text = tr("أعد اختيار نفس المجلد أو الملفات لاستكمال ما تبقى تلقائياً دون إعادة رفع الملفات المحفوظة."),
+            style = MaterialTheme.typography.labelSmall,
+            color = g.text,
+        )
+        if (!checkpoint.errorMessage.isNullOrBlank()) {
+            Text(
+                text = checkpoint.errorMessage.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = g.warn,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Native Arabic RTL Alaisai Cloud backend panel inside [GitFlashWindow] with chunked batch upload,
+ * persistent progress checkpoints (`UploadProgressStore`), diff preview, and batch delete.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GitFlashCloudPanel(
     viewModel: AlaisaiWorkspaceViewModel,
     modifier: Modifier = Modifier,
 ) {
     val g = LocalAlaisaiGlass.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val transport = remember { OkHttpCloudHttpTransport(connectTimeoutSeconds = 20L, readTimeoutSeconds = 60L, writeTimeoutSeconds = 60L) }
+    val progressStore = remember { viewModel.getUploadProgressStore() }
+    val transport = remember {
+        OkHttpCloudHttpTransport(connectTimeoutSeconds = 20L, readTimeoutSeconds = 60L, writeTimeoutSeconds = 60L)
+    }
     val engine = remember(transport) { AlaisaiCloudGitFlashEngine(transport) }
     val cancelFlag = remember { AtomicBoolean(false) }
 
@@ -91,28 +242,47 @@ fun GitFlashCloudPanel(
     var selectedProject by remember { mutableStateOf<CloudProjectSummary?>(null) }
     var manifest by remember { mutableStateOf<List<CloudManifestFile>>(emptyList()) }
     var fileQuery by remember { mutableStateOf("") }
-    var concurrency by remember { mutableIntStateOf(AlaisaiCloudGitFlashEngine.DEFAULT_CONCURRENCY) }
-    var publishAfterUpload by remember { mutableStateOf(false) }
+    var rootPath by remember { mutableStateOf("") }
+    var stripRoot by remember { mutableStateOf(true) }
+    var chunkSize by remember { mutableIntStateOf(AlaisaiCloudGitFlashEngine.DEFAULT_CHUNK_SIZE) }
+    var chunkInput by remember { mutableStateOf(AlaisaiCloudGitFlashEngine.DEFAULT_CHUNK_SIZE.toString()) }
+    var publishAfterUpload by remember { mutableStateOf(true) }
+    var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var busy by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
+    var progressLabel by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     var downloadLinkText by remember { mutableStateOf<String?>(null) }
-    val logs = remember { mutableStateListOf<String>() }
+    var checkpoint by remember { mutableStateOf<UploadProgressCheckpoint?>(null) }
+    val logs = remember { mutableStateListOf<GitFlashLogLine>() }
 
     var showCreateProjectDialog by remember { mutableStateOf(false) }
     var newProjectName by remember { mutableStateOf("") }
     var showUploadFileDialog by remember { mutableStateOf(false) }
     var uploadPath by remember { mutableStateOf("") }
     var uploadContent by remember { mutableStateOf("") }
-    var pendingDiff by remember { mutableStateOf<CloudManifestDiff?>(null) }
-    var pendingUploadBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingSync by remember { mutableStateOf<PendingCloudSync?>(null) }
+    var mirrorDeleteExtra by remember { mutableStateOf(false) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
 
-    fun appendLog(prefix: String, msg: String) {
+    fun appendLog(level: String, msg: String) {
         val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-        logs.add("$ts  $prefix $msg")
-        if (logs.size > 60) logs.removeAt(0)
+        logs.add(GitFlashLogLine(time = ts, level = level, message = msg))
+        if (logs.size > 120) logs.removeAt(0)
+    }
+
+    fun targetLabelFor(proj: CloudProjectSummary?): String = proj?.slug?.ifBlank { proj.name }.orEmpty()
+
+    fun refreshCheckpoint(proj: CloudProjectSummary? = selectedProject, root: String = rootPath) {
+        val label = targetLabelFor(proj)
+        checkpoint = if (label.isNotBlank()) {
+            progressStore.findForTarget(UploadProgressCheckpoint.DEST_CLOUD, label, root)
+        } else {
+            null
+        }
     }
 
     suspend fun loadProjectManifest(cfg: CloudGitFlashConfig, project: CloudProjectSummary) {
@@ -121,11 +291,13 @@ fun GitFlashCloudPanel(
         try {
             val files = engine.getManifest(cfg, project.id)
             manifest = files
-            statusText = "${project.name} · ${files.size}"
-            appendLog("📂", "${project.name} (${files.size})")
+            selectedPaths = emptySet()
+            statusText = "${project.name} · ${files.size} ملف"
+            appendLog("info", "📂 ${project.name} (${files.size} ملف)")
+            refreshCheckpoint(project, rootPath)
         } catch (err: Exception) {
             errorText = err.message ?: "تعذّر تحميل ملفات المشروع"
-            appendLog("❌", errorText.orEmpty())
+            appendLog("err", "❌ ${errorText.orEmpty()}")
         } finally {
             busy = false
         }
@@ -140,7 +312,7 @@ fun GitFlashCloudPanel(
         val cfg = CloudGitFlashConfig(
             url = url.trim().trimEnd('/'),
             key = key.trim(),
-            concurrency = concurrency,
+            concurrency = chunkSize,
             publishAfterUpload = publishAfterUpload,
         )
         busy = true
@@ -153,7 +325,7 @@ fun GitFlashCloudPanel(
             accountEmail = me.email
             projects = list
             statusText = if (me.email.isNotBlank()) "✅ ${me.email}" else "✅ متصل"
-            appendLog("✅", "تم الاتصال بسحابة العيسائي (${list.size})")
+            appendLog("ok", "✅ متصل بسحابة العيسائي (${list.size} مشروع)")
             val first = selectedProject?.let { cur -> list.firstOrNull { it.id == cur.id } } ?: list.firstOrNull()
             selectedProject = first
             if (first != null) {
@@ -161,9 +333,239 @@ fun GitFlashCloudPanel(
             }
         } catch (e: Exception) {
             errorText = e.message ?: "تعذّر الاتصال بسحابة العيسائي"
-            appendLog("❌", errorText.orEmpty())
+            appendLog("err", "❌ ${errorText.orEmpty()}")
         } finally {
             busy = false
+        }
+    }
+
+    suspend fun executeCloudChunkedUpload(
+        cfg: CloudGitFlashConfig,
+        project: CloudProjectSummary,
+        entries: List<GitFlashPickedFile>,
+        extraToDelete: List<String>,
+        targetRoot: String,
+    ) {
+        val targetLabel = targetLabelFor(project)
+        val uploadEntries = entries.map { picked ->
+            CloudUploadFileEntry(
+                path = picked.relativePath,
+                contentBase64 = AlaisaiCloudGitFlashEngine.encodeBase64(picked.bytes),
+                rawSizeBytes = picked.bytes.size.toLong(),
+            )
+        }
+        val existingCompleted = checkpoint?.completedCount ?: 0
+        val overallTotal = existingCompleted + uploadEntries.size
+        val safeChunk = chunkSize.coerceIn(1, AlaisaiCloudGitFlashEngine.MAX_CHUNK_SIZE)
+        cancelFlag.set(false)
+        busy = true
+        uploading = true
+        progress = 0.02f
+        progressLabel = "0 / ${uploadEntries.size}"
+        errorText = null
+        try {
+            appendLog("info", "📦 بدء رفع ${uploadEntries.size} ملف إلى ${project.name} (دفعات من $safeChunk)...")
+            val res = engine.uploadFilesInChunks(
+                cfg = cfg,
+                projectId = project.id,
+                files = uploadEntries,
+                chunkSize = safeChunk,
+                isCancelled = cancelFlag,
+                onProgress = { done, total, chunkNo, totalChunks ->
+                    progress = if (total > 0) done.toFloat() / total else 1f
+                    progressLabel = "$done / $total (دفعة $chunkNo/$totalChunks)"
+                },
+                onBatchSaved = { chunkNo, totalChunks, savedPaths, skippedItems ->
+                    if (savedPaths.isNotEmpty()) {
+                        progressStore.recordBatchSaved(
+                            dest = UploadProgressCheckpoint.DEST_CLOUD,
+                            targetLabel = targetLabel,
+                            rootPath = targetRoot,
+                            chunkSize = safeChunk,
+                            totalFiles = overallTotal,
+                            newlySavedPaths = savedPaths,
+                            lastChunk = chunkNo,
+                            totalChunks = totalChunks,
+                        )
+                        refreshCheckpoint(project, targetRoot)
+                    }
+                    appendLog("ok", "✅ تم حفظ الدفعة $chunkNo/$totalChunks (${savedPaths.size} ملف)")
+                    if (skippedItems.isNotEmpty()) {
+                        appendLog("warn", "⚠️ تم تخطي ${skippedItems.size} ملف في الدفعة $chunkNo")
+                    }
+                },
+            )
+            when {
+                res.cancelled -> {
+                    progressStore.markStatus(
+                        dest = UploadProgressCheckpoint.DEST_CLOUD,
+                        targetLabel = targetLabel,
+                        rootPath = targetRoot,
+                        status = UploadProgressCheckpoint.STATUS_PAUSED,
+                        errorMessage = "تم الإيقاف يدوياً عند ${res.savedCount}/${uploadEntries.size}",
+                        totalFiles = overallTotal,
+                        chunkSize = safeChunk,
+                    )
+                    refreshCheckpoint(project, targetRoot)
+                    statusText = "⏹ تم الإيقاف — تم حفظ ${res.savedCount} ملف ويمكنك الاستئناف لاحقاً."
+                    appendLog("warn", statusText)
+                }
+                res.failedAtChunk != null -> {
+                    progressStore.markStatus(
+                        dest = UploadProgressCheckpoint.DEST_CLOUD,
+                        targetLabel = targetLabel,
+                        rootPath = targetRoot,
+                        status = UploadProgressCheckpoint.STATUS_FAILED,
+                        errorMessage = res.errorMessage,
+                        totalFiles = overallTotal,
+                        chunkSize = safeChunk,
+                    )
+                    refreshCheckpoint(project, targetRoot)
+                    errorText = "توقف الرفع عند الدفعة ${res.failedAtChunk}/${res.totalChunks} — تم حفظ ${res.savedCount} ملف بأمان."
+                    appendLog("err", "❌ ${errorText.orEmpty()} (${res.errorMessage.orEmpty()})")
+                }
+                else -> {
+                    if (res.skipped.isEmpty()) {
+                        progressStore.clearForTarget(UploadProgressCheckpoint.DEST_CLOUD, targetLabel, targetRoot)
+                        refreshCheckpoint(project, targetRoot)
+                    }
+                    if (extraToDelete.isNotEmpty()) {
+                        val delCount = engine.deleteMany(cfg, project.id, extraToDelete, cancelFlag)
+                        appendLog("ok", "🗑 حُذف $delCount ملف زائد من المشروع")
+                    }
+                    if (publishAfterUpload && (res.savedCount > 0 || extraToDelete.isNotEmpty())) {
+                        appendLog("info", "🚀 نشر المشروع وفحص المراجع...")
+                        runCatching { engine.publishProject(cfg, project.id, project.slug) }
+                            .onSuccess { pub ->
+                                appendLog("ok", "🌐 الرابط: ${pub.url}")
+                                if (pub.missingAfterCheck.isEmpty()) {
+                                    appendLog("ok", "🩺 الفحص: سليم")
+                                } else {
+                                    appendLog("warn", "🩺 مراجع ناقصة: ${pub.missingAfterCheck.size}")
+                                }
+                            }
+                            .onFailure { err ->
+                                appendLog("warn", "⚠️ تعذّر النشر: ${err.message.orEmpty()}")
+                            }
+                    }
+                    statusText = "✅ اكتمل الرفع: ${res.savedCount} ملف في ${res.completedChunks} دفعة"
+                    appendLog("ok", "🎉 $statusText")
+                }
+            }
+            loadProjectManifest(cfg, project)
+        } catch (err: Exception) {
+            errorText = err.message ?: "تعذّر الرفع إلى سحابة العيسائي"
+            appendLog("err", "❌ ${errorText.orEmpty()}")
+        } finally {
+            busy = false
+            uploading = false
+            progress = 0f
+            progressLabel = ""
+        }
+    }
+
+    suspend fun preparePickedFiles(picked: List<GitFlashPickedFile>) {
+        val cfg = connectedConfig
+        val proj = selectedProject
+        if (cfg == null || proj == null) {
+            errorText = "اتصل بالسحابة واختر مشروعاً أولاً."
+            return
+        }
+        if (picked.isEmpty()) {
+            appendLog("warn", "⚠️ لم يُعثر على ملفات صالحة للرفع")
+            return
+        }
+        busy = true
+        errorText = null
+        try {
+            val cleanRoot = rootPath.trim().replace('\\', '/').trim('/')
+            val label = targetLabelFor(proj)
+            val savedCp = progressStore.findForTarget(UploadProgressCheckpoint.DEST_CLOUD, label, cleanRoot)
+            val completedSet = savedCp?.completedPaths.orEmpty()
+            val withFullPaths = picked.mapNotNull { file ->
+                val full = GitFlashDocumentHelper.applyRootPrefix(cleanRoot, file.relativePath)
+                if (!AlaisaiCloudGitFlashEngine.isValidCloudPath(full)) null
+                else GitFlashPickedFile(relativePath = full, bytes = file.bytes)
+            }
+            val remaining = withFullPaths.filter { it.relativePath !in completedSet }
+            val skippedByCp = withFullPaths.size - remaining.size
+            if (skippedByCp > 0) {
+                appendLog("info", "♻️ تم تخطي $skippedByCp ملف محفوظ مسبقاً من سجل التقدم")
+            }
+            if (remaining.isEmpty()) {
+                progressStore.clearForTarget(UploadProgressCheckpoint.DEST_CLOUD, label, cleanRoot)
+                refreshCheckpoint(proj, cleanRoot)
+                statusText = "✅ جميع الملفات المحددة مرفوعة مسبقاً ومحفوظة."
+                appendLog("ok", statusText)
+                return
+            }
+            val remote = withContext(Dispatchers.IO) { engine.getManifest(cfg, proj.id) }
+            manifest = remote
+            val diff = withContext(Dispatchers.IO) {
+                AlaisaiCloudGitFlashEngine.compareManifest(
+                    localFiles = remaining.map { CloudLocalFileEntry(it.relativePath, it.bytes) },
+                    remoteFiles = remote,
+                    rootPrefix = "",
+                )
+            }
+            appendLog(
+                "info",
+                "📊 جديد ${diff.newFiles.size} · مختلف ${diff.changedFiles.size} · مطابق ${diff.sameFiles.size} · زائد ${diff.extraFiles.size}",
+            )
+            val allBrandNew = diff.sameFiles.isEmpty() && diff.changedFiles.isEmpty() && diff.extraFiles.isEmpty()
+            if (diff.newFiles.isEmpty() && diff.changedFiles.isEmpty() && diff.extraFiles.isEmpty()) {
+                progressStore.clearForTarget(UploadProgressCheckpoint.DEST_CLOUD, label, cleanRoot)
+                refreshCheckpoint(proj, cleanRoot)
+                statusText = "✅ المشروع مطابق تماماً للملفات المحددة."
+                appendLog("ok", statusText)
+            } else if (allBrandNew && skippedByCp == 0) {
+                executeCloudChunkedUpload(cfg, proj, remaining, emptyList(), cleanRoot)
+            } else {
+                mirrorDeleteExtra = false
+                pendingSync = PendingCloudSync(
+                    allEntries = remaining,
+                    skippedFromCheckpoint = skippedByCp,
+                    diff = diff,
+                    rootPrefix = cleanRoot,
+                )
+            }
+        } catch (err: Exception) {
+            errorText = err.message ?: "تعذّر مقارنة الملفات"
+            appendLog("err", "❌ ${errorText.orEmpty()}")
+        } finally {
+            busy = false
+        }
+    }
+
+    val pickFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty() && !busy) {
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    GitFlashDocumentHelper.readMultipleDocuments(context, uris)
+                }
+                preparePickedFiles(picked)
+            }
+        }
+    }
+
+    val pickFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri: Uri? ->
+        if (treeUri != null && !busy) {
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            treeUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    GitFlashDocumentHelper.readDocumentTree(context, treeUri, stripRoot)
+                }
+                preparePickedFiles(picked)
+            }
         }
     }
 
@@ -172,6 +574,10 @@ fun GitFlashCloudPanel(
         if (savedKey.isNotBlank()) {
             cloudKey = savedKey
         }
+    }
+
+    LaunchedEffect(rootPath, selectedProject?.id) {
+        refreshCheckpoint(selectedProject, rootPath)
     }
 
     val filteredProjects = remember(projects, projectQuery) {
@@ -187,8 +593,21 @@ fun GitFlashCloudPanel(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 28.dp),
     ) {
+        checkpoint?.let { cp ->
+            item {
+                GitFlashCheckpointBanner(
+                    checkpoint = cp,
+                    onClear = {
+                        progressStore.clear(cp.id)
+                        checkpoint = null
+                        appendLog("info", "🗑 تم مسح سجل التقدم المحفوظ")
+                    },
+                )
+            }
+        }
+
         if (errorText != null || statusText.isNotBlank()) {
             item {
                 val isErr = errorText != null
@@ -208,16 +627,23 @@ fun GitFlashCloudPanel(
             }
         }
 
-        if (busy) {
+        if (uploading) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AlaisaiPanel(contentPadding = 10.dp) {
                     LinearProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         color = g.accent,
                     )
+                    if (progressLabel.isNotBlank()) {
+                        Text(
+                            text = progressLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = AlaisaiMonoFontFamily),
+                            color = g.muted,
+                        )
+                    }
                     AlaisaiPillButton(
-                        text = tr("⏹ إيقاف الرفع"),
+                        text = tr("⏹ إيقاف بعد الدفعة الحالية"),
                         onClick = { cancelFlag.set(true) },
                         containerColor = g.dangerBtn,
                         contentColor = g.toolbarInk,
@@ -232,7 +658,7 @@ fun GitFlashCloudPanel(
         item {
             AlaisaiPanel(contentPadding = 12.dp) {
                 Text(
-                    text = tr("☁️ اتصال سحابة العيسائي"),
+                    text = tr("☁️ اتصال العيسائي كلاود (مباشر)"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = g.text,
                 )
@@ -246,7 +672,7 @@ fun GitFlashCloudPanel(
                     AlaisaiFieldInput(
                         value = cloudKey,
                         onValueChange = { cloudKey = it },
-                        placeholder = tr("مفتاح سحابة العيسائي (alc_…)"),
+                        placeholder = tr("مفتاح الدفع (alc_…)"),
                         visualTransformation = PasswordVisualTransformation(),
                     )
                     Text(
@@ -271,26 +697,10 @@ fun GitFlashCloudPanel(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Checkbox(
-                            checked = publishAfterUpload,
-                            onCheckedChange = { publishAfterUpload = it },
-                        )
-                        Text(
-                            text = tr("نشر تلقائي وفحص المراجع بعد الرفع"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = g.text,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AlaisaiPillButton(
-                            text = tr("↻ تحديث المشاريع"),
+                            text = tr("↻ مشاريعي"),
                             enabled = !busy,
                             onClick = { scope.launch { connect(activeCfg.url, activeCfg.key) } },
                             modifier = Modifier.weight(1f),
@@ -303,40 +713,12 @@ fun GitFlashCloudPanel(
                                 projects = emptyList()
                                 selectedProject = null
                                 manifest = emptyList()
+                                selectedPaths = emptySet()
                                 statusText = ""
                                 errorText = null
                                 downloadLinkText = null
+                                checkpoint = null
                             },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "${tr("التوازي")}: $concurrency",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = g.muted,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AlaisaiPillButton(
-                            text = "4",
-                            onClick = { concurrency = 4 },
-                            containerColor = if (concurrency == 4) g.accent else g.glass,
-                            contentColor = if (concurrency == 4) g.accentInk else g.text,
-                        )
-                        AlaisaiPillButton(
-                            text = "8",
-                            onClick = { concurrency = 8 },
-                            containerColor = if (concurrency == 8) g.accent else g.glass,
-                            contentColor = if (concurrency == 8) g.accentInk else g.text,
-                        )
-                        AlaisaiPillButton(
-                            text = "16",
-                            onClick = { concurrency = 16 },
-                            containerColor = if (concurrency == 16) g.accent else g.glass,
-                            contentColor = if (concurrency == 16) g.accentInk else g.text,
                         )
                     }
                 }
@@ -345,7 +727,7 @@ fun GitFlashCloudPanel(
 
         val activeCfg = connectedConfig
         if (activeCfg != null) {
-            // 2. Projects Card (list, search, create)
+            // 2. Projects Card
             item {
                 AlaisaiPanel(contentPadding = 12.dp) {
                     Row(
@@ -432,13 +814,13 @@ fun GitFlashCloudPanel(
                 }
             }
 
-            // 3. Selected Project Actions & Manifest
+            // 3. Upload & Chunked Progress Card
             val curProj = selectedProject
             if (curProj != null) {
                 item {
                     AlaisaiPanel(contentPadding = 12.dp) {
                         Text(
-                            text = "${tr("⚡ عمليات المشروع")}: ${curProj.name}",
+                            text = "${tr("⬆ رفع بالدفعات مع حفظ التقدم")}: ${curProj.name}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = g.text,
                         )
@@ -446,21 +828,134 @@ fun GitFlashCloudPanel(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tr("مسار الجذر (اختياري)"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                AlaisaiFieldInput(
+                                    value = rootPath,
+                                    onValueChange = { rootPath = it },
+                                    placeholder = "src/components",
+                                )
+                            }
+                            Column(modifier = Modifier.weight(0.75f)) {
+                                Text(tr("حجم الدفعة"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                AlaisaiFieldInput(
+                                    value = chunkInput,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }.take(2)
+                                        chunkInput = digits
+                                        digits.toIntOrNull()?.let { n ->
+                                            chunkSize = n.coerceIn(1, AlaisaiCloudGitFlashEngine.MAX_CHUNK_SIZE)
+                                        }
+                                    },
+                                    placeholder = "15",
+                                )
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(10, 15, 20, 30).forEach { preset ->
+                                val selected = chunkSize == preset
+                                AlaisaiPillButton(
+                                    text = "$preset",
+                                    onClick = {
+                                        chunkSize = preset
+                                        chunkInput = preset.toString()
+                                    },
+                                    containerColor = if (selected) g.accent else g.glass,
+                                    contentColor = if (selected) g.accentInk else g.text,
+                                    borderColor = if (selected) g.accent else g.border,
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { stripRoot = !stripRoot },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = stripRoot, onCheckedChange = { stripRoot = it })
+                            Text(
+                                text = tr("تجاهل اسم المجلد الرئيسي عند الرفع"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { publishAfterUpload = !publishAfterUpload },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = publishAfterUpload, onCheckedChange = { publishAfterUpload = it })
+                            Text(
+                                text = tr("نشر الموقع تلقائياً وفحص المراجع بعد الرفع"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             AlaisaiPillButton(
-                                text = tr("⬆ رفع ملف"),
+                                text = tr("📄 ملفات"),
+                                enabled = !busy,
+                                onClick = { pickFilesLauncher.launch(arrayOf("*/*")) },
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                            )
+                            AlaisaiPillButton(
+                                text = tr("📁 مجلد"),
+                                enabled = !busy,
+                                onClick = { pickFolderLauncher.launch(null) },
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                            )
+                            AlaisaiPillButton(
+                                text = tr("+ ملف نصي"),
                                 enabled = !busy,
                                 onClick = {
                                     uploadPath = ""
                                     uploadContent = ""
                                     showUploadFileDialog = true
                                 },
-                                containerColor = g.accent,
-                                contentColor = g.accentInk,
-                                borderColor = g.accent,
-                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Text(
+                            text = tr("يُحفظ التقدم تلقائياً بعد كل دفعة بحيث تبقى الملفات المرفوعة محفوظة عند انقطاع الشبكة."),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.muted,
+                        )
+                    }
+                }
+
+                // 4. Project Actions & Manifest Tree Card
+                item {
+                    AlaisaiPanel(contentPadding = 12.dp) {
+                        Text(
+                            text = "${tr("📂 ملفات المشروع")} (${manifest.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            AlaisaiPillButton(
+                                text = tr("↻ تحديث"),
+                                enabled = !busy,
+                                onClick = { scope.launch { loadProjectManifest(activeCfg, curProj) } },
                             )
                             AlaisaiPillButton(
-                                text = tr("🚀 نشر وفحص"),
+                                text = tr("🚀 نشر"),
                                 enabled = !busy,
                                 onClick = {
                                     scope.launch {
@@ -469,29 +964,51 @@ fun GitFlashCloudPanel(
                                         try {
                                             val pub = engine.publishProject(activeCfg, curProj.id, curProj.slug)
                                             statusText = "🌐 ${pub.url}"
-                                            appendLog("🚀", pub.url)
+                                            appendLog("ok", "🚀 ${pub.url}")
                                             if (pub.missingAfterCheck.isEmpty()) {
-                                                appendLog("✅", "كل الملفات المرجعية موجودة")
+                                                appendLog("ok", "🩺 الفحص: كل الملفات المرجعية موجودة")
                                             } else {
-                                                appendLog("⚠️", "ملفات ناقصة: ${pub.missingAfterCheck.size}")
+                                                appendLog("warn", "🩺 مراجع ناقصة: ${pub.missingAfterCheck.size}")
                                             }
                                         } catch (err: Exception) {
                                             errorText = err.message ?: "فشل النشر"
-                                            appendLog("❌", errorText.orEmpty())
+                                            appendLog("err", "❌ ${errorText.orEmpty()}")
                                         } finally {
                                             busy = false
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f),
                             )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
                             AlaisaiPillButton(
-                                text = tr("⬇ رابط ZIP"),
+                                text = tr("🩺 فحص الموقع"),
+                                enabled = !busy,
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        errorText = null
+                                        try {
+                                            val missing = engine.checkProject(activeCfg, curProj.id)
+                                            if (missing.isEmpty()) {
+                                                statusText = "🩺 الفحص سليم: لا توجد ملفات ناقصة."
+                                                appendLog("ok", statusText)
+                                            } else {
+                                                statusText = "🩺 توجد ${missing.size} مراجع ناقصة."
+                                                appendLog("warn", statusText)
+                                                missing.take(10).forEach { m ->
+                                                    appendLog("warn", "   ${m.path} ← ${m.from}")
+                                                }
+                                            }
+                                        } catch (err: Exception) {
+                                            errorText = err.message ?: "تعذّر الفحص"
+                                            appendLog("err", "❌ ${errorText.orEmpty()}")
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                },
+                            )
+                            AlaisaiPillButton(
+                                text = tr("⬇ تنزيل ZIP"),
                                 enabled = !busy,
                                 onClick = {
                                     scope.launch {
@@ -502,23 +1019,41 @@ fun GitFlashCloudPanel(
                                             downloadLinkText = dl.downloadUrl
                                             clipboard.setText(AnnotatedString(dl.downloadUrl))
                                             statusText = "⬇ ${dl.name} (${dl.fileCount})"
-                                            appendLog("⬇", "تم نسخ رابط التنزيل: ${dl.name}")
+                                            appendLog("ok", "⬇ تم نسخ رابط التنزيل: ${dl.name}")
+                                            if (SafeUrlHelper.isSafeHttpsUrl(dl.downloadUrl)) {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dl.downloadUrl)))
+                                                }
+                                            }
                                         } catch (err: Exception) {
                                             errorText = err.message ?: "تعذّر إنشاء رابط ZIP"
-                                            appendLog("❌", errorText.orEmpty())
+                                            appendLog("err", "❌ ${errorText.orEmpty()}")
                                         } finally {
                                             busy = false
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f),
                             )
                             AlaisaiPillButton(
-                                text = tr("↻ تحديث الملفات"),
-                                enabled = !busy,
-                                onClick = { scope.launch { loadProjectManifest(activeCfg, curProj) } },
-                                modifier = Modifier.weight(1f),
+                                text = tr("☑ تحديد الكل"),
+                                enabled = filteredManifest.isNotEmpty(),
+                                onClick = { selectedPaths = filteredManifest.map { it.path }.toSet() },
                             )
+                            AlaisaiPillButton(
+                                text = tr("☐ مسح التحديد"),
+                                enabled = selectedPaths.isNotEmpty(),
+                                onClick = { selectedPaths = emptySet() },
+                            )
+                            if (selectedPaths.isNotEmpty()) {
+                                AlaisaiPillButton(
+                                    text = "${tr("🗑 حذف المحدد")} (${selectedPaths.size})",
+                                    enabled = !busy,
+                                    onClick = { showBatchDeleteConfirm = true },
+                                    containerColor = g.dangerBtn,
+                                    contentColor = g.toolbarInk,
+                                    borderColor = g.dangerBtn,
+                                )
+                            }
                         }
                         val dlUrl = downloadLinkText
                         if (!dlUrl.isNullOrBlank()) {
@@ -541,14 +1076,21 @@ fun GitFlashCloudPanel(
                                 color = g.muted,
                             )
                         } else {
-                            filteredManifest.take(60).forEach { file ->
+                            filteredManifest.take(80).forEach { file ->
+                                val isChecked = file.path in selectedPaths
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 3.dp),
+                                        .padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { checked ->
+                                            selectedPaths = if (checked) selectedPaths + file.path else selectedPaths - file.path
+                                        },
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = file.path,
@@ -574,11 +1116,11 @@ fun GitFlashCloudPanel(
                                                 errorText = null
                                                 try {
                                                     engine.deleteMany(activeCfg, curProj.id, listOf(file.path))
-                                                    appendLog("🗑", file.path)
+                                                    appendLog("ok", "🗑 حُذف ${file.path}")
                                                     loadProjectManifest(activeCfg, curProj)
                                                 } catch (err: Exception) {
                                                     errorText = err.message ?: "تعذّر الحذف"
-                                                    appendLog("❌", errorText.orEmpty())
+                                                    appendLog("err", "❌ ${errorText.orEmpty()}")
                                                 } finally {
                                                     busy = false
                                                 }
@@ -590,9 +1132,9 @@ fun GitFlashCloudPanel(
                                     )
                                 }
                             }
-                            if (filteredManifest.size > 60) {
+                            if (filteredManifest.size > 80) {
                                 Text(
-                                    text = "+ ${filteredManifest.size - 60}",
+                                    text = "+ ${filteredManifest.size - 80}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = g.muted,
                                 )
@@ -603,48 +1145,29 @@ fun GitFlashCloudPanel(
             }
         }
 
-        // 4. Activity Log
-        if (logs.isNotEmpty()) {
-            item {
-                AlaisaiPanel(contentPadding = 10.dp) {
-                    Text(
-                        text = tr("سجل العمليات"),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        logs.takeLast(12).forEach { line ->
-                            Text(
-                                text = line,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = AlaisaiMonoFontFamily),
-                                color = g.muted,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
+        // 5. Colored Monospace Log Console
+        item {
+            GitFlashLogConsole(
+                logs = logs,
+                onClear = { logs.clear() },
+            )
         }
     }
 
     // Create Project Dialog
     val createCfg = connectedConfig
     if (showCreateProjectDialog && createCfg != null) {
-        val activeCfg = createCfg
         Dialog(
             onDismissRequest = { showCreateProjectDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showCreateProjectDialog = false }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
@@ -674,14 +1197,14 @@ fun GitFlashCloudPanel(
                                     busy = true
                                     errorText = null
                                     try {
-                                        val created = engine.createProject(activeCfg, targetName)
+                                        val created = engine.createProject(createCfg, targetName)
                                         projects = (projects + created).distinctBy { it.id }
                                         selectedProject = created
-                                        appendLog("🆕", created.name)
-                                        loadProjectManifest(activeCfg, created)
+                                        appendLog("ok", "🆕 ${created.name}")
+                                        loadProjectManifest(createCfg, created)
                                     } catch (err: Exception) {
                                         errorText = err.message ?: "تعذّر إنشاء المشروع"
-                                        appendLog("❌", errorText.orEmpty())
+                                        appendLog("err", "❌ ${errorText.orEmpty()}")
                                     } finally {
                                         busy = false
                                     }
@@ -699,18 +1222,21 @@ fun GitFlashCloudPanel(
         }
     }
 
-    // Upload File Dialog with Hash Diff check
+    // Create Single Text File Dialog
     val uploadCfg = connectedConfig
     val uploadProj = selectedProject
     if (showUploadFileDialog && uploadCfg != null && uploadProj != null) {
         Dialog(
             onDismissRequest = { showUploadFileDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .clickable { showUploadFileDialog = false }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
@@ -732,6 +1258,7 @@ fun GitFlashCloudPanel(
                         placeholder = tr("محتوى الملف النصي…"),
                         singleLine = false,
                         minLines = 5,
+                        modifier = Modifier.heightIn(max = 220.dp),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -743,13 +1270,10 @@ fun GitFlashCloudPanel(
                             onClick = {
                                 val cleanPath = uploadPath.trim()
                                 val rawBytes = uploadContent.toByteArray(Charsets.UTF_8)
-                                val diff = AlaisaiCloudGitFlashEngine.compareManifest(
-                                    localFiles = listOf(CloudLocalFileEntry(cleanPath, rawBytes)),
-                                    remoteFiles = manifest,
-                                )
-                                pendingUploadBytes = rawBytes
-                                pendingDiff = diff
                                 showUploadFileDialog = false
+                                scope.launch {
+                                    preparePickedFiles(listOf(GitFlashPickedFile(cleanPath, rawBytes)))
+                                }
                             },
                             containerColor = g.accent,
                             contentColor = g.accentInk,
@@ -763,90 +1287,144 @@ fun GitFlashCloudPanel(
         }
     }
 
-    // Hash-Diff Confirmation Dialog
-    val diffState = pendingDiff
-    val bytesState = pendingUploadBytes
-    val diffCfg = connectedConfig
-    val diffProj = selectedProject
-    if (diffState != null && bytesState != null && diffCfg != null && diffProj != null) {
-        val activeCfg = diffCfg
-        val curProj = diffProj
-        val targetPath = uploadPath.trim()
+    // Batch Delete Confirm Dialog
+    val delCfg = connectedConfig
+    val delProj = selectedProject
+    if (showBatchDeleteConfirm && delCfg != null && delProj != null && selectedPaths.isNotEmpty()) {
         Dialog(
-            onDismissRequest = { pendingDiff = null; pendingUploadBytes = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .clickable { pendingDiff = null; pendingUploadBytes = null }
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { showBatchDeleteConfirm = false }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
                     Text(
-                        text = tr("🔍 نتيجة مطابقة البصمة (SHA-1)"),
+                        text = "${tr("تأكيد حذف المحدد")} (${selectedPaths.size})",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
+                        color = g.danger,
                     )
                     Text(
-                        text = "${tr("جديد")}: ${diffState.newFiles.size} • ${tr("مختلف")}: ${diffState.changedFiles.size} • ${tr("مطابق")}: ${diffState.sameFiles.size}",
+                        text = tr("سيُحذف كل عنصر محدد من مشروع العيسائي كلاود. أعد النشر ليظهر التغيير للعامة."),
                         style = MaterialTheme.typography.bodySmall,
                         color = g.text,
                     )
-                    val stoppedLabel = tr("تم الإيقاف")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AlaisaiPillButton(
-                            text = tr("متابعة الرفع"),
+                            text = tr("تأكيد الحذف"),
                             enabled = !busy,
                             onClick = {
-                                pendingDiff = null
-                                pendingUploadBytes = null
-                                cancelFlag.set(false)
-                                progress = 0f
+                                val paths = selectedPaths.toList()
+                                showBatchDeleteConfirm = false
                                 scope.launch {
                                     busy = true
                                     errorText = null
                                     try {
-                                        val res = engine.uploadFilesParallel(
-                                            cfg = activeCfg,
-                                            projectId = curProj.id,
-                                            files = listOf(
-                                                CloudUploadFileEntry(
-                                                    path = targetPath,
-                                                    contentBase64 = AlaisaiCloudGitFlashEngine.encodeBase64(bytesState),
-                                                    rawSizeBytes = bytesState.size.toLong(),
-                                                ),
-                                            ),
-                                            concurrency = concurrency,
-                                            isCancelled = cancelFlag,
-                                            onProgress = { d, total ->
-                                                progress = if (total > 0) d.toFloat() / total else 1f
-                                            },
-                                        )
-                                        if (res.cancelled) {
-                                            statusText = stoppedLabel
-                                            appendLog("⏹", "تم إيقاف الرفع")
-                                        } else {
-                                            statusText = "✅ ${res.savedCount}"
-                                            appendLog("✅", "تم رفع $targetPath")
-                                            if (publishAfterUpload && res.savedCount > 0) {
-                                                val pub = engine.publishProject(activeCfg, curProj.id, curProj.slug)
-                                                appendLog("🚀", pub.url)
-                                            }
-                                            loadProjectManifest(activeCfg, curProj)
-                                        }
+                                        val count = engine.deleteMany(delCfg, delProj.id, paths)
+                                        appendLog("ok", "🗑 حُذف $count عنصر من المشروع")
+                                        loadProjectManifest(delCfg, delProj)
                                     } catch (err: Exception) {
-                                        errorText = err.message ?: "تعذّر الرفع"
-                                        appendLog("❌", errorText.orEmpty())
+                                        errorText = err.message ?: "تعذّر الحذف"
+                                        appendLog("err", "❌ ${errorText.orEmpty()}")
                                     } finally {
                                         busy = false
-                                        progress = 0f
                                     }
+                                }
+                            },
+                            containerColor = g.dangerBtn,
+                            contentColor = g.toolbarInk,
+                            borderColor = g.dangerBtn,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(text = tr("إلغاء"), onClick = { showBatchDeleteConfirm = false })
+                    }
+                }
+            }
+        }
+    }
+
+    // Diff / Sync Preview Dialog
+    val syncState = pendingSync
+    val syncCfg = connectedConfig
+    val syncProj = selectedProject
+    if (syncState != null && syncCfg != null && syncProj != null) {
+        val deltaPaths = remember(syncState) {
+            (syncState.diff.newFiles + syncState.diff.changedFiles).map { it.path }.toSet()
+        }
+        Dialog(
+            onDismissRequest = { pendingSync = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(g.dialogScrim)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .clickable { pendingSync = null }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                    Text(
+                        text = tr("🔍 نتيجة المطابقة مع العيسائي كلاود"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = g.text,
+                    )
+                    Text(
+                        text = "${tr("جديد")}: ${syncState.diff.newFiles.size} • ${tr("مختلف")}: ${syncState.diff.changedFiles.size} • ${tr("مطابق")}: ${syncState.diff.sameFiles.size} • ${tr("زائد")}: ${syncState.diff.extraFiles.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = g.text,
+                    )
+                    if (syncState.skippedFromCheckpoint > 0) {
+                        Text(
+                            text = "${tr("♻️ مستثنى تلقائياً من سجل التقدم المحفوظ:")} ${syncState.skippedFromCheckpoint}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.accent,
+                        )
+                    }
+                    if (syncState.diff.extraFiles.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { mirrorDeleteExtra = !mirrorDeleteExtra },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = mirrorDeleteExtra, onCheckedChange = { mirrorDeleteExtra = it })
+                            Text(
+                                text = tr("حذف الملفات الزائدة من المشروع ليصبح مطابقاً تماماً"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AlaisaiPillButton(
+                            text = "${tr("رفع الجديد والمختلف")} (${deltaPaths.size})",
+                            enabled = !busy && (deltaPaths.isNotEmpty() || (mirrorDeleteExtra && syncState.diff.extraFiles.isNotEmpty())),
+                            onClick = {
+                                val toSend = syncState.allEntries.filter { it.relativePath in deltaPaths }
+                                val toDel = if (mirrorDeleteExtra) syncState.diff.extraFiles.map { it.path } else emptyList()
+                                val targetRoot = syncState.rootPrefix
+                                pendingSync = null
+                                scope.launch {
+                                    executeCloudChunkedUpload(syncCfg, syncProj, toSend, toDel, targetRoot)
                                 }
                             },
                             containerColor = g.accent,
@@ -855,10 +1433,24 @@ fun GitFlashCloudPanel(
                             modifier = Modifier.weight(1f),
                         )
                         AlaisaiPillButton(
-                            text = tr("إلغاء"),
-                            onClick = { pendingDiff = null; pendingUploadBytes = null },
+                            text = "${tr("رفع الكل")} (${syncState.allEntries.size})",
+                            enabled = !busy,
+                            onClick = {
+                                val toSend = syncState.allEntries
+                                val toDel = if (mirrorDeleteExtra) syncState.diff.extraFiles.map { it.path } else emptyList()
+                                val targetRoot = syncState.rootPrefix
+                                pendingSync = null
+                                scope.launch {
+                                    executeCloudChunkedUpload(syncCfg, syncProj, toSend, toDel, targetRoot)
+                                }
+                            },
                         )
                     }
+                    AlaisaiPillButton(
+                        text = tr("إلغاء"),
+                        onClick = { pendingSync = null },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

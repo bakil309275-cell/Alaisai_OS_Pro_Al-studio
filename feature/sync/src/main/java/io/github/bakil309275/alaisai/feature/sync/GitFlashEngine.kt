@@ -1,6 +1,11 @@
 package io.github.bakil309275.alaisai.feature.sync
 
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -66,6 +71,18 @@ data class GitFlashCommitResult(
     val committed: Boolean,
     val commitSha: String? = null,
     val skippedGithubPaths: List<String> = emptyList(),
+)
+
+data class GitFlashChunkedResult(
+    val committedChunks: Int,
+    val totalChunks: Int,
+    val committedFiles: Int,
+    val totalFiles: Int,
+    val lastCommitSha: String? = null,
+    val skippedGithubPaths: List<String> = emptyList(),
+    val cancelled: Boolean = false,
+    val failedAtChunk: Int? = null,
+    val errorMessage: String? = null,
 )
 
 sealed interface GitFlashBlobPreview {
@@ -146,6 +163,48 @@ class GitFlashEngine(
             return "تحقق من اسم المالك والمستودع والفرع والرمز"
         }
         return null
+    }
+
+    /**
+     * Verifies repository access (`GET /repos/{owner}/{repo}`).
+     */
+    suspend fun checkRepo(ref: GitFlashRepoRef, token: String): Boolean {
+        val base = GitHubApiSupport.repoBasePath(ref.owner, ref.repo)
+        val res = GitHubApiSupport.callGitHub(transport = transport, token = token, path = base)
+        if (!res.isSuccessful) {
+            throw SyncException("http", "GitHub أعاد الخطأ ${res.statusCode}", res.statusCode)
+        }
+        return true
+    }
+
+    /**
+     * Creates a new repository for the authenticated user (`POST /user/repos`).
+     */
+    suspend fun createRepo(
+        repoName: String,
+        token: String,
+        privateRepo: Boolean = true,
+    ): Boolean {
+        val clean = repoName.trim()
+        if (!REPO_OWNER_RE.matches(clean)) {
+            throw SyncException("repo", "اسم المستودع غير صالح")
+        }
+        val body = buildJsonObject {
+            put("name", JsonPrimitive(clean))
+            put("private", JsonPrimitive(privateRepo))
+            put("auto_init", JsonPrimitive(true))
+        }.toString()
+        val res = GitHubApiSupport.callGitHub(
+            transport = transport,
+            token = token,
+            path = "/user/repos",
+            method = "POST",
+            body = body,
+        )
+        if (!res.isSuccessful) {
+            throw SyncException("http", "GitHub أعاد الخطأ ${res.statusCode}", res.statusCode)
+        }
+        return true
     }
 
     /**
@@ -250,35 +309,183 @@ class GitFlashEngine(
         }
 
         val base = GitHubApiSupport.repoBasePath(ref.owner, ref.repo)
-        val resolvedEntries = ArrayList<GitFlashCommitEntry>(entries.size)
         val totalUploads = entries.count { it.base64Content != null }
-        var uploaded = 0
+        val resolvedEntries = uploadBlobsParallel(
+            base = base,
+            token = token,
+            entries = entries,
+            concurrency = DEFAULT_CONCURRENCY,
+            onProgress = { done -> onProgress(done, totalUploads) },
+        )
 
+        return commitResolvedEntries(
+            base = base,
+            branch = ref.branch,
+            token = token,
+            initialEntries = resolvedEntries,
+            message = message,
+        )
+    }
+
+    /**
+     * Uploads and commits [entries] **incrementally** in chunks of [chunkSize] (default `15`, clamped `1..30`)
+     * so every batch is safely persisted on GitHub immediately after uploading.
+     *
+     * If network/quota/data fails on chunk `k`, all chunks `1..k-1` remain permanently committed on GitHub.
+     */
+    suspend fun commitInChunks(
+        ref: GitFlashRepoRef,
+        token: String,
+        entries: List<GitFlashCommitEntry>,
+        message: String,
+        chunkSize: Int = DEFAULT_CONCURRENCY,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (doneFiles: Int, totalFiles: Int, chunkIndex: Int, totalChunks: Int) -> Unit = { _, _, _, _ -> },
+        onChunkCommitted: (chunkIndex: Int, totalChunks: Int, chunkFiles: Int, commitSha: String?) -> Unit = { _, _, _, _ -> },
+        onChunkPathsCommitted: (chunkIndex: Int, totalChunks: Int, paths: List<String>, commitSha: String?) -> Unit = { _, _, _, _ -> },
+    ): GitFlashChunkedResult {
+        if (entries.isEmpty()) {
+            return GitFlashChunkedResult(
+                committedChunks = 0,
+                totalChunks = 0,
+                committedFiles = 0,
+                totalFiles = 0,
+            )
+        }
         for (entry in entries) {
-            if (entry.base64Content != null) {
-                val blobRes = GitHubApiSupport.callGitHub(
-                    transport = transport,
-                    token = token,
-                    path = "$base/git/blobs",
-                    method = "POST",
-                    body = json.encodeToString(BlobCreateRequest(content = entry.base64Content, encoding = "base64")),
-                )
-                if (!blobRes.isSuccessful) {
-                    throw SyncException("http", "GitHub أعاد الخطأ ${blobRes.statusCode}", blobRes.statusCode)
-                }
-                val blobSha = json.decodeFromString(BlobContentResponse.serializer(), blobRes.body).sha
-                resolvedEntries.add(GitFlashCommitEntry(path = entry.path, sha = blobSha))
-                onProgress(++uploaded, totalUploads)
-            } else {
-                resolvedEntries.add(entry)
+            if (!isValidRepoPath(entry.path)) {
+                throw SyncException("path", "مسار غير صالح: ${entry.path}")
             }
         }
 
-        var workingEntries: List<GitFlashCommitEntry> = resolvedEntries
+        val safeChunk = chunkSize.coerceIn(MIN_CONCURRENCY, MAX_CONCURRENCY)
+        val chunks = entries.chunked(safeChunk)
+        val totalChunks = chunks.size
+        val base = GitHubApiSupport.repoBasePath(ref.owner, ref.repo)
+        val allSkippedGithub = mutableListOf<String>()
+        var committedChunks = 0
+        var committedFiles = 0
+        var lastCommitSha: String? = null
+
+        for ((index, chunk) in chunks.withIndex()) {
+            val chunkNo = index + 1
+            if (isCancelled()) {
+                return GitFlashChunkedResult(
+                    committedChunks = committedChunks,
+                    totalChunks = totalChunks,
+                    committedFiles = committedFiles,
+                    totalFiles = entries.size,
+                    lastCommitSha = lastCommitSha,
+                    skippedGithubPaths = allSkippedGithub,
+                    cancelled = true,
+                )
+            }
+            try {
+                val baseDone = committedFiles
+                val resolvedChunk = uploadBlobsParallel(
+                    base = base,
+                    token = token,
+                    entries = chunk,
+                    concurrency = safeChunk,
+                    onProgress = { inChunkDone ->
+                        onProgress(baseDone + inChunkDone, entries.size, chunkNo, totalChunks)
+                    },
+                )
+                val chunkMsg = if (totalChunks == 1) {
+                    message.ifBlank { "رفع عبر GitFlash" }
+                } else {
+                    "${message.ifBlank { "رفع عبر GitFlash" }} [$chunkNo/$totalChunks]"
+                }
+                val res = commitResolvedEntries(
+                    base = base,
+                    branch = ref.branch,
+                    token = token,
+                    initialEntries = resolvedChunk,
+                    message = chunkMsg,
+                )
+                allSkippedGithub.addAll(res.skippedGithubPaths)
+                if (res.committed) {
+                    committedChunks++
+                    lastCommitSha = res.commitSha
+                }
+                committedFiles += chunk.size
+                val skippedSet = res.skippedGithubPaths.toSet()
+                val savedPaths = chunk.map { it.path }.filter { it !in skippedSet }
+                onChunkCommitted(chunkNo, totalChunks, chunk.size, res.commitSha)
+                onChunkPathsCommitted(chunkNo, totalChunks, savedPaths, res.commitSha)
+            } catch (t: Throwable) {
+                return GitFlashChunkedResult(
+                    committedChunks = committedChunks,
+                    totalChunks = totalChunks,
+                    committedFiles = committedFiles,
+                    totalFiles = entries.size,
+                    lastCommitSha = lastCommitSha,
+                    skippedGithubPaths = allSkippedGithub,
+                    failedAtChunk = chunkNo,
+                    errorMessage = t.message ?: "تعذّر تثبيت الدفعة $chunkNo/$totalChunks",
+                )
+            }
+        }
+
+        return GitFlashChunkedResult(
+            committedChunks = committedChunks,
+            totalChunks = totalChunks,
+            committedFiles = committedFiles,
+            totalFiles = entries.size,
+            lastCommitSha = lastCommitSha,
+            skippedGithubPaths = allSkippedGithub,
+        )
+    }
+
+    private suspend fun uploadBlobsParallel(
+        base: String,
+        token: String,
+        entries: List<GitFlashCommitEntry>,
+        concurrency: Int,
+        onProgress: (done: Int) -> Unit,
+    ): List<GitFlashCommitEntry> = coroutineScope {
+        val sem = Semaphore(concurrency.coerceIn(MIN_CONCURRENCY, MAX_CONCURRENCY))
+        val counter = java.util.concurrent.atomic.AtomicInteger(0)
+        entries.map { entry ->
+            async {
+                if (entry.base64Content == null) {
+                    onProgress(counter.incrementAndGet())
+                    entry
+                } else {
+                    sem.withPermit {
+                        val blobRes = GitHubApiSupport.callGitHub(
+                            transport = transport,
+                            token = token,
+                            path = "$base/git/blobs",
+                            method = "POST",
+                            body = json.encodeToString(
+                                BlobCreateRequest(content = entry.base64Content, encoding = "base64"),
+                            ),
+                        )
+                        if (!blobRes.isSuccessful) {
+                            throw SyncException("http", "GitHub أعاد الخطأ ${blobRes.statusCode}", blobRes.statusCode)
+                        }
+                        val blobSha = json.decodeFromString(BlobContentResponse.serializer(), blobRes.body).sha
+                        onProgress(counter.incrementAndGet())
+                        GitFlashCommitEntry(path = entry.path, sha = blobSha)
+                    }
+                }
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun commitResolvedEntries(
+        base: String,
+        branch: String,
+        token: String,
+        initialEntries: List<GitFlashCommitEntry>,
+        message: String,
+    ): GitFlashCommitResult {
+        var workingEntries: List<GitFlashCommitEntry> = initialEntries
         var skippedGithub = emptyList<String>()
 
         for (attempt in 0 until MAX_COMMIT_ATTEMPTS) {
-            val head = fetchHead(base, ref.branch, token)
+            val head = fetchHead(base, branch, token)
             val treeBody = buildTreeRequestJson(baseTreeSha = head?.treeSha, entries = workingEntries)
             var treeRes = GitHubApiSupport.callGitHub(
                 transport = transport,
@@ -288,7 +495,6 @@ class GitFlashEngine(
                 body = treeBody,
             )
 
-            // Match gitflash.js behavior: if token lacks `workflow` scope, GitHub rejects `.github/` with 404.
             if (treeRes.statusCode == 404 && workingEntries.any { it.path.startsWith(".github/") }) {
                 skippedGithub = workingEntries.filter { it.path.startsWith(".github/") }.map { it.path }
                 val filtered = workingEntries.filterNot { it.path.startsWith(".github/") }
@@ -338,13 +544,13 @@ class GitFlashEngine(
                 GitHubApiSupport.callGitHub(
                     transport = transport,
                     token = token,
-                    path = "$base/git/refs/heads/${GitHubApiSupport.encodePath(ref.branch)}",
+                    path = "$base/git/refs/heads/${GitHubApiSupport.encodePath(branch)}",
                     method = "PATCH",
                     body = patchBody,
                 )
             } else {
                 val createBody = buildJsonObject {
-                    put("ref", JsonPrimitive("refs/heads/${ref.branch}"))
+                    put("ref", JsonPrimitive("refs/heads/$branch"))
                     put("sha", JsonPrimitive(newCommitSha))
                 }.toString()
                 GitHubApiSupport.callGitHub(
@@ -456,6 +662,9 @@ class GitFlashEngine(
     companion object {
         const val MAX_VIEW_BYTES = 1024 * 1024
         const val MAX_HASH_BYTES = 80 * 1024 * 1024
+        const val MIN_CONCURRENCY = 1
+        const val MAX_CONCURRENCY = 30
+        const val DEFAULT_CONCURRENCY = 15
         private const val MAX_PATH_CHARS = 250
         private const val MAX_COMMIT_ATTEMPTS = 3
 

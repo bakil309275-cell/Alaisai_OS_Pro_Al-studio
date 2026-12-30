@@ -782,46 +782,17 @@ fun AdminControlWindow(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item {
-                            AlaisaiPanel {
-                                Text(
-                                    text = tr("مستودع GitHub للمزامنة المشفّرة"),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = g.text,
-                                )
-                                Text(
-                                    text = tr("أدخل مستودعك الخاص (owner/repo) — يبقى فارغاً افتراضياً ولا يرتبط بأي مستودع خارجي."),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = g.muted,
-                                )
-                                AlaisaiFieldInput(
-                                    value = repo,
-                                    onValueChange = { repo = it },
-                                    placeholder = "owner/repo",
-                                )
-                                AlaisaiFieldInput(
-                                    value = branch,
-                                    onValueChange = { branch = it },
-                                    placeholder = tr("الفرع (main)"),
-                                )
-                                AlaisaiPillButton(
-                                    text = tr("حفظ إعدادات المستودع"),
-                                    enabled = !state.syncBusy,
-                                    onClick = { viewModel.saveSyncSettings(repo, branch) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        item {
-                            AlaisaiPanel {
+                            AlaisaiPanel(contentPadding = 14.dp) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = tr("🔐 رمز الوصول (GitHub PAT)"),
+                                        text = tr("🔄 إعدادات المزامنة المشفّرة (GitHub)"),
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = g.text,
+                                        modifier = Modifier.weight(1f),
                                     )
                                     if (state.hasGithubPat) {
                                         Text(
@@ -832,26 +803,67 @@ fun AdminControlWindow(
                                     }
                                 }
                                 Text(
-                                    text = tr("يُخزّن مشفّراً في مخزن Android Keystore + Tink فقط ولا يُرسل لأي طرف غير api.github.com."),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = tr("جميع إعدادات المزامنة (المستودع والفرع والرمز وعبارة التشفير) في نافذة واحدة. يبقى المستودع فارغاً افتراضياً ولا يرتبط بأي مستودع خارجي."),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = g.muted,
                                 )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1.35f)) {
+                                        Text(tr("المستودع (owner/repo)"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        AlaisaiFieldInput(
+                                            value = repo,
+                                            onValueChange = { repo = it },
+                                            placeholder = "owner/repo",
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(0.65f)) {
+                                        Text(tr("الفرع"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                        AlaisaiFieldInput(
+                                            value = branch,
+                                            onValueChange = { branch = it },
+                                            placeholder = "main",
+                                        )
+                                    }
+                                }
+
+                                Text(tr("🔐 رمز الوصول (GitHub PAT)"), style = MaterialTheme.typography.labelSmall, color = g.muted)
                                 AlaisaiFieldInput(
                                     value = patInput,
                                     onValueChange = { patInput = it },
-                                    placeholder = if (state.hasGithubPat) tr("استبدال الرمز...") else tr("github_pat_... أو ghp_..."),
+                                    placeholder = if (state.hasGithubPat) tr("محفوظ — اتركه فارغاً أو استبدله") else tr("github_pat_... أو ghp_..."),
                                     visualTransformation = PasswordVisualTransformation(),
                                 )
+                                Text(
+                                    text = tr("يُخزّن مشفّراً في مخزن Android Keystore + Tink فقط ولا يُرسل لأي طرف غير api.github.com."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+
+                                Text(tr("عبارة التشفير (8 أحرف فأكثر)"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                AlaisaiFieldInput(
+                                    value = syncPassphrase,
+                                    onValueChange = { syncPassphrase = it },
+                                    placeholder = tr("عبارة التشفير (تبقى في الذاكرة فقط)"),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     AlaisaiPillButton(
-                                        text = tr("حفظ الرمز"),
-                                        enabled = patInput.isNotBlank() && !state.syncBusy,
+                                        text = tr("💾 حفظ إعدادات المزامنة"),
+                                        enabled = !state.syncBusy,
                                         onClick = {
-                                            viewModel.saveGithubPat(patInput)
-                                            patInput = ""
+                                            viewModel.saveSyncSettings(repo, branch)
+                                            if (patInput.isNotBlank()) {
+                                                viewModel.saveGithubPat(patInput)
+                                                patInput = ""
+                                            }
                                         },
                                         containerColor = g.accent,
                                         contentColor = g.accentInk,
@@ -860,7 +872,7 @@ fun AdminControlWindow(
                                     )
                                     if (state.hasGithubPat) {
                                         AlaisaiPillButton(
-                                            text = tr("مسح"),
+                                            text = tr("مسح الرمز"),
                                             enabled = !state.syncBusy,
                                             onClick = { viewModel.saveGithubPat("") },
                                             containerColor = g.dangerBtn,
@@ -869,26 +881,9 @@ fun AdminControlWindow(
                                         )
                                     }
                                 }
-                            }
-                        }
-                        item {
-                            AlaisaiPanel {
-                                Text(
-                                    text = tr("مزامنة النسخة المشفّرة (alaisai-cloud v1)"),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = g.text,
-                                )
-                                Text(
-                                    text = tr("عبارة التشفير تبقى في الذاكرة فقط ولا تُحفظ على الجهاز أبداً."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = g.muted,
-                                )
-                                AlaisaiFieldInput(
-                                    value = syncPassphrase,
-                                    onValueChange = { syncPassphrase = it },
-                                    placeholder = tr("عبارة التشفير (8 أحرف فأكثر)"),
-                                    visualTransformation = PasswordVisualTransformation(),
-                                )
+
+                                HorizontalDivider(color = g.border)
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -915,6 +910,7 @@ fun AdminControlWindow(
                                     onClick = { viewModel.pullEncryptedGithubSync(syncPassphrase) },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+
                                 if (state.syncStatusText.isNotBlank()) {
                                     Text(
                                         text = state.syncStatusText,
@@ -929,67 +925,78 @@ fun AdminControlWindow(
                                         color = g.muted,
                                     )
                                 }
-                            }
-                        }
-                        if (state.pendingSyncConflict) {
-                            item {
-                                AlaisaiPanel(
-                                    backgroundColor = g.danger.copy(alpha = 0.14f),
-                                    borderColor = g.danger,
-                                ) {
-                                    Text(
-                                        text = tr("تم رصد نسخة أحدث على GitHub. هل تريد استبدالها بنسختك الحالية؟"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = g.text,
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        AlaisaiPillButton(
-                                            text = tr("استبدال بالقوة"),
-                                            enabled = SyncConfigHelper.isValidPassphraseForSync(syncPassphrase) && !state.syncBusy,
-                                            onClick = { viewModel.pushEncryptedGithubSync(syncPassphrase, force = true) },
-                                            containerColor = g.dangerBtn,
-                                            contentColor = g.toolbarInk,
-                                            borderColor = g.dangerBtn,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        AlaisaiPillButton(
-                                            text = tr("إلغاء"),
-                                            onClick = viewModel::dismissPendingRestore,
-                                        )
+
+                                if (state.pendingSyncConflict) {
+                                    Surface(
+                                        color = g.danger.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, g.danger),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = tr("تم رصد نسخة أحدث على GitHub. هل تريد استبدالها بنسختك الحالية؟"),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = g.text,
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                AlaisaiPillButton(
+                                                    text = tr("استبدال بالقوة"),
+                                                    enabled = SyncConfigHelper.isValidPassphraseForSync(syncPassphrase) && !state.syncBusy,
+                                                    onClick = { viewModel.pushEncryptedGithubSync(syncPassphrase, force = true) },
+                                                    containerColor = g.dangerBtn,
+                                                    contentColor = g.toolbarInk,
+                                                    borderColor = g.dangerBtn,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                AlaisaiPillButton(
+                                                    text = tr("إلغاء"),
+                                                    onClick = viewModel::dismissPendingRestore,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        }
-                        if (state.pendingRestoreJson != null) {
-                            item {
-                                AlaisaiPanel(
-                                    backgroundColor = g.accent.copy(alpha = 0.14f),
-                                    borderColor = g.accent,
-                                ) {
-                                    Text(
-                                        text = tr("النسخة السحابية جاهزة للاستعادة. هل تريد دمج/استعادة التطبيقات والملاحظات ومصادر التخزين؟"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = g.text,
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        AlaisaiPillButton(
-                                            text = tr("تأكيد الاستعادة"),
-                                            onClick = viewModel::confirmRestorePendingSync,
-                                            containerColor = g.accent,
-                                            contentColor = g.accentInk,
-                                            borderColor = g.accent,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        AlaisaiPillButton(
-                                            text = tr("إلغاء"),
-                                            onClick = viewModel::dismissPendingRestore,
-                                        )
+
+                                if (state.pendingRestoreJson != null) {
+                                    Surface(
+                                        color = g.accent.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, g.accent),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = tr("النسخة السحابية جاهزة للاستعادة. هل تريد دمج/استعادة التطبيقات والملاحظات ومصادر التخزين؟"),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = g.text,
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                AlaisaiPillButton(
+                                                    text = tr("تأكيد الاستعادة"),
+                                                    onClick = viewModel::confirmRestorePendingSync,
+                                                    containerColor = g.accent,
+                                                    contentColor = g.accentInk,
+                                                    borderColor = g.accent,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                AlaisaiPillButton(
+                                                    text = tr("إلغاء"),
+                                                    onClick = viewModel::dismissPendingRestore,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        }
-                        item {
-                            AlaisaiPanel {
+
+                                HorizontalDivider(color = g.border)
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1012,9 +1019,10 @@ fun AdminControlWindow(
                                         onCheckedChange = viewModel::setAutoSyncEnabled,
                                     )
                                 }
+
                                 if (state.hasOwnerKey) {
                                     AlaisaiPillButton(
-                                        text = tr("🗂 فتح GitFlash ومرآة الإضافات"),
+                                        text = tr("⚡ فتح GitFlash (مغلق افتراضياً)"),
                                         onClick = onOpenGitFlash,
                                         containerColor = g.accent,
                                         contentColor = g.accentInk,
@@ -1022,15 +1030,15 @@ fun AdminControlWindow(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
+
                                 AlaisaiPillButton(
                                     text = tr("تحديث القناة والمتجر والخادم الآن"),
                                     onClick = viewModel::refreshAllOnline,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                            }
-                        }
-                        item {
-                            AlaisaiPanel {
+
+                                HorizontalDivider(color = g.border)
+
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1061,18 +1069,20 @@ fun AdminControlWindow(
                                         color = g.text,
                                     )
                                 }
-                            }
-                        }
-                        item {
-                            AlaisaiPanel(
-                                backgroundColor = g.warn.copy(alpha = 0.12f),
-                                borderColor = g.warn.copy(alpha = 0.45f),
-                            ) {
-                                Text(
-                                    text = tr("ملفات الإضافات داخل addons/ تُنشر كنص عادي غير مشفّر، بينما تبقى ملاحظاتك وبياناتك ومصادرك مشفّرة بالكامل."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = g.text,
-                                )
+
+                                Surface(
+                                    color = g.warn.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, g.warn.copy(alpha = 0.45f)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = tr("ملفات الإضافات داخل addons/ تُنشر كنص عادي غير مشفّر، بينما تبقى ملاحظاتك وبياناتك ومصادرك مشفّرة بالكامل."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.text,
+                                        modifier = Modifier.padding(10.dp),
+                                    )
+                                }
                             }
                         }
                     }

@@ -601,7 +601,7 @@ private fun FriendsAndChatTab(
             deleteMsgId?.let { idToDelete ->
                 Dialog(
                     onDismissRequest = { deleteMsgId = null },
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
                 ) {
                     Box(
                         modifier = Modifier
@@ -918,7 +918,7 @@ private fun FriendsAndChatTab(
     if (showCreateGroup) {
         Dialog(
             onDismissRequest = { showCreateGroup = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2410,7 +2410,7 @@ private fun AccountTab(
     if (showDeleteDialog) {
         Dialog(
             onDismissRequest = { showDeleteDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2568,7 +2568,7 @@ private fun EditProfileDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -2750,7 +2750,7 @@ private fun PublicProfileDialog(
     val g = LocalAlaisaiGlass.current
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -2954,7 +2954,7 @@ private fun GroupDetailDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -3243,7 +3243,7 @@ private fun ContactOwnerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier

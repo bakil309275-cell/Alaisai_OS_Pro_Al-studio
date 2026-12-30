@@ -74,6 +74,18 @@ data class CloudUploadBatchResult(
 )
 
 @Serializable
+data class CloudChunkedUploadResult(
+    val savedCount: Int,
+    val savedPaths: List<String>,
+    val skipped: List<CloudUploadSkippedItem>,
+    val completedChunks: Int,
+    val totalChunks: Int,
+    val cancelled: Boolean = false,
+    val failedAtChunk: Int? = null,
+    val errorMessage: String? = null,
+)
+
+@Serializable
 data class CloudMissingRefItem(
     val path: String,
     val from: String = "",
@@ -307,6 +319,157 @@ class AlaisaiCloudGitFlashEngine(
         )
     }
 
+    /**
+     * Uploads [files] to Alaisai Cloud in bounded batches (`chunkSize` files and <= 6 MB encoded payload)
+     * with automatic retry on transient failures and an [onBatchSaved] callback invoked **immediately**
+     * after each batch succeeds so callers can persist progress checkpoints for resuming later.
+     */
+    suspend fun uploadFilesInChunks(
+        cfg: CloudGitFlashConfig,
+        projectId: String,
+        files: List<CloudUploadFileEntry>,
+        chunkSize: Int = DEFAULT_CHUNK_SIZE,
+        maxBatchBytes: Int = MAX_BATCH_BYTES,
+        isCancelled: AtomicBoolean = AtomicBoolean(false),
+        onProgress: (doneFiles: Int, totalFiles: Int, chunkIndex: Int, totalChunks: Int) -> Unit = { _, _, _, _ -> },
+        onBatchSaved: (
+            chunkIndex: Int,
+            totalChunks: Int,
+            savedPaths: List<String>,
+            skippedItems: List<CloudUploadSkippedItem>,
+        ) -> Unit = { _, _, _, _ -> },
+    ): CloudChunkedUploadResult {
+        val clean = normalizeAndValidate(cfg)
+        val pid = projectId.trim()
+        if (pid.isEmpty()) throw SyncException("invalid_project", "معرّف المشروع فارغ")
+        if (files.isEmpty()) {
+            return CloudChunkedUploadResult(
+                savedCount = 0,
+                savedPaths = emptyList(),
+                skipped = emptyList(),
+                completedChunks = 0,
+                totalChunks = 0,
+            )
+        }
+        val bad = files.firstOrNull { !isValidCloudPath(it.path) }
+        if (bad != null) {
+            throw SyncException("invalid_path", "مسار غير صالح: ${bad.path}")
+        }
+
+        val safeChunk = chunkSize.coerceIn(1, MAX_CHUNK_SIZE)
+        val safeMaxBytes = maxBatchBytes.coerceAtLeast(1)
+        val batches = mutableListOf<List<CloudUploadFileEntry>>()
+        var current = mutableListOf<CloudUploadFileEntry>()
+        var currentBytes = 0
+        for (entry in files) {
+            val entryBytes = entry.contentBase64.length + entry.path.length + 64
+            if (current.isNotEmpty() && (current.size >= safeChunk || currentBytes + entryBytes > safeMaxBytes)) {
+                batches.add(current.toList())
+                current = mutableListOf()
+                currentBytes = 0
+            }
+            current.add(entry)
+            currentBytes += entryBytes
+        }
+        if (current.isNotEmpty()) batches.add(current.toList())
+
+        val totalChunks = batches.size
+        var doneFiles = 0
+        var savedCount = 0
+        var completedChunks = 0
+        val allSavedPaths = mutableListOf<String>()
+        val allSkipped = mutableListOf<CloudUploadSkippedItem>()
+
+        for ((index, batch) in batches.withIndex()) {
+            val chunkNo = index + 1
+            if (isCancelled.get()) {
+                return CloudChunkedUploadResult(
+                    savedCount = savedCount,
+                    savedPaths = allSavedPaths.toList(),
+                    skipped = allSkipped.toList(),
+                    completedChunks = completedChunks,
+                    totalChunks = totalChunks,
+                    cancelled = true,
+                )
+            }
+            val bodyObj = JsonObject(
+                mapOf(
+                    "files" to JsonArray(
+                        batch.map { entry ->
+                            JsonObject(
+                                mapOf(
+                                    "path" to JsonPrimitive(entry.path),
+                                    "content" to JsonPrimitive(entry.contentBase64),
+                                ),
+                            )
+                        },
+                    ),
+                ),
+            )
+            try {
+                val root = executeJson(
+                    cfg = clean,
+                    method = "POST",
+                    path = "/projects/$pid/upload-folder",
+                    bodyJson = json.encodeToString(JsonObject.serializer(), bodyObj),
+                    resilient = true,
+                    isCancelled = isCancelled,
+                )
+                val batchSkipped = mutableListOf<CloudUploadSkippedItem>()
+                val skippedArr = root?.get("skipped") as? JsonArray
+                skippedArr?.forEach { el ->
+                    val so = el as? JsonObject ?: return@forEach
+                    batchSkipped.add(
+                        CloudUploadSkippedItem(
+                            path = so["path"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                            reason = so["reason"]?.jsonPrimitive?.contentOrNull ?: "skipped",
+                        ),
+                    )
+                }
+                val skippedSet = batchSkipped.map { it.path }.toSet()
+                val batchSavedPaths = batch.map { it.path }.filter { it !in skippedSet }
+                val count = root?.get("count")?.jsonPrimitive?.intOrNull ?: batchSavedPaths.size
+                savedCount += count
+                allSavedPaths.addAll(batchSavedPaths)
+                allSkipped.addAll(batchSkipped)
+                completedChunks++
+                doneFiles += batch.size
+                onBatchSaved(chunkNo, totalChunks, batchSavedPaths, batchSkipped)
+                onProgress(doneFiles, files.size, chunkNo, totalChunks)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Exception) {
+                if (isCancelled.get()) {
+                    return CloudChunkedUploadResult(
+                        savedCount = savedCount,
+                        savedPaths = allSavedPaths.toList(),
+                        skipped = allSkipped.toList(),
+                        completedChunks = completedChunks,
+                        totalChunks = totalChunks,
+                        cancelled = true,
+                    )
+                }
+                return CloudChunkedUploadResult(
+                    savedCount = savedCount,
+                    savedPaths = allSavedPaths.toList(),
+                    skipped = allSkipped.toList(),
+                    completedChunks = completedChunks,
+                    totalChunks = totalChunks,
+                    failedAtChunk = chunkNo,
+                    errorMessage = err.message ?: "تعذّر رفع الدفعة $chunkNo/$totalChunks",
+                )
+            }
+        }
+
+        return CloudChunkedUploadResult(
+            savedCount = savedCount,
+            savedPaths = allSavedPaths.toList(),
+            skipped = allSkipped.toList(),
+            completedChunks = completedChunks,
+            totalChunks = totalChunks,
+        )
+    }
+
     suspend fun deleteMany(
         cfg: CloudGitFlashConfig,
         projectId: String,
@@ -497,6 +660,9 @@ class AlaisaiCloudGitFlashEngine(
         const val DEFAULT_CLOUD_URL = "https://alaisai-cloud.bakil309275.workers.dev"
         const val DEFAULT_CONCURRENCY = 8
         const val MAX_CONCURRENCY = 30
+        const val DEFAULT_CHUNK_SIZE = 15
+        const val MAX_CHUNK_SIZE = 40
+        const val MAX_BATCH_BYTES = 6 * 1024 * 1024
         const val MAX_PROJECT_NAME_LEN = 80
         const val MAX_PATH_LEN = 249
         const val DELETE_CHUNK_SIZE = 200

@@ -3,20 +3,16 @@ package io.github.bakil309275.alaisai.ui
 import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -146,34 +142,6 @@ fun CompatAddonSandboxView(
             .fillMaxSize()
             .background(g.panel),
     ) {
-        // Compact sandbox indicator bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(g.panel2)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = g.success.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, g.success.copy(alpha = 0.45f)),
-            ) {
-                Text(
-                    text = tr("بيئة توافق معزولة · SHA-256"),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = g.success,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                )
-            }
-            Text(
-                text = tr("دون اتصال · تخزين معزول"),
-                style = MaterialTheme.typography.labelSmall,
-                color = g.muted,
-            )
-        }
-
         Box(
             modifier = Modifier
                 .weight(1f)

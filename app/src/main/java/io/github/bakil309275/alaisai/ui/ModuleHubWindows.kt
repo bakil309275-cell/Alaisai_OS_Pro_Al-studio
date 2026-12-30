@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,13 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,7 +49,6 @@ import io.github.bakil309275.alaisai.feature.addons.AddonValidationResult
 import io.github.bakil309275.alaisai.feature.addons.AddonsModuleContract
 import io.github.bakil309275.alaisai.feature.addons.LocalAddonPackageStore
 import io.github.bakil309275.alaisai.feature.addons.ValidatedAddonPackage
-import io.github.bakil309275.alaisai.feature.compat.CompatRuntimeContract
 import io.github.bakil309275.alaisai.feature.explorer.ExplorerEntry
 import io.github.bakil309275.alaisai.feature.explorer.ExplorerFilterSort
 import io.github.bakil309275.alaisai.feature.explorer.ExplorerModuleContract
@@ -404,7 +397,7 @@ fun ExplorerWindowHost(
         val g = LocalAlaisaiGlass.current
         Dialog(
             onDismissRequest = { integrityReport = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -546,7 +539,7 @@ fun WhatsNewDialog(
     val latest = remember { AppVersionInfo.latestEntry() }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -594,7 +587,6 @@ fun WhatsNewDialog(
                     Text(
                         text = "${tr("• المستكشف:")} ${ExplorerModuleContract.STATUS}\n" +
                             "• الإضافات وSDK: ${AddonsModuleContract.STATUS} (API v${AddonsModuleContract.NATIVE_PLUGIN_SDK_API_VERSION})\n" +
-                            "• محرك التوافق المعزول: ${CompatRuntimeContract.STATUS}\n" +
                             "• المزامنة والسحابة والمرآة: ${SyncModuleContract.STATUS}",
                         style = MaterialTheme.typography.bodySmall,
                         color = g.muted,
