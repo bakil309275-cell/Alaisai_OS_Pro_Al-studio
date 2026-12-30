@@ -91,9 +91,9 @@ class UploadProgressStoreTest {
             override suspend fun execute(request: CloudHttpRequest): CloudHttpResponse {
                 callNum++
                 return if (callNum <= 2) {
-                    CloudHttpResponse(200, """{"count":10,"skipped":[]}""".toByteArray(Charsets.UTF_8))
+                    CloudHttpResponse(200, body = """{"count":10,"skipped":[]}""".toByteArray(Charsets.UTF_8))
                 } else {
-                    CloudHttpResponse(503, """{"error":"offline"}""".toByteArray(Charsets.UTF_8))
+                    CloudHttpResponse(503, body = """{"error":"offline"}""".toByteArray(Charsets.UTF_8))
                 }
             }
         }
