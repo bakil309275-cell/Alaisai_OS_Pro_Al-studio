@@ -347,7 +347,7 @@ jobs:
           done
           echo "✓ تم تشغيل وتمرير اختبارات الدفعة 10 (الأمان/التحديث/الإصدار/legacy-v1، المحادثة، المرآة) بنجاح"
 
-      - name: Verify all 40 JVM unit test suite reports exist
+      - name: Verify all 41 JVM unit test suite reports exist
         working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           for REPORT in \
@@ -390,13 +390,14 @@ jobs:
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.WebDavMockWebServerTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.AlaisaiCloudMockWebServerTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.AlaisaiCloudGitFlashEngineTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.DirectCloudUploadEngineTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.mirror.MirrorPolicyEngineTest.xml"; do
             if [ ! -f "$REPORT" ]; then
-              echo "::error::تقرير اختبار مفقود من الحزم الـ 40: $REPORT"
+              echo "::error::تقرير اختبار مفقود من الحزم الـ 41: $REPORT"
               exit 1
             fi
           done
-          echo "✓ جميع تقارير حزم الاختبار الـ 40 موجودة ومفعّلة في CI"
+          echo "✓ جميع تقارير حزم الاختبار الـ 41 موجودة ومفعّلة في CI"
 
       - name: Upload CI failure log
         if: failure()
