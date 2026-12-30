@@ -364,6 +364,7 @@ fun AlaisaiDialogFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val g = LocalAlaisaiGlass.current
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
     val shape = RoundedCornerShape(16.dp)
     Surface(
         shape = shape,
@@ -373,6 +374,7 @@ fun AlaisaiDialogFrame(
         shadowElevation = g.shadowElevation,
         modifier = modifier
             .widthIn(max = 460.dp)
+            .heightIn(max = maxDialogHeight)
             .fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

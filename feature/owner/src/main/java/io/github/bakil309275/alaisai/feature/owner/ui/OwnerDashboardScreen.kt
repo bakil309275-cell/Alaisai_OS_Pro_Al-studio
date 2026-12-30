@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,11 +103,22 @@ import io.github.bakil309275.alaisai.core.network.model.ChannelAddonPolicyDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelContactDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelPlanDto
 import io.github.bakil309275.alaisai.core.network.model.ChannelSettingsHelper
+import io.github.bakil309275.alaisai.core.network.model.EcoGeoTargetDto
 import io.github.bakil309275.alaisai.core.network.model.EcoGiftDto
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.OwnerSearchHelper
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.feature.owner.print.A4CardPdfPrinter
+
+private enum class OwnerSectionTab(val label: String) {
+    OVERVIEW("نظرة عامة"),
+    ADS_GEO("الإعلانات والاستهداف"),
+    CARDS_FINANCE("الكروت والمالية"),
+    AGENTS_CHANNEL("الوكلاء والقناة"),
+    INBOX_GUARD("الوارد والبلاغات"),
+    SECURITY_AUDIT("الحماية والتدقيق"),
+    USERS("المستخدمون"),
+}
 
 /**
  * Native Owner Dashboard screen styled with v2.33.2 Alaisai glass tokens.
@@ -163,6 +175,9 @@ fun OwnerDashboardScreen(
     var cfgXferDaily by remember(state.ecoConfig.xferDaily) { mutableStateOf(state.ecoConfig.xferDaily.toInt().toString()) }
     var editingRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
     var showRewardedAdDialog by remember { mutableStateOf(false) }
+    var editingGeoTarget by remember { mutableStateOf<EcoGeoTargetDto?>(null) }
+    var showGeoTargetDialog by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(OwnerSectionTab.OVERVIEW) }
     var showPrintPreview by remember { mutableStateOf(false) }
     var previewCols by remember { mutableIntStateOf(3) }
     var showChannelAdvanced by remember { mutableStateOf(false) }
@@ -205,7 +220,7 @@ fun OwnerDashboardScreen(
     val anySelectionActive = selectedSubIds.isNotEmpty() || selectedGuardIds.isNotEmpty() ||
         selectedAlertIds.isNotEmpty() || selectedBackupIds.isNotEmpty()
     val anyOverlayOrListOpen = confirmPrompt != null || anySelectionActive || showSearch || rejectPayoutId != null || showAddAgentDialog ||
-        showEcoSearch || showRewardedAdDialog || showPrintPreview || editingPolicyId != null ||
+        showEcoSearch || showRewardedAdDialog || showGeoTargetDialog || showPrintPreview || editingPolicyId != null ||
         showPlansDialog || showContactDialog || showRetainDialog || showPayMethodsDialog ||
         showExtChannelsDialog || showAddChannelItemDialog || showCardsList || showAdminUsers ||
         showEcoLedger || showAllInbox || showPayoutsList || showAgentsList ||
@@ -225,6 +240,10 @@ fun OwnerDashboardScreen(
             showPayMethodsDialog -> showPayMethodsDialog = false
             showExtChannelsDialog -> showExtChannelsDialog = false
             showAddChannelItemDialog -> showAddChannelItemDialog = false
+            showGeoTargetDialog -> {
+                showGeoTargetDialog = false
+                editingGeoTarget = null
+            }
             showRewardedAdDialog -> {
                 showRewardedAdDialog = false
                 editingRewardedAd = null
@@ -405,6 +424,42 @@ fun OwnerDashboardScreen(
             }
         }
 
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OwnerSectionTab.entries.forEach { tab ->
+                    val active = selectedTab == tab
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) g.accent else g.panel2,
+                        border = BorderStroke(1.dp, if (active) g.accent else g.border),
+                        modifier = Modifier.clickable {
+                            selectedTab = tab
+                            if (tab == OwnerSectionTab.USERS && state.adminUsers.isEmpty()) {
+                                viewModel.loadAdminUsers()
+                            } else if (tab == OwnerSectionTab.SECURITY_AUDIT && state.ownerBackups.isEmpty()) {
+                                viewModel.loadOwnerBackups()
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = tr(tab.label),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (active) g.accentInk else g.text,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectedTab == OwnerSectionTab.OVERVIEW) {
         // Separated Audience Stats: Users / Devices / Online (from /v1/admin/stats)
         state.stats?.let { stats ->
             item {
@@ -502,7 +557,9 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+        } // end OVERVIEW (stats + ecoSummary)
 
+        if (selectedTab == OwnerSectionTab.CARDS_FINANCE) {
         // Owner Recharge Cards Generator & Revoke (commerce.js /v1/eco/owner/cards)
         item {
             val packages = state.ecoConfig.packages
@@ -734,7 +791,9 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+        } // end CARDS_FINANCE (cards + adjust + payouts)
 
+        if (selectedTab == OwnerSectionTab.OVERVIEW) {
         // FCM Push Status (from GET /v1/eco/owner/push-status; note: src/push.js not bundled in reference repo)
         state.pushStatus?.let { push ->
             item {
@@ -761,7 +820,9 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+        } // end OVERVIEW (pushStatus)
 
+        if (selectedTab == OwnerSectionTab.INBOX_GUARD) {
         // Inbox & Pending Requests Summary (GET /v1/admin/inbox)
         state.inboxSummary?.let { inbox ->
             item {
@@ -858,7 +919,9 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+        } // end INBOX_GUARD (inboxSummary)
 
+        if (selectedTab == OwnerSectionTab.AGENTS_CHANNEL) {
         // Publish Official Post (POST /v1/admin/post)
         item {
             AlaisaiPanel(
@@ -961,7 +1024,9 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+        } // end AGENTS_CHANNEL (post + claude)
 
+        if (selectedTab == OwnerSectionTab.INBOX_GUARD) {
         // Pending Subscription Requests (GET/POST /v1/admin/subreq + POST /v1/admin/subreq/clear) — collapsed by default + long-press multi-select
         if (state.subRequests.isNotEmpty()) {
             item {
@@ -1338,7 +1403,12 @@ fun OwnerDashboardScreen(
             }
         }
 
-        // Security / Rate-Limit Alerts from eco_audit — collapsed by default + long-press multi-select (read-only audit log: copy/share only)
+        } // end INBOX_GUARD (subRequests + guard)
+
+        if (selectedTab == OwnerSectionTab.SECURITY_AUDIT) {
+        // Security / Rate-Limit Alerts from eco_audit — local dismiss/clear/restore (Worker eco.js has no DELETE endpoint)
+        val visibleAlerts = state.alerts.filterNot { it.id in state.dismissedAlertIds }
+        val hiddenAlertsCount = state.alerts.size - visibleAlerts.size
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -1353,37 +1423,60 @@ fun OwnerDashboardScreen(
                         Icon(
                             imageVector = Icons.Rounded.Shield,
                             contentDescription = null,
-                            tint = if (state.alertCount > 0) g.danger else g.success,
+                            tint = if (visibleAlerts.isNotEmpty()) g.danger else g.success,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "${tr("تنبيهات الأمان وتجاوز الحد")} (${state.alertCount})",
+                            text = "${tr("تنبيهات الأمان وتجاوز الحد")} (${visibleAlerts.size})",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = g.text,
                         )
                     }
                     OwnerActionChip(
-                        label = if (showAlertsList) "✕ ${tr("إغلاق")}" else "${tr("عرض")} (${state.alerts.size})",
+                        label = if (showAlertsList) "✕ ${tr("إغلاق")}" else "${tr("عرض")} (${visibleAlerts.size})",
                         tint = if (showAlertsList) g.danger else g.accent,
                     ) {
                         showAlertsList = !showAlertsList
                         if (!showAlertsList) selectedAlertIds = emptySet()
                     }
                 }
-                if (showAlertsList && state.alerts.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (visibleAlerts.isNotEmpty()) {
+                        OwnerActionChip(tr("🧹 مسح المعروض"), g.danger) {
+                            confirmPrompt = OwnerConfirmPrompt(
+                                message = "إخفاء جميع التنبيهات المعروضة (${visibleAlerts.size}) من القائمة محلياً؟",
+                                confirmLabel = "مسح المعروض",
+                                onConfirm = {
+                                    viewModel.dismissAlerts(visibleAlerts.map { it.id }.toSet())
+                                    selectedAlertIds = emptySet()
+                                },
+                            )
+                        }
+                    }
+                    if (hiddenAlertsCount > 0) {
+                        OwnerActionChip("${tr("↩ إظهار المخفية")} ($hiddenAlertsCount)", g.accent) {
+                            viewModel.restoreDismissedAlerts()
+                        }
+                    }
+                }
+                if (showAlertsList && visibleAlerts.isNotEmpty()) {
                     Text(
-                        text = tr("سجل التدقيق للقراءة فقط (لا يتوفر حذف من الخادم) — اضغط مطوّلاً للنسخ أو المشاركة."),
+                        text = tr("الإخفاء محلي في التطبيق لأن الخادم (eco.js) لا يدعم DELETE لسجل التدقيق حالياً — اضغط مطوّلاً للتحديد المتعدد."),
                         style = MaterialTheme.typography.labelSmall,
                         color = g.muted,
                     )
                     if (selectedAlertIds.isNotEmpty()) {
-                        val selectedAlerts = state.alerts.filter { it.id in selectedAlertIds }
+                        val selectedAlerts = visibleAlerts.filter { it.id in selectedAlertIds }
                         val alertText = selectedAlerts.joinToString("\n") { a -> "#${a.id} · ${a.who} — ${a.detail}" }
+                        val hideLabel = tr("🗑 إخفاء المحدد")
                         OwnerSelectionBar(
                             selectedCount = selectedAlertIds.size,
-                            totalCount = state.alerts.size,
-                            onSelectAll = { selectedAlertIds = state.alerts.map { it.id }.toSet() },
+                            totalCount = visibleAlerts.size,
+                            onSelectAll = { selectedAlertIds = visibleAlerts.map { it.id }.toSet() },
                             onClear = { selectedAlertIds = emptySet() },
                             onCopy = {
                                 clipboard.setText(AnnotatedString(alertText))
@@ -1396,6 +1489,12 @@ fun OwnerDashboardScreen(
                                 }
                                 runCatching { context.startActivity(Intent.createChooser(share, "مشاركة تنبيهات الأمان")) }
                             },
+                            primaryActionLabel = hideLabel,
+                            primaryActionTint = g.danger,
+                            onPrimaryAction = {
+                                viewModel.dismissAlerts(selectedAlertIds)
+                                selectedAlertIds = emptySet()
+                            },
                         )
                     }
                 }
@@ -1403,16 +1502,16 @@ fun OwnerDashboardScreen(
         }
 
         if (showAlertsList) {
-            if (state.alerts.isEmpty()) {
+            if (visibleAlerts.isEmpty()) {
                 item {
                     Text(
-                        text = tr("لا توجد تنبيهات نشاط غير معتاد حالياً."),
+                        text = tr("لا توجد تنبيهات نشاط غير معتاد معروضة حالياً."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = g.muted,
                     )
                 }
             } else {
-                items(state.alerts, key = { "alert_${it.id}" }) { alert ->
+                items(visibleAlerts, key = { "alert_${it.id}" }) { alert ->
                     val isSelected = alert.id in selectedAlertIds
                     val toggleSelect = {
                         selectedAlertIds = if (isSelected) selectedAlertIds - alert.id else selectedAlertIds + alert.id
@@ -1447,6 +1546,10 @@ fun OwnerDashboardScreen(
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
+                            } else {
+                                OwnerActionChip(tr("🗑 إخفاء"), g.danger) {
+                                    viewModel.dismissAlert(alert.id)
+                                }
                             }
                         }
                         Text(
@@ -1514,10 +1617,12 @@ fun OwnerDashboardScreen(
                     }
                 }
             }
-        }
+            }
+        } // end SECURITY_AUDIT (alerts + testdev)
 
         // Batch 8: Eco Config Editor (POST /v1/eco/owner/config)
         if (state.hasOwnerKey) {
+            if (selectedTab == OwnerSectionTab.CARDS_FINANCE) {
             item {
                 AlaisaiPanel(
                     backgroundColor = g.panel2,
@@ -1572,8 +1677,10 @@ fun OwnerDashboardScreen(
                     )
                 }
             }
+            } // end CARDS_FINANCE (ecoConfig)
 
-            // Batch 22: Rewarded Video Ads (upload / url / banner + gift / balance)
+            if (selectedTab == OwnerSectionTab.ADS_GEO) {
+            // Batch 22: Rewarded Video Ads (upload / url / banner + gift / balance) + Geo Targets binding
             item {
                 AlaisaiPanel(
                     backgroundColor = g.panel2,
@@ -1589,12 +1696,18 @@ fun OwnerDashboardScreen(
                             text = "${tr("🎬 إعلانات الفيديو والمكافآت")} (${state.ecoConfig.rewardedAds.size})",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = g.text,
+                            modifier = Modifier.weight(1f),
                         )
                         OwnerActionChip(tr("➕ إضافة إعلان / فيديو"), g.accent) {
                             editingRewardedAd = null
                             showRewardedAdDialog = true
                         }
                     }
+                    Text(
+                        text = tr("اربط كل إعلان بجهة استهداف ومكان فرض معاينة الفيديو ثم اضغط 🚀 حفظ ونشر ليصل للخادم والعملاء."),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = g.muted,
+                    )
                     if (state.ecoConfig.rewardedAds.isEmpty()) {
                         Text(
                             text = tr("لا توجد إعلانات فيديو مضافة بعد."),
@@ -1603,6 +1716,7 @@ fun OwnerDashboardScreen(
                         )
                     } else {
                         state.ecoConfig.rewardedAds.forEach { ad ->
+                            val binding = RewardedAdHelper.findAdBinding(state.ecoConfig.geo, ad.id)
                             AlaisaiPanel(
                                 backgroundColor = g.panel,
                                 borderColor = g.border,
@@ -1628,11 +1742,18 @@ fun OwnerDashboardScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = g.muted,
                                 )
+                                if (binding != null) {
+                                    Text(
+                                        text = "🎯 ${binding.first.name} · ${tr(RewardedAdHelper.gateTypeLabel(binding.second.gateType))}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = g.accent,
+                                    )
+                                }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    OwnerActionChip(tr("تعديل"), g.accent) {
+                                    OwnerActionChip(tr("تعديل ونشر"), g.accent) {
                                         editingRewardedAd = ad
                                         showRewardedAdDialog = true
                                     }
@@ -1650,6 +1771,105 @@ fun OwnerDashboardScreen(
                 }
             }
 
+            // Batch #34: Geo Targets & Enforced Video Preview Gates (stored in eco.geo verbatim by worker eco.js:58)
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.panel2,
+                    borderColor = g.border,
+                    contentPadding = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${tr("🎯 جهات الاستهداف الجغرافي والرقمي")} (${state.ecoConfig.geo.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OwnerActionChip(tr("➕ إضافة جهة"), g.accent) {
+                            editingGeoTarget = null
+                            showGeoTargetDialog = true
+                        }
+                    }
+                    Text(
+                        text = tr("حدّد الدولة أو المحافظة أو الإضافة أو القناة لفرض معاينة فيديو إعلاني عليها."),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = g.muted,
+                    )
+                    if (state.ecoConfig.geo.isEmpty()) {
+                        Text(
+                            text = tr("لا توجد جهات استهداف مضافة بعد."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.muted,
+                        )
+                    } else {
+                        state.ecoConfig.geo.forEach { target ->
+                            val meta = RewardedAdHelper.parseAdTargetMeta(target.note)
+                            val linkedAd = meta.adId.takeIf { it.isNotEmpty() }
+                                ?.let { id -> state.ecoConfig.rewardedAds.firstOrNull { it.id == id } }
+                            AlaisaiPanel(
+                                backgroundColor = g.panel,
+                                borderColor = g.border,
+                                contentPadding = 10.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = target.name,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                        color = g.text,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = target.type,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.accent,
+                                    )
+                                }
+                                if (meta.plainNote.isNotBlank()) {
+                                    Text(
+                                        text = meta.plainNote,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                }
+                                if (linkedAd != null) {
+                                    Text(
+                                        text = "🎬 ${linkedAd.title} · ${tr(RewardedAdHelper.gateTypeLabel(meta.gateType))}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = g.success,
+                                    )
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    OwnerActionChip(tr("تعديل"), g.accent) {
+                                        editingGeoTarget = target
+                                        showGeoTargetDialog = true
+                                    }
+                                    OwnerActionChip(tr("حذف"), g.danger) {
+                                        confirmPrompt = OwnerConfirmPrompt(
+                                            message = "حذف جهة الاستهداف هذه؟",
+                                            confirmLabel = "حذف",
+                                            onConfirm = { viewModel.deleteGeoTarget(target.id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            } // end ADS_GEO
+
+            if (selectedTab == OwnerSectionTab.AGENTS_CHANNEL) {
             // Batch 8: Agents Management (GET/POST /v1/eco/owner/agents + POST /v1/eco/owner/agents/{id})
             item {
                 AlaisaiPanel(
@@ -1718,7 +1938,9 @@ fun OwnerDashboardScreen(
                     }
                 }
             }
+            } // end AGENTS_CHANNEL (agents)
 
+            if (selectedTab == OwnerSectionTab.CARDS_FINANCE) {
             // Batch 8: Financial Ledger & Eco Search (GET /v1/eco/owner/ledger + GET /v1/eco/owner/search)
             item {
                 AlaisaiPanel(
@@ -1772,7 +1994,9 @@ fun OwnerDashboardScreen(
                     }
                 }
             }
+            } // end CARDS_FINANCE (ledger)
 
+            if (selectedTab == OwnerSectionTab.SECURITY_AUDIT) {
             // Batch 8: R2 Storage Toggle & Read-Only Providers Status (GET/POST /v1/admin/storage + GET /v1/admin/providers)
             item {
                 AlaisaiPanel(
@@ -1834,7 +2058,9 @@ fun OwnerDashboardScreen(
                     }
                 }
             }
+            } // end SECURITY_AUDIT (storage)
 
+            if (selectedTab == OwnerSectionTab.USERS) {
             // Batch 8: Admin Users Directory (GET /v1/admin/users)
             item {
                 AlaisaiPanel(
@@ -1937,7 +2163,9 @@ fun OwnerDashboardScreen(
                     }
                 }
             }
+            } // end USERS (adminUsers)
 
+            if (selectedTab == OwnerSectionTab.SECURITY_AUDIT) {
             // Batch 12: Real Server Backups (GET /v1/eco/owner/backups) — collapsed by default + long-press multi-select (auto-pruned to latest 7, no delete API)
             item {
                 AlaisaiPanel(
@@ -2074,8 +2302,10 @@ fun OwnerDashboardScreen(
                     }
                 }
             }
+            } // end SECURITY_AUDIT (backups)
         }
 
+        if (selectedTab == OwnerSectionTab.AGENTS_CHANNEL) {
         // Batch #26: Advanced Channel Settings (Addon policies, Plans editor, Public contact, Auto-archive/cleanup 60/240)
         item {
             val draft = state.channelDraft
@@ -2339,6 +2569,7 @@ fun OwnerDashboardScreen(
                 }
             }
         }
+        } // end AGENTS_CHANNEL (channel advanced)
     }
 
     // Owner Global Search Dialog (1:1 port of src/ownersearch.js -> /v1/admin/search)
@@ -2348,7 +2579,7 @@ fun OwnerDashboardScreen(
                 showSearch = false
                 viewModel.clearSearch()
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2406,24 +2637,54 @@ fun OwnerDashboardScreen(
                                         showSearch = false
                                         viewModel.clearSearch()
                                         when (sec.id) {
-                                            OwnerSearchHelper.SEC_GUARD -> showGuardList = true
-                                            OwnerSearchHelper.SEC_SUBS -> showSubRequestsList = true
-                                            OwnerSearchHelper.SEC_CHANNEL -> showChannelAdvanced = true
+                                            OwnerSearchHelper.SEC_GUARD -> {
+                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                showGuardList = true
+                                            }
+                                            OwnerSearchHelper.SEC_SUBS -> {
+                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                showSubRequestsList = true
+                                            }
+                                            OwnerSearchHelper.SEC_CHANNEL -> {
+                                                selectedTab = OwnerSectionTab.AGENTS_CHANNEL
+                                                showChannelAdvanced = true
+                                            }
                                             OwnerSearchHelper.SEC_USERS -> {
+                                                selectedTab = OwnerSectionTab.USERS
                                                 showAdminUsers = true
                                                 viewModel.loadAdminUsers()
                                             }
-                                            OwnerSearchHelper.SEC_REPORTS -> showReportsList = true
-                                            OwnerSearchHelper.SEC_INBOX -> showAllInbox = true
+                                            OwnerSearchHelper.SEC_REPORTS -> {
+                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                showReportsList = true
+                                            }
+                                            OwnerSearchHelper.SEC_INBOX -> {
+                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                showAllInbox = true
+                                            }
                                             OwnerSearchHelper.SEC_ADS -> {
+                                                selectedTab = OwnerSectionTab.ADS_GEO
                                                 editingRewardedAd = null
                                                 showRewardedAdDialog = true
                                             }
-                                            OwnerSearchHelper.SEC_CARDS -> showCardsList = true
-                                            OwnerSearchHelper.SEC_PAYOUTS -> showPayoutsList = true
-                                            OwnerSearchHelper.SEC_AGENTS -> showAgentsList = true
-                                            OwnerSearchHelper.SEC_ALERTS -> showAlertsList = true
+                                            OwnerSearchHelper.SEC_CARDS -> {
+                                                selectedTab = OwnerSectionTab.CARDS_FINANCE
+                                                showCardsList = true
+                                            }
+                                            OwnerSearchHelper.SEC_PAYOUTS -> {
+                                                selectedTab = OwnerSectionTab.CARDS_FINANCE
+                                                showPayoutsList = true
+                                            }
+                                            OwnerSearchHelper.SEC_AGENTS -> {
+                                                selectedTab = OwnerSectionTab.AGENTS_CHANNEL
+                                                showAgentsList = true
+                                            }
+                                            OwnerSearchHelper.SEC_ALERTS -> {
+                                                selectedTab = OwnerSectionTab.SECURITY_AUDIT
+                                                showAlertsList = true
+                                            }
                                             OwnerSearchHelper.SEC_BACKUPS -> {
+                                                selectedTab = OwnerSectionTab.SECURITY_AUDIT
                                                 showBackupsList = true
                                                 viewModel.loadOwnerBackups()
                                             }
@@ -2553,7 +2814,7 @@ fun OwnerDashboardScreen(
     confirmPrompt?.let { prompt ->
         Dialog(
             onDismissRequest = { confirmPrompt = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2605,7 +2866,7 @@ fun OwnerDashboardScreen(
     rejectPayoutId?.let { targetId ->
         Dialog(
             onDismissRequest = { rejectPayoutId = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2663,7 +2924,7 @@ fun OwnerDashboardScreen(
     if (showAddAgentDialog) {
         Dialog(
             onDismissRequest = { showAddAgentDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2732,7 +2993,7 @@ fun OwnerDashboardScreen(
                 showEcoSearch = false
                 viewModel.clearEcoSearch()
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -2822,6 +3083,7 @@ fun OwnerDashboardScreen(
         RewardedAdEditorDialog(
             initial = editingRewardedAd,
             availableGifts = state.ecoConfig.gifts,
+            geoTargets = state.ecoConfig.geo,
             busy = state.financeBusy,
             onUploadVideo = { uri, name, mime, onProgress, onResult ->
                 viewModel.uploadRewardedAdVideo(
@@ -2836,10 +3098,31 @@ fun OwnerDashboardScreen(
                 showRewardedAdDialog = false
                 editingRewardedAd = null
             },
-            onSave = { draft ->
-                viewModel.saveRewardedAd(draft) {
+            onSave = { draft, targetId, gateType ->
+                viewModel.saveRewardedAd(
+                    ad = draft,
+                    targetId = targetId,
+                    gateType = gateType,
+                ) {
                     showRewardedAdDialog = false
                     editingRewardedAd = null
+                }
+            },
+        )
+    }
+
+    if (showGeoTargetDialog) {
+        GeoTargetEditorDialog(
+            initial = editingGeoTarget,
+            busy = state.financeBusy,
+            onDismiss = {
+                showGeoTargetDialog = false
+                editingGeoTarget = null
+            },
+            onSave = { target ->
+                viewModel.saveGeoTarget(target) {
+                    showGeoTargetDialog = false
+                    editingGeoTarget = null
                 }
             },
         )
@@ -2851,7 +3134,7 @@ fun OwnerDashboardScreen(
         val pagesCount = ((state.freshCards.size + 23) / 24).coerceAtLeast(1)
         Dialog(
             onDismissRequest = { showPrintPreview = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -3279,6 +3562,7 @@ private fun <T> OwnerDropdownField(
 private fun RewardedAdEditorDialog(
     initial: EcoRewardedAdDto?,
     availableGifts: List<EcoGiftDto>,
+    geoTargets: List<EcoGeoTargetDto>,
     busy: Boolean,
     onUploadVideo: (
         uri: Uri,
@@ -3288,12 +3572,17 @@ private fun RewardedAdEditorDialog(
         onResult: (Result<String>) -> Unit,
     ) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (EcoRewardedAdDto) -> Unit,
+    onSave: (EcoRewardedAdDto, targetId: String, gateType: String) -> Unit,
 ) {
     val g = LocalAlaisaiGlass.current
     val context = LocalContext.current
+    val initialBinding = remember(initial?.id, geoTargets) {
+        initial?.id?.let { RewardedAdHelper.findAdBinding(geoTargets, it) }
+    }
     var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var sponsor by remember(initial?.id) { mutableStateOf(initial?.sponsor.orEmpty()) }
+    var selectedTargetId by remember(initial?.id) { mutableStateOf(initialBinding?.first?.id.orEmpty()) }
+    var selectedGateType by remember(initial?.id) { mutableStateOf(initialBinding?.second?.gateType ?: "optional") }
     var mediaMode by remember(initial?.id) {
         mutableStateOf(
             if (initial == null) "upload"
@@ -3408,9 +3697,17 @@ private fun RewardedAdEditorDialog(
         "رصيد ${"%.2f".format(java.util.Locale.US, amt)}$ ($pts نقطة)"
     }
 
+    val noTargetText = tr("بدون تحديد")
+    val targetOptions = remember(geoTargets, noTargetText) {
+        listOf("" to noTargetText) + geoTargets.map { t -> t.id to "${t.name} (${t.type})" }
+    }
+    val selectedTargetLabel = targetOptions.firstOrNull { it.first == selectedTargetId }?.second ?: noTargetText
+    val gateOptions = RewardedAdHelper.GATE_TYPES.map { (k, lbl) -> k to tr(lbl) }
+    val selectedGateLabel = gateOptions.firstOrNull { it.first == selectedGateType }?.second ?: tr("اختياري (مكافأة فقط)")
+
     Dialog(
         onDismissRequest = { if (!uploadingVideo) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -3420,7 +3717,7 @@ private fun RewardedAdEditorDialog(
                 .navigationBarsPadding()
                 .imePadding()
                 .clickable(enabled = !uploadingVideo, onClick = onDismiss)
-                .padding(horizontal = 14.dp, vertical = 18.dp),
+                .padding(horizontal = 14.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
@@ -3663,6 +3960,30 @@ private fun RewardedAdEditorDialog(
                             )
                         }
                     }
+                    OwnerDropdownField(
+                        label = tr("الجهة المستهدفة:"),
+                        selectedText = selectedTargetLabel,
+                        options = targetOptions,
+                        enabled = !isBusy,
+                        onSelect = { selectedTargetId = it },
+                    )
+
+                    OwnerDropdownField(
+                        label = tr("مكان فرض معاينة الفيديو:"),
+                        selectedText = selectedGateLabel,
+                        options = gateOptions,
+                        enabled = !isBusy,
+                        onSelect = { selectedGateType = it },
+                    )
+
+                    val readyToPublish = !isBusy && title.isNotBlank() && !urlInvalid && !videoUrlMissing && !giftMissing && !amountInvalid
+                    if (readyToPublish) {
+                        Text(
+                            text = tr("✅ جاهز للنشر إلى الخادم والعملاء"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.success,
+                        )
+                    }
                 }
 
                 // Pinned Footer (always visible above Android phone navigation buttons)
@@ -3672,7 +3993,7 @@ private fun RewardedAdEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     AlaisaiPillButton(
-                        text = if (busy) tr("جارٍ الحفظ...") else tr("💾 حفظ"),
+                        text = if (busy) tr("جارٍ النشر...") else tr("🚀 حفظ ونشر"),
                         enabled = !isBusy && title.isNotBlank() && !urlInvalid && !videoUrlMissing && !giftMissing && !amountInvalid,
                         onClick = {
                             val dur = RewardedAdHelper.normalizeDurationSeconds(
@@ -3693,6 +4014,8 @@ private fun RewardedAdEditorDialog(
                                     amount = amt,
                                     rewardLabel = buildRewardLabel(),
                                 ),
+                                selectedTargetId,
+                                selectedGateType,
                             )
                         },
                         containerColor = g.accent,
@@ -3703,6 +4026,117 @@ private fun RewardedAdEditorDialog(
                     AlaisaiPillButton(
                         text = tr("إلغاء"),
                         enabled = !uploadingVideo,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeoTargetEditorDialog(
+    initial: EcoGeoTargetDto?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (EcoGeoTargetDto) -> Unit,
+) {
+    val g = LocalAlaisaiGlass.current
+    val initialMeta = remember(initial?.id, initial?.note) {
+        RewardedAdHelper.parseAdTargetMeta(initial?.note.orEmpty())
+    }
+    var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+    var targetType by remember(initial?.id) {
+        mutableStateOf(initial?.type?.takeIf { it.isNotBlank() } ?: RewardedAdHelper.TARGET_TYPES.first())
+    }
+    var plainNote by remember(initial?.id) { mutableStateOf(initialMeta.plainNote) }
+    val typeOptions = RewardedAdHelper.TARGET_TYPES.map { t -> t to tr(t) }
+    val selectedTypeLabel = typeOptions.firstOrNull { it.first == targetType }?.second ?: targetType
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(g.dialogScrim)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 14.dp, vertical = 20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
+                Text(
+                    text = if (initial == null) tr("➕ إضافة جهة استهداف") else tr("✏️ تعديل جهة استهداف"),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = g.text,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("الجهة / المنطقة / المنصة / الإضافة"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                        AlaisaiFieldInput(
+                            value = name,
+                            onValueChange = { name = it },
+                            placeholder = tr("مثال: كل المستخدمين / محافظة / قناة"),
+                        )
+                    }
+                    OwnerDropdownField(
+                        label = tr("التصنيف"),
+                        selectedText = selectedTypeLabel,
+                        options = typeOptions,
+                        enabled = !busy,
+                        onSelect = { targetType = it },
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("ملاحظات"), style = MaterialTheme.typography.labelSmall, color = g.muted)
+                        AlaisaiFieldInput(
+                            value = plainNote,
+                            onValueChange = { plainNote = it },
+                            placeholder = tr("ملاحظة اختيارية"),
+                        )
+                    }
+                }
+                HorizontalDivider(color = g.border)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AlaisaiPillButton(
+                        text = if (busy) tr("جارٍ الحفظ...") else tr("💾 حفظ"),
+                        enabled = !busy && name.isNotBlank(),
+                        onClick = {
+                            val mergedNote = if (initialMeta.adId.isNotEmpty()) {
+                                RewardedAdHelper.encodeAdTargetMeta(plainNote, initialMeta.adId, initialMeta.gateType)
+                            } else {
+                                plainNote.trim()
+                            }
+                            onSave(
+                                EcoGeoTargetDto(
+                                    id = initial?.id ?: RewardedAdHelper.generateGeoId(),
+                                    name = name.trim(),
+                                    type = targetType,
+                                    note = mergedNote,
+                                ),
+                            )
+                        },
+                        containerColor = g.accent,
+                        contentColor = g.accentInk,
+                        borderColor = g.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AlaisaiPillButton(
+                        text = tr("إلغاء"),
+                        enabled = !busy,
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
                     )
@@ -3727,7 +4161,7 @@ private fun AddonPolicyEditorDialog(
     var reqAccount by remember(initialId) { mutableStateOf(initialPolicy?.account ?: false) }
     var reqSub by remember(initialId) { mutableStateOf(initialPolicy?.sub ?: false) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3796,7 +4230,7 @@ private fun ChannelPlansEditorDialog(
     var newDays by remember { mutableStateOf("30") }
     var newPrice by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3913,7 +4347,7 @@ private fun ChannelContactEditorDialog(
     var fb by remember(initial) { mutableStateOf(initial.facebook) }
     var note by remember(initial) { mutableStateOf(initial.note) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -3962,7 +4396,7 @@ private fun ChannelRetainEditorDialog(
     val delVal = delText.toIntOrNull() ?: 0
     val validationErr = ChannelSettingsHelper.validateRetain(archVal, delVal)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -4018,7 +4452,7 @@ private fun ChannelLinesEditorDialog(
     val g = LocalAlaisaiGlass.current
     var text by remember(initialText) { mutableStateOf(initialText) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -4071,7 +4505,7 @@ private fun AddChannelItemDialog(
     var aud by remember { mutableStateOf("all") }
     var pin by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

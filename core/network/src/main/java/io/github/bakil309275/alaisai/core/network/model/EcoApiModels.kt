@@ -89,6 +89,14 @@ data class EcoRewardedAdDto(
 )
 
 @Serializable
+data class EcoGeoTargetDto(
+    val id: String,
+    val name: String = "",
+    val type: String = "منصة عامة",
+    val note: String = "",
+)
+
+@Serializable
 data class EcoConfigDto(
     val commissionPct: Int = 25,
     val addonCommissionPct: Int = 20,
@@ -100,6 +108,7 @@ data class EcoConfigDto(
     val channels: List<EcoChannelDto> = emptyList(),
     val addons: List<EcoAddonItemDto> = emptyList(),
     val adPackages: List<EcoAdPackageDto> = emptyList(),
+    val geo: List<EcoGeoTargetDto> = emptyList(),
     val agentLevels: List<String> = emptyList(),
     val bulk: List<EcoBulkOfferDto> = emptyList(),
     val rewardedAds: List<EcoRewardedAdDto> = emptyList(),
@@ -463,6 +472,7 @@ data class EcoConfigUpdateRequest(
     val xferMax: Int,
     val xferDaily: Int,
     val rewardedAds: List<EcoRewardedAdDto>? = null,
+    val geo: List<EcoGeoTargetDto>? = null,
 )
 
 @Serializable

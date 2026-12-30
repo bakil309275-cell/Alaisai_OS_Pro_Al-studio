@@ -1288,7 +1288,7 @@ fun AdminControlWindow(
     if (showAddApp) {
         Dialog(
             onDismissRequest = { showAddApp = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -1338,7 +1338,7 @@ fun AdminControlWindow(
     if (pendingEncryptedImportJson != null) {
         Dialog(
             onDismissRequest = { pendingEncryptedImportJson = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -1405,7 +1405,7 @@ fun AdminControlWindow(
     if (showAddReportDialog) {
         Dialog(
             onDismissRequest = { showAddReportDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -1451,7 +1451,7 @@ fun AdminControlWindow(
     if (showChangePwDialog) {
         Dialog(
             onDismissRequest = { showChangePwDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -1510,7 +1510,7 @@ fun AdminControlWindow(
     if (showFactoryResetDialog) {
         Dialog(
             onDismissRequest = { showFactoryResetDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
@@ -1552,7 +1552,7 @@ fun AdminControlWindow(
     if (showOwnerVerifyDialog) {
         Dialog(
             onDismissRequest = { if (!ownerVerifyBusy) showOwnerVerifyDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier

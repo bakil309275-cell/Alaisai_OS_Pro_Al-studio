@@ -151,6 +151,7 @@ fun WalletScreen(
     var adRegion by remember { mutableStateOf("") }
     var confirmSpend by remember { mutableStateOf<Triple<String, String, Pair<String, Double>>?>(null) }
     var activeRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
+    var pendingGiftAfterAd by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
     var showMyPurchases by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -159,13 +160,17 @@ fun WalletScreen(
         showMyPurchases = false
     }
 
+    val platformGateAd = remember(state.config.rewardedAds, state.config.geo) {
+        RewardedAdHelper.findEnforcedAdForGate(state.config, "platform")
+    }
     val hasMsg = if (state.message != null) 1 else 0
+    val hasPlatformGateAd = if (platformGateAd != null) 1 else 0
     val hasErr = if (state.error != null) 1 else 0
     val hasLoading = if (state.loading && state.wallet == null) 1 else 0
     val hasGifts = if (state.config.gifts.isNotEmpty()) 1 else 0
     val hasBulk = if (state.config.bulk.isNotEmpty()) 1 else 0
-    // header(1) + msg + err + loading + balance(1) + quickBar(1) + redeem(1)
-    val transferItemIdx = 4 + hasMsg + hasErr + hasLoading
+    // header(1) + msg + platformGateAd + err + loading + balance(1) + quickBar(1) + redeem(1)
+    val transferItemIdx = 4 + hasMsg + hasPlatformGateAd + hasErr + hasLoading
     // transfer(1) + gifts + payout(1) + bulk
     val agentsItemIdx = transferItemIdx + 2 + hasGifts + hasBulk
 
@@ -237,6 +242,41 @@ fun WalletScreen(
                         IconButton(onClick = viewModel::clearBanner, modifier = Modifier.size(26.dp)) {
                             Icon(Icons.Rounded.Close, contentDescription = tr("إغلاق"), tint = g.success, modifier = Modifier.size(16.dp))
                         }
+                    }
+                }
+            }
+        }
+
+        if (platformGateAd != null) {
+            item {
+                AlaisaiPanel(
+                    backgroundColor = g.accent.copy(alpha = 0.12f),
+                    borderColor = g.accent.copy(alpha = 0.45f),
+                    contentPadding = 10.dp,
+                    modifier = Modifier.clickable { activeRewardedAd = platformGateAd },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "🎬 ${platformGateAd.title}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                            Text(
+                                text = tr("إعلان فيديو مميّز على المنصة — اضغط للمشاهدة"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.muted,
+                            )
+                        }
+                        Text(
+                            text = tr("▶ مشاهدة"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = g.accent,
+                        )
                     }
                 }
             }
@@ -693,7 +733,14 @@ fun WalletScreen(
                         AlaisaiPillButton(
                             text = tr("إرسال الهدية"),
                             onClick = {
-                                viewModel.sendGift(giftTo, activeGiftId, useFreeGift && inventoryCount > 0)
+                                val useFree = useFreeGift && inventoryCount > 0
+                                val giftGateAd = RewardedAdHelper.findEnforcedAdForGate(state.config, "gift")
+                                if (giftGateAd != null) {
+                                    pendingGiftAfterAd = Triple(giftTo, activeGiftId, useFree)
+                                    activeRewardedAd = giftGateAd
+                                } else {
+                                    viewModel.sendGift(giftTo, activeGiftId, useFree)
+                                }
                             },
                             enabled = !state.busy && giftTo.isNotBlank(),
                             containerColor = g.accent,
@@ -1472,7 +1519,7 @@ fun WalletScreen(
 
     confirmSpend?.let { (kind, id, info) ->
         val (title, price) = info
-        Dialog(onDismissRequest = { confirmSpend = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Dialog(onDismissRequest = { confirmSpend = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1511,7 +1558,7 @@ fun WalletScreen(
     }
 
     pendingAdPkg?.let { pkg ->
-        Dialog(onDismissRequest = { pendingAdPkg = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Dialog(onDismissRequest = { pendingAdPkg = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1606,7 +1653,17 @@ fun WalletScreen(
             onClaimReward = { onResult ->
                 viewModel.claimRewardedAd(watchingAd.id, onResult)
             },
-            onDismiss = { activeRewardedAd = null },
+            onCompleted = {
+                val pending = pendingGiftAfterAd
+                if (pending != null) {
+                    pendingGiftAfterAd = null
+                    viewModel.sendGift(pending.first, pending.second, pending.third)
+                }
+            },
+            onDismiss = {
+                activeRewardedAd = null
+                pendingGiftAfterAd = null
+            },
         )
     }
 
@@ -1659,7 +1716,7 @@ private fun MyPurchasesDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier
@@ -1864,6 +1921,7 @@ private fun RewardedAdPlayerDialog(
     ad: EcoRewardedAdDto,
     claiming: Boolean,
     onClaimReward: ((Result<String>) -> Unit) -> Unit,
+    onCompleted: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val g = LocalAlaisaiGlass.current
@@ -1972,6 +2030,7 @@ private fun RewardedAdPlayerDialog(
     LaunchedEffect(completed, claimStarted) {
         if (completed && !claimStarted) {
             claimStarted = true
+            onCompleted()
             onClaimReward { res ->
                 res.onSuccess { msg ->
                     claimSuccessText = msg
@@ -1997,7 +2056,7 @@ private fun RewardedAdPlayerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
     ) {
         Box(
             modifier = Modifier

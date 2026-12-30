@@ -577,7 +577,7 @@ fun AlaisaiMainShell(
         inspectedAddon?.let { addon ->
             Dialog(
                 onDismissRequest = { inspectedAddon = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
             ) {
                 Box(
                     modifier = Modifier
@@ -606,7 +606,7 @@ fun AlaisaiMainShell(
         if (showExitConfirm) {
             Dialog(
                 onDismissRequest = { showExitConfirm = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
             ) {
                 Box(
                     modifier = Modifier
@@ -635,7 +635,7 @@ fun AlaisaiMainShell(
         if (state.hasOwnerKey) activeOwnerAlert?.let { alert ->
             Dialog(
                 onDismissRequest = { activeOwnerAlert = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
             ) {
                 Box(
                     modifier = Modifier
@@ -696,7 +696,7 @@ fun AlaisaiMainShell(
         activeDeviceApproval?.let { approved ->
             Dialog(
                 onDismissRequest = { activeDeviceApproval = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
             ) {
                 Box(
                     modifier = Modifier
@@ -765,7 +765,7 @@ fun AlaisaiMainShell(
                     welcomeDismissedThisSession = true
                     viewModel.dismissWelcomeAddonsPrompt()
                 },
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
             ) {
                 Box(
                     modifier = Modifier

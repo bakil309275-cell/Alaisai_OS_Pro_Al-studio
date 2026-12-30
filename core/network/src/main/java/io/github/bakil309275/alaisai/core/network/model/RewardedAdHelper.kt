@@ -160,4 +160,125 @@ object RewardedAdHelper {
         requiresVideo && !isPlaying -> "الفيديو متوقف مؤقتاً — اضغط تشغيل للمتابعة"
         else -> "الوقت المتبقي: ${AlaisaiErrorFormatter.isolateLtr("${remainingSec.coerceAtLeast(0)}s")}"
     }
+
+    // --- Geo Targets & Enforced Video Preview Gates (stored in eco.geo verbatim by worker eco.js:58) ---
+
+    data class AdTargetBinding(
+        val plainNote: String,
+        val adId: String,
+        val gateType: String,
+    )
+
+    val GATE_TYPES: List<Pair<String, String>> = listOf(
+        "optional" to "اختياري (مكافأة فقط)",
+        "reward" to "مقابل نقاط أو هدايا",
+        "gift" to "قبل إرسال هدية",
+        "publish" to "قبل النشر",
+        "addon" to "عند فتح إضافة معينة",
+        "channel" to "عند دخول قناة",
+        "platform" to "على المنصة عامة",
+    )
+
+    val TARGET_TYPES: List<String> = listOf(
+        "منصة عامة",
+        "دولة",
+        "محافظة",
+        "منطقة",
+        "إضافة",
+        "قناة",
+        "نشر",
+        "مكافأة",
+    )
+
+    private val AD_META_RE = Regex("""\[ad:([\w-]{1,40})\|gate:([a-z]{1,20})\]""")
+
+    fun generateGeoId(nowMs: Long = System.currentTimeMillis()): String =
+        "geo-${(nowMs % 10_000_000_000L).toString(36)}"
+
+    fun normalizeGateType(raw: String): String {
+        val clean = raw.trim().lowercase()
+        return if (GATE_TYPES.any { it.first == clean }) clean else "optional"
+    }
+
+    fun gateTypeLabel(raw: String): String =
+        GATE_TYPES.firstOrNull { it.first == normalizeGateType(raw) }?.second ?: "اختياري (مكافأة فقط)"
+
+    fun parseAdTargetMeta(note: String): AdTargetBinding {
+        val match = AD_META_RE.find(note) ?: return AdTargetBinding(
+            plainNote = note.trim(),
+            adId = "",
+            gateType = "optional",
+        )
+        val plain = note.replace(AD_META_RE, "").trim().trim('·', '-', ' ')
+        return AdTargetBinding(
+            plainNote = plain,
+            adId = match.groupValues[1],
+            gateType = normalizeGateType(match.groupValues[2]),
+        )
+    }
+
+    fun stripAdMetaFromNote(note: String): String = parseAdTargetMeta(note).plainNote
+
+    fun encodeAdTargetMeta(plainNote: String, adId: String, gateType: String): String {
+        val cleanPlain = stripAdMetaFromNote(plainNote).take(220)
+        val cleanAd = adId.trim().takeIf { isValidAdId(it) }.orEmpty()
+        if (cleanAd.isEmpty()) return cleanPlain.take(300)
+        val gate = normalizeGateType(gateType)
+        val tag = "[ad:$cleanAd|gate:$gate]"
+        return if (cleanPlain.isEmpty()) tag else "$cleanPlain · $tag".take(300)
+    }
+
+    fun sanitizeGeoTarget(target: EcoGeoTargetDto): EcoGeoTargetDto? {
+        val id = target.id.trim()
+        if (!isValidAdId(id)) return null
+        val name = target.name.trim().take(100)
+        if (name.isEmpty()) return null
+        val type = target.type.trim().ifBlank { "منصة عامة" }.take(40)
+        val note = target.note.trim().take(300)
+        return EcoGeoTargetDto(id = id, name = name, type = type, note = note)
+    }
+
+    fun sanitizeGeoList(list: List<EcoGeoTargetDto>): List<EcoGeoTargetDto> =
+        list.mapNotNull(::sanitizeGeoTarget).take(60)
+
+    /** Returns the first GeoTarget currently bound to [adId], if any. */
+    fun findAdBinding(geoList: List<EcoGeoTargetDto>, adId: String): Pair<EcoGeoTargetDto, AdTargetBinding>? {
+        val cleanId = adId.trim()
+        if (cleanId.isEmpty()) return null
+        for (target in geoList) {
+            val meta = parseAdTargetMeta(target.note)
+            if (meta.adId == cleanId) return target to meta
+        }
+        return null
+    }
+
+    /**
+     * Finds a playable rewarded ad enforced on a given client [gateType] (and optional [targetHint]
+     * such as addon ID/name or channel name). Returns `null` if no enforced ad applies.
+     */
+    fun findEnforcedAdForGate(
+        config: EcoConfigDto,
+        gateType: String,
+        targetHint: String = "",
+    ): EcoRewardedAdDto? {
+        val wantedGate = normalizeGateType(gateType)
+        if (wantedGate == "optional") return null
+        val hint = targetHint.trim().lowercase()
+        val adsById = config.rewardedAds.associateBy { it.id }
+
+        // Prefer an exact targetHint match first, then any global target bound to wantedGate.
+        var fallback: EcoRewardedAdDto? = null
+        for (target in config.geo) {
+            val meta = parseAdTargetMeta(target.note)
+            if (meta.adId.isEmpty() || meta.gateType != wantedGate) continue
+            val ad = adsById[meta.adId] ?: continue
+            val playable = !requiresVideoPlayback(ad) || resolvePlayableVideoUrl(ad) != null
+            if (!playable) continue
+            if (hint.isNotEmpty() && target.name.trim().lowercase().contains(hint)) {
+                return ad
+            }
+            if (fallback == null) fallback = ad
+        }
+        return fallback
+    }
 }

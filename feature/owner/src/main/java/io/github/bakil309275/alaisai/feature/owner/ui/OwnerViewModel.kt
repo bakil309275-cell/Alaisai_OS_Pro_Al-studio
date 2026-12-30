@@ -34,6 +34,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoCardsGenerateRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoConfigDto
 import io.github.bakil309275.alaisai.core.network.model.EcoContractRules
 import io.github.bakil309275.alaisai.core.network.model.EcoGeneratedCardDto
+import io.github.bakil309275.alaisai.core.network.model.EcoGeoTargetDto
 import io.github.bakil309275.alaisai.core.network.model.EcoLedgerItemDto
 import io.github.bakil309275.alaisai.core.network.model.EcoOwnerAgentActionRequest
 import io.github.bakil309275.alaisai.core.network.model.EcoOwnerAgentDto
@@ -97,6 +98,7 @@ data class OwnerUiState(
     val searchLoading: Boolean = false,
     val alerts: List<EcoAuditItemDto> = emptyList(),
     val alertCount: Int = 0,
+    val dismissedAlertIds: Set<Int> = emptySet(),
     val ecoConfig: EcoConfigDto = EcoConfigDto(),
     val ownerCards: List<EcoOwnerCardItemDto> = emptyList(),
     val freshCards: List<EcoGeneratedCardDto> = emptyList(),
@@ -153,10 +155,49 @@ class OwnerViewModel @Inject constructor(
         _uiState.update { it.copy(channelDraft = stamped, notice = noticeMsg, error = null) }
     }
 
+    private fun loadDismissedAlertIds(): Set<Int> =
+        draftPrefs.getStringSet("dismissed_audit_ids", emptySet())
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.toSet()
+            .orEmpty()
+
+    private fun saveDismissedAlertIds(ids: Set<Int>) {
+        draftPrefs.edit().putStringSet("dismissed_audit_ids", ids.map { it.toString() }.toSet()).apply()
+    }
+
+    fun dismissAlert(alertId: Int) {
+        dismissAlerts(setOf(alertId))
+    }
+
+    fun dismissAlerts(alertIds: Set<Int>) {
+        if (alertIds.isEmpty()) return
+        val updated = _uiState.value.dismissedAlertIds + alertIds
+        saveDismissedAlertIds(updated)
+        _uiState.update {
+            it.copy(
+                dismissedAlertIds = updated,
+                notice = "تم إخفاء ${alertIds.size} تنبيه من العرض محلياً (لحذفه نهائياً من الخادم يلزم دعم DELETE في eco.js).",
+                error = null,
+            )
+        }
+    }
+
+    fun restoreDismissedAlerts() {
+        saveDismissedAlertIds(emptySet())
+        _uiState.update {
+            it.copy(
+                dismissedAlertIds = emptySet(),
+                notice = "تمت استعادة جميع التنبيهات المخفية للعرض",
+                error = null,
+            )
+        }
+    }
+
     private val _uiState = MutableStateFlow(
         OwnerUiState(
             hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank(),
             channelDraft = loadPersistedDraft(),
+            dismissedAlertIds = loadDismissedAlertIds(),
         ),
     )
     val uiState: StateFlow<OwnerUiState> = _uiState.asStateFlow()
@@ -718,7 +759,10 @@ class OwnerViewModel @Inject constructor(
             minPayout = rawMinPayout.trim().toIntOrNull() ?: cur.minPayout.toInt(),
             xferMax = rawXferMax.trim().toIntOrNull() ?: cur.xferMax.toInt(),
             xferDaily = rawXferDaily.trim().toIntOrNull() ?: cur.xferDaily.toInt(),
-        ).copy(rewardedAds = cur.rewardedAds.takeIf { it.isNotEmpty() })
+        ).copy(
+            rewardedAds = cur.rewardedAds.takeIf { it.isNotEmpty() },
+            geo = cur.geo.takeIf { it.isNotEmpty() },
+        )
         viewModelScope.launch {
             _uiState.update { it.copy(financeBusy = true, error = null, notice = null) }
             runCatching {
@@ -737,7 +781,12 @@ class OwnerViewModel @Inject constructor(
         }
     }
 
-    fun saveRewardedAd(ad: EcoRewardedAdDto, onDone: () -> Unit = {}) {
+    fun saveRewardedAd(
+        ad: EcoRewardedAdDto,
+        targetId: String = "",
+        gateType: String = "optional",
+        onDone: () -> Unit = {},
+    ) {
         val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
         val sanitized = RewardedAdHelper.sanitizeRewardedAd(ad)
         if (sanitized == null) {
@@ -748,7 +797,7 @@ class OwnerViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     error = if (sanitized.rewardType == "gift") {
-                        "اختر هدية صالحة أو أدخل معرّف الهدية قبل الحفظ"
+                        "اختر هدية صالحة أو أدخل معرّف الهدية قبل النشر"
                     } else {
                         "أدخل قيمة مكافأة صالحة لا تقل عن 0.05$"
                     },
@@ -758,19 +807,38 @@ class OwnerViewModel @Inject constructor(
         }
         val cur = _uiState.value.ecoConfig
         val existingIdx = cur.rewardedAds.indexOfFirst { it.id == sanitized.id }
-        val updatedList = if (existingIdx >= 0) {
+        val updatedAds = if (existingIdx >= 0) {
             cur.rewardedAds.toMutableList().apply { set(existingIdx, sanitized) }
         } else {
             listOf(sanitized) + cur.rewardedAds
         }
-        val cleanList = RewardedAdHelper.sanitizeRewardedAdsList(updatedList)
+        val cleanAds = RewardedAdHelper.sanitizeRewardedAdsList(updatedAds)
+
+        // Update geo target binding cleanly inside eco.geo note (persists verbatim on unmodified Worker eco.js:58)
+        val cleanGate = RewardedAdHelper.normalizeGateType(gateType)
+        val cleanTargetId = targetId.trim()
+        val updatedGeo = RewardedAdHelper.sanitizeGeoList(
+            cur.geo.map { g ->
+                val meta = RewardedAdHelper.parseAdTargetMeta(g.note)
+                when {
+                    cleanTargetId.isNotEmpty() && g.id == cleanTargetId && cleanGate != "optional" ->
+                        g.copy(note = RewardedAdHelper.encodeAdTargetMeta(meta.plainNote, sanitized.id, cleanGate))
+                    meta.adId == sanitized.id ->
+                        g.copy(note = meta.plainNote)
+                    else -> g
+                }
+            },
+        )
         val req = EcoContractRules.sanitizeConfigUpdate(
             commissionPct = cur.commissionPct,
             addonCommissionPct = cur.addonCommissionPct,
             minPayout = cur.minPayout.toInt(),
             xferMax = cur.xferMax.toInt(),
             xferDaily = cur.xferDaily.toInt(),
-        ).copy(rewardedAds = cleanList)
+        ).copy(
+            rewardedAds = cleanAds,
+            geo = updatedGeo,
+        )
         viewModelScope.launch {
             _uiState.update { it.copy(financeBusy = true, error = null, notice = null) }
             runCatching {
@@ -780,12 +848,99 @@ class OwnerViewModel @Inject constructor(
                     it.copy(
                         financeBusy = false,
                         ecoConfig = updated,
-                        notice = if (existingIdx >= 0) "تم تحديث إعلان الفيديو ✅" else "تمت إضافة إعلان الفيديو ✅",
+                        notice = if (existingIdx >= 0) {
+                            "✅ تم تحديث ونشر الإعلان للخادم والعملاء"
+                        } else {
+                            "✅ تم حفظ ونشر الإعلان للخادم والعملاء"
+                        },
+                    )
+                }
+                onDone()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        financeBusy = false,
+                        error = "تعذّر نشر الإعلان على الخادم: ${err.message ?: "تحقق من الاتصال ومفتاح المالك"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveGeoTarget(target: EcoGeoTargetDto, onDone: () -> Unit = {}) {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        val sanitized = RewardedAdHelper.sanitizeGeoTarget(target)
+        if (sanitized == null) {
+            _uiState.update { it.copy(error = "أدخل اسم الجهة المستهدفة") }
+            return
+        }
+        val cur = _uiState.value.ecoConfig
+        val existingIdx = cur.geo.indexOfFirst { it.id == sanitized.id }
+        val updatedGeo = if (existingIdx >= 0) {
+            cur.geo.toMutableList().apply { set(existingIdx, sanitized) }
+        } else {
+            cur.geo + sanitized
+        }
+        val cleanGeo = RewardedAdHelper.sanitizeGeoList(updatedGeo)
+        val req = EcoContractRules.sanitizeConfigUpdate(
+            commissionPct = cur.commissionPct,
+            addonCommissionPct = cur.addonCommissionPct,
+            minPayout = cur.minPayout.toInt(),
+            xferMax = cur.xferMax.toInt(),
+            xferDaily = cur.xferDaily.toInt(),
+        ).copy(
+            rewardedAds = cur.rewardedAds.takeIf { it.isNotEmpty() },
+            geo = cleanGeo,
+        )
+        viewModelScope.launch {
+            _uiState.update { it.copy(financeBusy = true, error = null, notice = null) }
+            runCatching {
+                ecoApi.updateOwnerConfig("Bearer $ownerKey", req)
+            }.onSuccess { updated ->
+                _uiState.update {
+                    it.copy(
+                        financeBusy = false,
+                        ecoConfig = updated,
+                        notice = if (existingIdx >= 0) "✅ تم تحديث جهة الاستهداف على الخادم" else "✅ تمت إضافة جهة الاستهداف للخادم",
                     )
                 }
                 onDone()
             }.onFailure {
-                _uiState.update { it.copy(financeBusy = false, error = "تعذّر حفظ إعلان الفيديو") }
+                _uiState.update { it.copy(financeBusy = false, error = "تعذّر حفظ جهة الاستهداف على الخادم") }
+            }
+        }
+    }
+
+    fun deleteGeoTarget(targetId: String) {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        val cleanId = targetId.trim()
+        if (!RewardedAdHelper.isValidAdId(cleanId)) return
+        val cur = _uiState.value.ecoConfig
+        val cleanGeo = RewardedAdHelper.sanitizeGeoList(cur.geo.filterNot { it.id == cleanId })
+        val req = EcoContractRules.sanitizeConfigUpdate(
+            commissionPct = cur.commissionPct,
+            addonCommissionPct = cur.addonCommissionPct,
+            minPayout = cur.minPayout.toInt(),
+            xferMax = cur.xferMax.toInt(),
+            xferDaily = cur.xferDaily.toInt(),
+        ).copy(
+            rewardedAds = cur.rewardedAds.takeIf { it.isNotEmpty() },
+            geo = cleanGeo,
+        )
+        viewModelScope.launch {
+            _uiState.update { it.copy(financeBusy = true, error = null, notice = null) }
+            runCatching {
+                ecoApi.updateOwnerConfig("Bearer $ownerKey", req)
+            }.onSuccess { updated ->
+                _uiState.update {
+                    it.copy(
+                        financeBusy = false,
+                        ecoConfig = updated,
+                        notice = "تم حذف جهة الاستهداف",
+                    )
+                }
+            }.onFailure {
+                _uiState.update { it.copy(financeBusy = false, error = "تعذّر حذف جهة الاستهداف") }
             }
         }
     }
@@ -913,13 +1068,20 @@ class OwnerViewModel @Inject constructor(
         if (!RewardedAdHelper.isValidAdId(cleanId)) return
         val cur = _uiState.value.ecoConfig
         val updatedList = RewardedAdHelper.sanitizeRewardedAdsList(cur.rewardedAds.filterNot { it.id == cleanId })
+        val cleanGeo = cur.geo.map { g ->
+            val meta = RewardedAdHelper.parseAdTargetMeta(g.note)
+            if (meta.adId == cleanId) g.copy(note = meta.plainNote) else g
+        }
         val req = EcoContractRules.sanitizeConfigUpdate(
             commissionPct = cur.commissionPct,
             addonCommissionPct = cur.addonCommissionPct,
             minPayout = cur.minPayout.toInt(),
             xferMax = cur.xferMax.toInt(),
             xferDaily = cur.xferDaily.toInt(),
-        ).copy(rewardedAds = updatedList)
+        ).copy(
+            rewardedAds = updatedList,
+            geo = cleanGeo.takeIf { it.isNotEmpty() },
+        )
         viewModelScope.launch {
             _uiState.update { it.copy(financeBusy = true, error = null, notice = null) }
             runCatching {

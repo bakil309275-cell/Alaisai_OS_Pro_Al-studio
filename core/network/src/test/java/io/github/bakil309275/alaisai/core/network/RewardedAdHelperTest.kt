@@ -1,5 +1,7 @@
 package io.github.bakil309275.alaisai.core.network
 
+import io.github.bakil309275.alaisai.core.network.model.EcoConfigDto
+import io.github.bakil309275.alaisai.core.network.model.EcoGeoTargetDto
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import org.junit.Assert.assertEquals
@@ -144,5 +146,51 @@ class RewardedAdHelperTest {
                 EcoRewardedAdDto(id = "rad-b1", title = "رصيد صالح", rewardType = "balance", amount = 0.05),
             ),
         )
+    }
+
+    @Test
+    fun geoTargetMeta_roundTripsAndFindsEnforcedAdForGate() {
+        val encoded = RewardedAdHelper.encodeAdTargetMeta("ملاحظة مخصصة", "rad-g1", "gift")
+        val parsed = RewardedAdHelper.parseAdTargetMeta(encoded)
+        assertEquals("ملاحظة مخصصة", parsed.plainNote)
+        assertEquals("rad-g1", parsed.adId)
+        assertEquals("gift", parsed.gateType)
+        assertEquals("ملاحظة مخصصة", RewardedAdHelper.stripAdMetaFromNote(encoded))
+
+        val unplayable = EcoRewardedAdDto(
+            id = "rad-bad",
+            title = "بلا رابط",
+            mediaMode = "upload",
+            videoUrl = "",
+        )
+        val playable = EcoRewardedAdDto(
+            id = "rad-g1",
+            title = "إعلان الهدايا",
+            mediaMode = "url",
+            videoUrl = "https://cdn.example.com/gift.mp4",
+            rewardType = "gift",
+            giftId = "g-1",
+        )
+        val config = EcoConfigDto(
+            rewardedAds = listOf(unplayable, playable),
+            geo = listOf(
+                EcoGeoTargetDto(
+                    id = "geo-1",
+                    name = "إرسال الهدايا",
+                    type = "مكافأة",
+                    note = RewardedAdHelper.encodeAdTargetMeta("", "rad-bad", "gift"),
+                ),
+                EcoGeoTargetDto(
+                    id = "geo-2",
+                    name = "كل المستخدمين",
+                    type = "منصة عامة",
+                    note = encoded,
+                ),
+            ),
+        )
+        assertEquals("rad-g1", RewardedAdHelper.findEnforcedAdForGate(config, "gift")?.id)
+        assertNull(RewardedAdHelper.findEnforcedAdForGate(config, "publish"))
+        assertNull(RewardedAdHelper.findEnforcedAdForGate(config, "optional"))
+        assertEquals("geo-2", RewardedAdHelper.findAdBinding(config.geo, "rad-g1")?.first?.id)
     }
 }
