@@ -1,1 +1,188 @@
-cGFja2FnZSBpby5naXRodWIuYmFraWwzMDkyNzUuYWxhaXNhaS5mZWF0dXJlLnN5bmMKCmltcG9ydCBrb3RsaW54LnNlcmlhbGl6YXRpb24uU2VyaWFsaXphYmxlCmltcG9ydCBrb3RsaW54LnNlcmlhbGl6YXRpb24uZW5jb2RlVG9TdHJpbmcKaW1wb3J0IGtvdGxpbnguc2VyaWFsaXphdGlvbi5qc29uLkpzb24KaW1wb3J0IGphdmEuaW8uRmlsZQppbXBvcnQgamF2YS5zZWN1cml0eS5NZXNzYWdlRGlnZXN0CgovKioKICogUGVyc2lzdGVkIGNoZWNrcG9pbnQgZm9yIGNodW5rZWQgR2l0Rmxhc2ggdXBsb2FkcyAoR2l0SHViLCBBbGFpc2FpIENsb3VkLCBvciBmdXR1cmUgdGFyZ2V0cykuCiAqCiAqIE5ldmVyIHN0b3JlcyBzZWNyZXRzIChubyBQQVQsIG5vIENsb3VkIEFQSSBrZXksIG5vIE9BdXRoIHRva2VucykuCiAqIE9ubHkgcmVjb3JkcyBub24tc2Vuc2l0aXZlIHRhcmdldCBtZXRhZGF0YSBhbmQgZXhhY3QgcmVsYXRpdmUgcGF0aHMgYWxyZWFkeSBzYXZlZCByZW1vdGVseQogKiBzbyBpbnRlcnJ1cHRlZCB1cGxvYWRzIGNhbiBzYWZlbHkgcmVzdW1lIHdpdGhvdXQgcmUtdXBsb2FkaW5nIGNvbXBsZXRlZCBiYXRjaGVzLgogKi8KQFNlcmlhbGl6YWJsZQpkYXRhIGNsYXNzIFVwbG9hZFByb2dyZXNzQ2hlY2twb2ludCgKICAgIHZhbCBpZDogU3RyaW5nLAogICAgdmFsIGRlc3Q6IFN0cmluZywKICAgIHZhbCB0YXJnZXRMYWJlbDogU3RyaW5nLAogICAgdmFsIHJvb3RQYXRoOiBTdHJpbmcgPSAiIiwKICAgIHZhbCBjaHVua1NpemU6IEludCA9IEdpdEZsYXNoRW5naW5lLkRFRkFVTFRfQ09OQ1VSUkVOQ1ksCiAgICB2YWwgdG90YWxGaWxlczogSW50ID0gMCwKICAgIHZhbCBjb21wbGV0ZWRQYXRoczogU2V0PFN0cmluZz4gPSBlbXB0eVNldCgpLAogICAgdmFsIGxhc3RDb21taXRTaGE6IFN0cmluZz8gPSBudWxsLAogICAgdmFsIGxhc3RDaHVuazogSW50ID0gMCwKICAgIHZhbCB0b3RhbENodW5rczogSW50ID0gMCwKICAgIHZhbCBzdGF0dXM6IFN0cmluZyA9IFNUQVRVU19JTl9QUk9HUkVTUywKICAgIHZhbCBlcnJvck1lc3NhZ2U6IFN0cmluZz8gPSBudWxsLAogICAgdmFsIHVwZGF0ZWRBdE1zOiBMb25nID0gMEwsCikgewogICAgdmFsIGNvbXBsZXRlZENvdW50OiBJbnQgZ2V0KCkgPSBjb21wbGV0ZWRQYXRocy5zaXplCgogICAgY29tcGFuaW9uIG9iamVjdCB7CiAgICAgICAgY29uc3QgdmFsIERFU1RfR0lUSFVCID0gImdpdGh1YiIKICAgICAgICBjb25zdCB2YWwgREVTVF9DTE9VRCA9ICJjbG91ZCIKICAgICAgICBjb25zdCB2YWwgREVTVF9HRFJJVkUgPSAiZ2RyaXZlIgogICAgICAgIGNvbnN0IHZhbCBERVNUX1dFQkRBViA9ICJ3ZWJkYXYiCiAgICAgICAgY29uc3QgdmFsIERFU1RfU0FGID0gInNhZiIKICAgICAgICBjb25zdCB2YWwgU1RBVFVTX0lOX1BST0dSRVNTID0gImluX3Byb2dyZXNzIgogICAgICAgIGNvbnN0IHZhbCBTVEFUVVNfUEFVU0VEID0gInBhdXNlZCIKICAgICAgICBjb25zdCB2YWwgU1RBVFVTX0ZBSUxFRCA9ICJmYWlsZWQiCiAgICB9Cn0KCkBTZXJpYWxpemFibGUKcHJpdmF0ZSBkYXRhIGNsYXNzIFVwbG9hZFByb2dyZXNzRmlsZSgKICAgIHZhbCB2ZXJzaW9uOiBJbnQgPSAxLAogICAgdmFsIGNoZWNrcG9pbnRzOiBMaXN0PFVwbG9hZFByb2dyZXNzQ2hlY2twb2ludD4gPSBlbXB0eUxpc3QoKSwKKQoKLyoqCiAqIFB1cmUtSlZNIGF0b21pYyBKU09OIHN0b3JlIGZvciByZXN1bWFibGUgdXBsb2FkIGNoZWNrcG9pbnRzIGFjcm9zcyBHaXRIdWIgJiBBbGFpc2FpIENsb3VkLgogKi8KY2xhc3MgVXBsb2FkUHJvZ3Jlc3NTdG9yZSgKICAgIHByaXZhdGUgdmFsIGZpbGU6IEZpbGUsCiAgICBwcml2YXRlIHZhbCBub3dNczogKCkgLT4gTG9uZyA9IHsgU3lzdGVtLmN1cnJlbnRUaW1lTWlsbGlzKCkgfSwKICAgIHByaXZhdGUgdmFsIGpzb246IEpzb24gPSBKc29uIHsKICAgICAgICBpZ25vcmVVbmtub3duS2V5cyA9IHRydWUKICAgICAgICBlbmNvZGVEZWZhdWx0cyA9IHRydWUKICAgIH0sCikgewogICAgcHJpdmF0ZSB2YWwgbG9jayA9IEFueSgpCgogICAgZnVuIGxvYWRBbGwoKTogTGlzdDxVcGxvYWRQcm9ncmVzc0NoZWNrcG9pbnQ+ID0gc3luY2hyb25pemVkKGxvY2spIHsKICAgICAgICByZWFkRmlsZVVuc2FmZSgpLmNoZWNrcG9pbnRzLnNvcnRlZEJ5RGVzY2VuZGluZyB7IGl0LnVwZGF0ZWRBdE1zIH0KICAgIH0KCiAgICBmdW4gZmluZChpZDogU3RyaW5nKTogVXBsb2FkUHJvZ3Jlc3NDaGVja3BvaW50PyA9IHN5bmNocm9uaXplZChsb2NrKSB7CiAgICAgICAgcmVhZEZpbGVVbnNhZmUoKS5jaGVja3BvaW50cy5maXJzdE9yTnVsbCB7IGl0LmlkID09IGlkIH0KICAgIH0KCiAgICBmdW4gZmluZEZvclRhcmdldCgKICAgICAgICBkZXN0OiBTdHJpbmcsCiAgICAgICAgdGFyZ2V0TGFiZWw6IFN0cmluZywKICAgICAgICByb290UGF0aDogU3RyaW5nID0gIiIsCiAgICApOiBVcGxvYWRQcm9ncmVzc0NoZWNrcG9pbnQ/ID0gZmluZChidWlsZENoZWNrcG9pbnRJZChkZXN0LCB0YXJnZXRMYWJlbCwgcm9vdFBhdGgpKQoKICAgIC8qKgogICAgICogQXRvbWljYWxseSBhcHBlbmRzIFtuZXdseVNhdmVkUGF0aHNdIHRvIHRoZSBjaGVja3BvaW50IGZvciBgKGRlc3QsIHRhcmdldExhYmVsLCByb290UGF0aClgLgogICAgICovCiAgICBmdW4gcmVjb3JkQmF0Y2hTYXZlZCgKICAgICAgICBkZXN0OiBTdHJpbmcsCiAgICAgICAgdGFyZ2V0TGFiZWw6IFN0cmluZywKICAgICAgICByb290UGF0aDogU3RyaW5nLAogICAgICAgIGNodW5rU2l6ZTogSW50LAogICAgICAgIHRvdGFsRmlsZXM6IEludCwKICAgICAgICBuZXdseVNhdmVkUGF0aHM6IENvbGxlY3Rpb248U3RyaW5nPiwKICAgICAgICBsYXN0Q2h1bms6IEludCwKICAgICAgICB0b3RhbENodW5rczogSW50LAogICAgICAgIGxhc3RDb21taXRTaGE6IFN0cmluZz8gPSBudWxsLAogICAgKTogVXBsb2FkUHJvZ3Jlc3NDaGVja3BvaW50ID0gc3luY2hyb25pemVkKGxvY2spIHsKICAgICAgICB2YWwgaWQgPSBidWlsZENoZWNrcG9pbnRJZChkZXN0LCB0YXJnZXRMYWJlbCwgcm9vdFBhdGgpCiAgICAgICAgdmFsIGN1cnJlbnQgPSByZWFkRmlsZVVuc2FmZSgpLmNoZWNrcG9pbnRzLnRvTXV0YWJsZUxpc3QoKQogICAgICAgIHZhbCBleGlzdGluZyA9IGN1cnJlbnQuZmlyc3RPck51bGwgeyBpdC5pZCA9PSBpZCB9CiAgICAgICAgdmFsIG1lcmdlZFBhdGhzID0gTGlua2VkSGFzaFNldDxTdHJpbmc+KCkKICAgICAgICBpZiAoZXhpc3RpbmcgIT0gbnVsbCkgbWVyZ2VkUGF0aHMuYWRkQWxsKGV4aXN0aW5nLmNvbXBsZXRlZFBhdGhzKQogICAgICAgIG1lcmdlZFBhdGhzLmFkZEFsbChuZXdseVNhdmVkUGF0aHMuZmlsdGVyIHsgaXQuaXNOb3RCbGFuaygpIH0pCgogICAgICAgIHZhbCB1cGRhdGVkID0gVXBsb2FkUHJvZ3Jlc3NDaGVja3BvaW50KAogICAgICAgICAgICBpZCA9IGlkLAogICAgICAgICAgICBkZXN0ID0gZGVzdCwKICAgICAgICAgICAgdGFyZ2V0TGFiZWwgPSB0YXJnZXRMYWJlbC50cmltKCksCiAgICAgICAgICAgIHJvb3RQYXRoID0gbm9ybWFsaXplUm9vdChyb290UGF0aCksCiAgICAgICAgICAgIGNodW5rU2l6ZSA9IGNodW5rU2l6ZS5jb2VyY2VJbigxLCA0MCksCiAgICAgICAgICAgIHRvdGFsRmlsZXMgPSBtYXhPZih0b3RhbEZpbGVzLCBtZXJnZWRQYXRocy5zaXplKSwKICAgICAgICAgICAgY29tcGxldGVkUGF0aHMgPSBtZXJnZWRQYXRocywKICAgICAgICAgICAgbGFzdENvbW1pdFNoYSA9IGxhc3RDb21taXRTaGEgPzogZXhpc3Rpbmc/Lmxhc3RDb21taXRTaGEsCiAgICAgICAgICAgIGxhc3RDaHVuayA9IG1heE9mKGxhc3RDaHVuaywgZXhpc3Rpbmc/Lmxhc3RDaHVuayA/OiAwKSwKICAgICAgICAgICAgdG90YWxDaHVua3MgPSBtYXhPZih0b3RhbENodW5rcywgZXhpc3Rpbmc/LnRvdGFsQ2h1bmtzID86IDApLAogICAgICAgICAgICBzdGF0dXMgPSBVcGxvYWRQcm9ncmVzc0NoZWNrcG9pbnQuU1RBVFVTX0lOX1BST0dSRVNTLAogICAgICAgICAgICBlcnJvck1lc3NhZ2UgPSBudWxsLAogICAgICAgICAgICB1cGRhdGVkQXRNcyA9IG5vd01zKCksCiAgICAgICAgKQogICAgICAgIGN1cnJlbnQucmVtb3ZlQWxsIHsgaXQuaWQgPT0gaWQgfQogICAgICAgIGN1cnJlbnQuYWRkKHVwZGF0ZWQpCiAgICAgICAgd3JpdGVGaWxlVW5zYWZlKFVwbG9hZFByb2dyZXNzRmlsZShjaGVja3BvaW50cyA9IGN1cnJlbnQudGFrZUxhc3QoTUFYX0NIRUNLUE9JTlRTKSkpCiAgICAgICAgdXBkYXRlZAogICAgfQoKICAgIGZ1biBtYXJrU3RhdHVzKAogICAgICAgIGRlc3Q6IFN0cmluZywKICAgICAgICB0YXJnZXRMYWJlbDogU3RyaW5nLAogICAgICAgIHJvb3RQYXRoOiBTdHJpbmcsCiAgICAgICAgc3RhdHVzOiBTdHJpbmcsCiAgICAgICAgZXJyb3JNZXNzYWdlOiBTdHJpbmc/ID0gbnVsbCwKICAgICAgICB0b3RhbEZpbGVzOiBJbnQ/ID0gbnVsbCwKICAgICAgICBjaHVua1NpemU6IEludD8gPSBudWxsLAogICAgKTogVXBsb2FkUHJvZ3Jlc3NDaGVja3BvaW50PyA9IHN5bmNocm9uaXplZChsb2NrKSB7CiAgICAgICAgdmFsIGlkID0gYnVpbGRDaGVja3BvaW50SWQoZGVzdCwgdGFyZ2V0TGFiZWwsIHJvb3RQYXRoKQogICAgICAgIHZhbCBjdXJyZW50ID0gcmVhZEZpbGVVbnNhZmUoKS5jaGVja3BvaW50cy50b011dGFibGVMaXN0KCkKICAgICAgICB2YWwgZXhpc3RpbmcgPSBjdXJyZW50LmZpcnN0T3JOdWxsIHsgaXQuaWQgPT0gaWQgfSA/OiByZXR1cm5Ac3luY2hyb25pemVkIG51bGwKICAgICAgICB2YWwgdXBkYXRlZCA9IGV4aXN0aW5nLmNvcHkoCiAgICAgICAgICAgIHN0YXR1cyA9IHN0YXR1cywKICAgICAgICAgICAgZXJyb3JNZXNzYWdlID0gZXJyb3JNZXNzYWdlLAogICAgICAgICAgICB0b3RhbEZpbGVzID0gdG90YWxGaWxlcz8ubGV0IHsgbWF4T2YoaXQsIGV4aXN0aW5nLmNvbXBsZXRlZFBhdGhzLnNpemUpIH0gPzogZXhpc3RpbmcudG90YWxGaWxlcywKICAgICAgICAgICAgY2h1bmtTaXplID0gY2h1bmtTaXplPy5jb2VyY2VJbigxLCA0MCkgPzogZXhpc3RpbmcuY2h1bmtTaXplLAogICAgICAgICAgICB1cGRhdGVkQXRNcyA9IG5vd01zKCksCiAgICAgICAgKQogICAgICAgIGN1cnJlbnQucmVtb3ZlQWxsIHsgaXQuaWQgPT0gaWQgfQogICAgICAgIGN1cnJlbnQuYWRkKHVwZGF0ZWQpCiAgICAgICAgd3JpdGVGaWxlVW5zYWZlKFVwbG9hZFByb2dyZXNzRmlsZShjaGVja3BvaW50cyA9IGN1cnJlbnQpKQogICAgICAgIHVwZGF0ZWQKICAgIH0KCiAgICBmdW4gY2xlYXIoaWQ6IFN0cmluZykgPSBzeW5jaHJvbml6ZWQobG9jaykgewogICAgICAgIHZhbCBjdXJyZW50ID0gcmVhZEZpbGVVbnNhZmUoKS5jaGVja3BvaW50cy50b011dGFibGVMaXN0KCkKICAgICAgICB2YWwgY2hhbmdlZCA9IGN1cnJlbnQucmVtb3ZlQWxsIHsgaXQuaWQgPT0gaWQgfQogICAgICAgIGlmIChjaGFuZ2VkKSB7CiAgICAgICAgICAgIHdyaXRlRmlsZVVuc2FmZShVcGxvYWRQcm9ncmVzc0ZpbGUoY2hlY2twb2ludHMgPSBjdXJyZW50KSkKICAgICAgICB9CiAgICB9CgogICAgZnVuIGNsZWFyRm9yVGFyZ2V0KGRlc3Q6IFN0cmluZywgdGFyZ2V0TGFiZWw6IFN0cmluZywgcm9vdFBhdGg6IFN0cmluZyA9ICIiKSB7CiAgICAgICAgY2xlYXIoYnVpbGRDaGVja3BvaW50SWQoZGVzdCwgdGFyZ2V0TGFiZWwsIHJvb3RQYXRoKSkKICAgIH0KCiAgICBwcml2YXRlIGZ1biByZWFkRmlsZVVuc2FmZSgpOiBVcGxvYWRQcm9ncmVzc0ZpbGUgewogICAgICAgIGlmICghZmlsZS5leGlzdHMoKSkgcmV0dXJuIFVwbG9hZFByb2dyZXNzRmlsZSgpCiAgICAgICAgcmV0dXJuIHJ1bkNhdGNoaW5nIHsKICAgICAgICAgICAgdmFsIHJhdyA9IGZpbGUucmVhZFRleHQoQ2hhcnNldHMuVVRGXzgpCiAgICAgICAgICAgIGlmIChyYXcuaXNCbGFuaygpKSBVcGxvYWRQcm9ncmVzc0ZpbGUoKSBlbHNlIGpzb24uZGVjb2RlRnJvbVN0cmluZyhVcGxvYWRQcm9ncmVzc0ZpbGUuc2VyaWFsaXplcigpLCByYXcpCiAgICAgICAgfS5nZXRPckRlZmF1bHQoVXBsb2FkUHJvZ3Jlc3NGaWxlKCkpCiAgICB9CgogICAgcHJpdmF0ZSBmdW4gd3JpdGVGaWxlVW5zYWZlKGRhdGE6IFVwbG9hZFByb2dyZXNzRmlsZSkgewogICAgICAgIGZpbGUucGFyZW50RmlsZT8ubWtkaXJzKCkKICAgICAgICB2YWwgdG1wID0gRmlsZShmaWxlLnBhcmVudEZpbGUsICIke2ZpbGUubmFtZX0udG1wIikKICAgICAgICB0bXAud3JpdGVUZXh0KGpzb24uZW5jb2RlVG9TdHJpbmcoVXBsb2FkUHJvZ3Jlc3NGaWxlLnNlcmlhbGl6ZXIoKSwgZGF0YSksIENoYXJzZXRzLlVURl84KQogICAgICAgIGlmICghdG1wLnJlbmFtZVRvKGZpbGUpKSB7CiAgICAgICAgICAgIGZpbGUud3JpdGVUZXh0KGpzb24uZW5jb2RlVG9TdHJpbmcoVXBsb2FkUHJvZ3Jlc3NGaWxlLnNlcmlhbGl6ZXIoKSwgZGF0YSksIENoYXJzZXRzLlVURl84KQogICAgICAgICAgICB0bXAuZGVsZXRlKCkKICAgICAgICB9CiAgICB9CgogICAgY29tcGFuaW9uIG9iamVjdCB7CiAgICAgICAgcHJpdmF0ZSBjb25zdCB2YWwgTUFYX0NIRUNLUE9JTlRTID0gMjAKCiAgICAgICAgZnVuIG5vcm1hbGl6ZVJvb3Qocm9vdFBhdGg6IFN0cmluZyk6IFN0cmluZyA9CiAgICAgICAgICAgIHJvb3RQYXRoLnRyaW0oKS5yZXBsYWNlKCdcXCcsICcvJykudHJpbSgnLycpCgogICAgICAgIGZ1biBidWlsZENoZWNrcG9pbnRJZChkZXN0OiBTdHJpbmcsIHRhcmdldExhYmVsOiBTdHJpbmcsIHJvb3RQYXRoOiBTdHJpbmcgPSAiIik6IFN0cmluZyB7CiAgICAgICAgICAgIHZhbCByYXcgPSAiJHtkZXN0LnRyaW0oKS5sb3dlcmNhc2UoKX18JHt0YXJnZXRMYWJlbC50cmltKCkubG93ZXJjYXNlKCl9fCR7bm9ybWFsaXplUm9vdChyb290UGF0aCl9IgogICAgICAgICAgICB2YWwgZGlnZXN0ID0gTWVzc2FnZURpZ2VzdC5nZXRJbnN0YW5jZSgiU0hBLTI1NiIpLmRpZ2VzdChyYXcudG9CeXRlQXJyYXkoQ2hhcnNldHMuVVRGXzgpKQogICAgICAgICAgICByZXR1cm4gZGlnZXN0LnRha2UoMTIpLmpvaW5Ub1N0cmluZygiIikgeyAiJTAyeCIuZm9ybWF0KGl0KSB9CiAgICAgICAgfQogICAgfQp9Cg==
+package io.github.bakil309275.alaisai.feature.sync
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * Persisted checkpoint for chunked GitFlash uploads (GitHub, Alaisai Cloud, or future targets).
+ *
+ * Never stores secrets (no PAT, no Cloud API key, no OAuth tokens).
+ * Only records non-sensitive target metadata and exact relative paths already saved remotely
+ * so interrupted uploads can safely resume without re-uploading completed batches.
+ */
+@Serializable
+data class UploadProgressCheckpoint(
+    val id: String,
+    val dest: String,
+    val targetLabel: String,
+    val rootPath: String = "",
+    val chunkSize: Int = GitFlashEngine.DEFAULT_CONCURRENCY,
+    val totalFiles: Int = 0,
+    val completedPaths: Set<String> = emptySet(),
+    val lastCommitSha: String? = null,
+    val lastChunk: Int = 0,
+    val totalChunks: Int = 0,
+    val status: String = STATUS_IN_PROGRESS,
+    val errorMessage: String? = null,
+    val updatedAtMs: Long = 0L,
+) {
+    val completedCount: Int get() = completedPaths.size
+
+    companion object {
+        const val DEST_GITHUB = "github"
+        const val DEST_CLOUD = "cloud"
+        const val DEST_GDRIVE = "gdrive"
+        const val DEST_WEBDAV = "webdav"
+        const val DEST_SAF = "saf"
+        const val STATUS_IN_PROGRESS = "in_progress"
+        const val STATUS_PAUSED = "paused"
+        const val STATUS_FAILED = "failed"
+    }
+}
+
+@Serializable
+private data class UploadProgressFile(
+    val version: Int = 1,
+    val checkpoints: List<UploadProgressCheckpoint> = emptyList(),
+)
+
+/**
+ * Pure-JVM atomic JSON store for resumable upload checkpoints across GitHub & Alaisai Cloud.
+ */
+class UploadProgressStore(
+    private val file: File,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    },
+) {
+    private val lock = Any()
+
+    fun loadAll(): List<UploadProgressCheckpoint> = synchronized(lock) {
+        readFileUnsafe().checkpoints.sortedByDescending { it.updatedAtMs }
+    }
+
+    fun find(id: String): UploadProgressCheckpoint? = synchronized(lock) {
+        readFileUnsafe().checkpoints.firstOrNull { it.id == id }
+    }
+
+    fun findForTarget(
+        dest: String,
+        targetLabel: String,
+        rootPath: String = "",
+    ): UploadProgressCheckpoint? = find(buildCheckpointId(dest, targetLabel, rootPath))
+
+    /**
+     * Atomically appends [newlySavedPaths] to the checkpoint for `(dest, targetLabel, rootPath)`.
+     */
+    fun recordBatchSaved(
+        dest: String,
+        targetLabel: String,
+        rootPath: String,
+        chunkSize: Int,
+        totalFiles: Int,
+        newlySavedPaths: Collection<String>,
+        lastChunk: Int,
+        totalChunks: Int,
+        lastCommitSha: String? = null,
+    ): UploadProgressCheckpoint = synchronized(lock) {
+        val id = buildCheckpointId(dest, targetLabel, rootPath)
+        val current = readFileUnsafe().checkpoints.toMutableList()
+        val existing = current.firstOrNull { it.id == id }
+        val mergedPaths = LinkedHashSet<String>()
+        if (existing != null) mergedPaths.addAll(existing.completedPaths)
+        mergedPaths.addAll(newlySavedPaths.filter { it.isNotBlank() })
+
+        val updated = UploadProgressCheckpoint(
+            id = id,
+            dest = dest,
+            targetLabel = targetLabel.trim(),
+            rootPath = normalizeRoot(rootPath),
+            chunkSize = chunkSize.coerceIn(1, 40),
+            totalFiles = maxOf(totalFiles, mergedPaths.size),
+            completedPaths = mergedPaths,
+            lastCommitSha = lastCommitSha ?: existing?.lastCommitSha,
+            lastChunk = maxOf(lastChunk, existing?.lastChunk ?: 0),
+            totalChunks = maxOf(totalChunks, existing?.totalChunks ?: 0),
+            status = UploadProgressCheckpoint.STATUS_IN_PROGRESS,
+            errorMessage = null,
+            updatedAtMs = nowMs(),
+        )
+        current.removeAll { it.id == id }
+        current.add(updated)
+        writeFileUnsafe(UploadProgressFile(checkpoints = current.takeLast(MAX_CHECKPOINTS)))
+        updated
+    }
+
+    fun markStatus(
+        dest: String,
+        targetLabel: String,
+        rootPath: String,
+        status: String,
+        errorMessage: String? = null,
+        totalFiles: Int? = null,
+        chunkSize: Int? = null,
+    ): UploadProgressCheckpoint? = synchronized(lock) {
+        val id = buildCheckpointId(dest, targetLabel, rootPath)
+        val current = readFileUnsafe().checkpoints.toMutableList()
+        val existing = current.firstOrNull { it.id == id } ?: return@synchronized null
+        val updated = existing.copy(
+            status = status,
+            errorMessage = errorMessage,
+            totalFiles = totalFiles?.let { maxOf(it, existing.completedPaths.size) } ?: existing.totalFiles,
+            chunkSize = chunkSize?.coerceIn(1, 40) ?: existing.chunkSize,
+            updatedAtMs = nowMs(),
+        )
+        current.removeAll { it.id == id }
+        current.add(updated)
+        writeFileUnsafe(UploadProgressFile(checkpoints = current))
+        updated
+    }
+
+    fun clear(id: String) = synchronized(lock) {
+        val current = readFileUnsafe().checkpoints.toMutableList()
+        val changed = current.removeAll { it.id == id }
+        if (changed) {
+            writeFileUnsafe(UploadProgressFile(checkpoints = current))
+        }
+    }
+
+    fun clearForTarget(dest: String, targetLabel: String, rootPath: String = "") {
+        clear(buildCheckpointId(dest, targetLabel, rootPath))
+    }
+
+    private fun readFileUnsafe(): UploadProgressFile {
+        if (!file.exists()) return UploadProgressFile()
+        return runCatching {
+            val raw = file.readText(Charsets.UTF_8)
+            if (raw.isBlank()) UploadProgressFile() else json.decodeFromString(UploadProgressFile.serializer(), raw)
+        }.getOrDefault(UploadProgressFile())
+    }
+
+    private fun writeFileUnsafe(data: UploadProgressFile) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(json.encodeToString(UploadProgressFile.serializer(), data), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(json.encodeToString(UploadProgressFile.serializer(), data), Charsets.UTF_8)
+            tmp.delete()
+        }
+    }
+
+    companion object {
+        private const val MAX_CHECKPOINTS = 20
+
+        fun normalizeRoot(rootPath: String): String =
+            rootPath.trim().replace('\\', '/').trim('/')
+
+        fun buildCheckpointId(dest: String, targetLabel: String, rootPath: String = ""): String {
+            val raw = "${dest.trim().lowercase()}|${targetLabel.trim().lowercase()}|${normalizeRoot(rootPath)}"
+            val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            return digest.take(12).joinToString("") { "%02x".format(it) }
+        }
+    }
+}

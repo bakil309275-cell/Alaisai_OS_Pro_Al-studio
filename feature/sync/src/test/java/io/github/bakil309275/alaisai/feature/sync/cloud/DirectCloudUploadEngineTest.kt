@@ -1,1 +1,169 @@
-cGFja2FnZSBpby5naXRodWIuYmFraWwzMDkyNzUuYWxhaXNhaS5mZWF0dXJlLnN5bmMuY2xvdWQKCmltcG9ydCBpby5naXRodWIuYmFraWwzMDkyNzUuYWxhaXNhaS5mZWF0dXJlLnN5bmMuR2l0Rmxhc2hUcmVlSGVscGVyCmltcG9ydCBpby5naXRodWIuYmFraWwzMDkyNzUuYWxhaXNhaS5mZWF0dXJlLnN5bmMuR2l0VHJlZUJsb2JFbnRyeQppbXBvcnQga290bGlueC5jb3JvdXRpbmVzLnRlc3QucnVuVGVzdAppbXBvcnQgb3JnLmp1bml0LkFzc2VydC5hc3NlcnRFcXVhbHMKaW1wb3J0IG9yZy5qdW5pdC5Bc3NlcnQuYXNzZXJ0Tm90TnVsbAppbXBvcnQgb3JnLmp1bml0LkFzc2VydC5hc3NlcnROdWxsCmltcG9ydCBvcmcuanVuaXQuQXNzZXJ0LmFzc2VydFRydWUKaW1wb3J0IG9yZy5qdW5pdC5Bc3NlcnQuZmFpbAppbXBvcnQgb3JnLmp1bml0LlRlc3QKCmNsYXNzIERpcmVjdENsb3VkVXBsb2FkRW5naW5lVGVzdCB7CgogICAgQFRlc3QKICAgIGZ1biBgZXh0cmFjdEdvb2dsZURyaXZlRm9sZGVySWQgaGFuZGxlcyBsaW5rcyByYXcgaWRzIGFuZCByZWplY3RzIGludmFsaWQgaG9zdHNgKCkgewogICAgICAgIGFzc2VydEVxdWFscygKICAgICAgICAgICAgIjFBYkNfZEVmLTEyMzQ1Njc4OTAiLAogICAgICAgICAgICBEaXJlY3RHb29nbGVEcml2ZUNsaWVudC5leHRyYWN0R29vZ2xlRHJpdmVGb2xkZXJJZCgKICAgICAgICAgICAgICAgICJodHRwczovL2RyaXZlLmdvb2dsZS5jb20vZHJpdmUvZm9sZGVycy8xQWJDX2RFZi0xMjM0NTY3ODkwP3VzcD1zaGFyaW5nIiwKICAgICAgICAgICAgKSwKICAgICAgICApCiAgICAgICAgYXNzZXJ0RXF1YWxzKAogICAgICAgICAgICAiMVh5Wjk4NzY1NF9hYmMiLAogICAgICAgICAgICBEaXJlY3RHb29nbGVEcml2ZUNsaWVudC5leHRyYWN0R29vZ2xlRHJpdmVGb2xkZXJJZCgKICAgICAgICAgICAgICAgICJodHRwczovL2RyaXZlLmdvb2dsZS5jb20vZHJpdmUvdS8wL2ZvbGRlcnMvMVh5Wjk4NzY1NF9hYmMiLAogICAgICAgICAgICApLAogICAgICAgICkKICAgICAgICBhc3NlcnRFcXVhbHMoCiAgICAgICAgICAgICIxT3BlbkxpbmtfRm9sZGVySWQiLAogICAgICAgICAgICBEaXJlY3RHb29nbGVEcml2ZUNsaWVudC5leHRyYWN0R29vZ2xlRHJpdmVGb2xkZXJJZCgKICAgICAgICAgICAgICAgICJodHRwczovL2RyaXZlLmdvb2dsZS5jb20vb3Blbj9pZD0xT3BlbkxpbmtfRm9sZGVySWQmYXV0aHVzZXI9MCIsCiAgICAgICAgICAgICksCiAgICAgICAgKQogICAgICAgIGFzc2VydEVxdWFscygKICAgICAgICAgICAgIjFSYXdGb2xkZXJJZF85OTk5IiwKICAgICAgICAgICAgRGlyZWN0R29vZ2xlRHJpdmVDbGllbnQuZXh0cmFjdEdvb2dsZURyaXZlRm9sZGVySWQoIjFSYXdGb2xkZXJJZF85OTk5IiksCiAgICAgICAgKQogICAgICAgIGFzc2VydE51bGwoCiAgICAgICAgICAgIERpcmVjdEdvb2dsZURyaXZlQ2xpZW50LmV4dHJhY3RHb29nbGVEcml2ZUZvbGRlcklkKCJodHRwczovL2V2aWwuZXhhbXBsZS5jb20vZHJpdmUvZm9sZGVycy8xQWJDX2RFZi0xMjM0NSIpLAogICAgICAgICkKICAgICAgICBhc3NlcnROdWxsKERpcmVjdEdvb2dsZURyaXZlQ2xpZW50LmV4dHJhY3RHb29nbGVEcml2ZUZvbGRlcklkKCJhYiIpKQogICAgICAgIGFzc2VydE51bGwoRGlyZWN0R29vZ2xlRHJpdmVDbGllbnQuZXh0cmFjdEdvb2dsZURyaXZlRm9sZGVySWQoIiIpKQogICAgfQoKICAgIEBUZXN0CiAgICBmdW4gYGV4Y2hhbmdlUmVmcmVzaFRva2VuIHNlbmRzIGZvcm0gcGF5bG9hZCBhbmQgcmV0dXJucyBhY2Nlc3MgdG9rZW5gKCkgPSBydW5UZXN0IHsKICAgICAgICB2YXIgY2FwdHVyZWQ6IENsb3VkSHR0cFJlcXVlc3Q/ID0gbnVsbAogICAgICAgIHZhbCBjbGllbnQgPSBEaXJlY3RHb29nbGVEcml2ZUNsaWVudCgKICAgICAgICAgICAgdHJhbnNwb3J0ID0gb2JqZWN0IDogQ2xvdWRIdHRwVHJhbnNwb3J0IHsKICAgICAgICAgICAgICAgIG92ZXJyaWRlIHN1c3BlbmQgZnVuIGV4ZWN1dGUocmVxdWVzdDogQ2xvdWRIdHRwUmVxdWVzdCk6IENsb3VkSHR0cFJlc3BvbnNlIHsKICAgICAgICAgICAgICAgICAgICBjYXB0dXJlZCA9IHJlcXVlc3QKICAgICAgICAgICAgICAgICAgICByZXR1cm4gQ2xvdWRIdHRwUmVzcG9uc2UoCiAgICAgICAgICAgICAgICAgICAgICAgIHN0YXR1c0NvZGUgPSAyMDAsCiAgICAgICAgICAgICAgICAgICAgICAgIGJvZHkgPSAiIiJ7ImFjY2Vzc190b2tlbiI6InlhMjkuZnJlc2hfdGVzdF90b2tlbiJ9IiIiLnRvQnl0ZUFycmF5KENoYXJzZXRzLlVURl84KSwKICAgICAgICAgICAgICAgICAgICApCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0sCiAgICAgICAgKQogICAgICAgIHZhbCB0b2sgPSBjbGllbnQuZXhjaGFuZ2VSZWZyZXNoVG9rZW4oCiAgICAgICAgICAgIGNsaWVudElkID0gIjEyMy5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIsCiAgICAgICAgICAgIGNsaWVudFNlY3JldCA9ICJzZWNyZXRfdmFsIiwKICAgICAgICAgICAgcmVmcmVzaFRva2VuID0gIjEvL3JlZnJlc2hfdmFsIiwKICAgICAgICApCiAgICAgICAgYXNzZXJ0RXF1YWxzKCJ5YTI5LmZyZXNoX3Rlc3RfdG9rZW4iLCB0b2spCiAgICAgICAgYXNzZXJ0RXF1YWxzKCJQT1NUIiwgY2FwdHVyZWQ/Lm1ldGhvZCkKICAgICAgICBhc3NlcnRFcXVhbHMoRGlyZWN0R29vZ2xlRHJpdmVDbGllbnQuT0FVVEhfVE9LRU5fVVJMLCBjYXB0dXJlZD8udXJsKQogICAgICAgIHZhbCBib2R5ID0gY2FwdHVyZWQ/LmJvZHk/LnRvU3RyaW5nKENoYXJzZXRzLlVURl84KS5vckVtcHR5KCkKICAgICAgICBhc3NlcnRUcnVlKGJvZHkuY29udGFpbnMoImdyYW50X3R5cGU9cmVmcmVzaF90b2tlbiIpKQogICAgICAgIGFzc2VydFRydWUoYm9keS5jb250YWlucygiY2xpZW50X2lkPTEyMy5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIpKQoKICAgICAgICB0cnkgewogICAgICAgICAgICBjbGllbnQuZXhjaGFuZ2VSZWZyZXNoVG9rZW4oIiIsICJzIiwgInIiKQogICAgICAgICAgICBmYWlsKCJFeHBlY3RlZCBtaXNzaW5nX29hdXRoX2ZpZWxkcyIpCiAgICAgICAgfSBjYXRjaCAoXzogRXhjZXB0aW9uKSB7CiAgICAgICAgICAgIC8vIGV4cGVjdGVkCiAgICAgICAgfQogICAgfQoKICAgIEBUZXN0CiAgICBmdW4gYHVwbG9hZEZpbGVzSW5DaHVua3MgY3JlYXRlcyBuZXN0ZWQgc3ViZm9sZGVycyBjYWNoZXMgdGhlbSBhbmQgcmVwb3J0cyBwYXJ0aWFsIGZhaWx1cmVgKCkgPSBydW5UZXN0IHsKICAgICAgICB2YWwgY3JlYXRlZEZvbGRlcnMgPSBtdXRhYmxlTGlzdE9mPFN0cmluZz4oKQogICAgICAgIHZhciB1cGxvYWRDYWxscyA9IDAKICAgICAgICB2YWwgc2F2ZWRCYXRjaGVzID0gbXV0YWJsZUxpc3RPZjxMaXN0PFN0cmluZz4+KCkKICAgICAgICB2YWwgdHJhbnNwb3J0ID0gb2JqZWN0IDogQ2xvdWRIdHRwVHJhbnNwb3J0IHsKICAgICAgICAgICAgb3ZlcnJpZGUgc3VzcGVuZCBmdW4gZXhlY3V0ZShyZXF1ZXN0OiBDbG91ZEh0dHBSZXF1ZXN0KTogQ2xvdWRIdHRwUmVzcG9uc2UgewogICAgICAgICAgICAgICAgcmV0dXJuIHdoZW4gewogICAgICAgICAgICAgICAgICAgIHJlcXVlc3QubWV0aG9kID09ICJHRVQiICYmIHJlcXVlc3QudXJsLmNvbnRhaW5zKCIvZmlsZXM/cT0iKSAtPiB7CiAgICAgICAgICAgICAgICAgICAgICAgIENsb3VkSHR0cFJlc3BvbnNlKDIwMCwgYm9keSA9ICIiInsiZmlsZXMiOltdfSIiIi50b0J5dGVBcnJheShDaGFyc2V0cy5VVEZfOCkpCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIHJlcXVlc3QubWV0aG9kID09ICJQT1NUIiAmJiByZXF1ZXN0LnVybC5jb250YWlucygiL2RyaXZlL3YzL2ZpbGVzP2ZpZWxkcz1pZCIpIC0+IHsKICAgICAgICAgICAgICAgICAgICAgICAgdmFsIHR4dCA9IHJlcXVlc3QuYm9keT8udG9TdHJpbmcoQ2hhcnNldHMuVVRGXzgpLm9yRW1wdHkoKQogICAgICAgICAgICAgICAgICAgICAgICBjcmVhdGVkRm9sZGVycy5hZGQodHh0KQogICAgICAgICAgICAgICAgICAgICAgICB2YWwgaWQgPSAiZm9sZGVyXyR7Y3JlYXRlZEZvbGRlcnMuc2l6ZX1faWQiCiAgICAgICAgICAgICAgICAgICAgICAgIENsb3VkSHR0cFJlc3BvbnNlKDIwMCwgYm9keSA9ICIiInsiaWQiOiIkaWQiLCJuYW1lIjoiZGlyIn0iIiIudG9CeXRlQXJyYXkoQ2hhcnNldHMuVVRGXzgpKQogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICByZXF1ZXN0Lm1ldGhvZCA9PSAiUE9TVCIgJiYgcmVxdWVzdC51cmwuY29udGFpbnMoInVwbG9hZFR5cGU9bXVsdGlwYXJ0IikgLT4gewogICAgICAgICAgICAgICAgICAgICAgICB1cGxvYWRDYWxscysrCiAgICAgICAgICAgICAgICAgICAgICAgIGlmICh1cGxvYWRDYWxscyA8PSAyKSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBDbG91ZEh0dHBSZXNwb25zZSgyMDAsIGJvZHkgPSAiIiJ7ImlkIjoiZmlsZV8ke3VwbG9hZENhbGxzfV9pZCIsInNpemUiOiI1In0iIiIudG9CeXRlQXJyYXkoQ2hhcnNldHMuVVRGXzgpKQogICAgICAgICAgICAgICAgICAgICAgICB9IGVsc2UgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgQ2xvdWRIdHRwUmVzcG9uc2UoNTAzLCBib2R5ID0gIiIieyJlcnJvciI6ImJ1c3kifSIiIi50b0J5dGVBcnJheShDaGFyc2V0cy5VVEZfOCkpCiAgICAgICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgZWxzZSAtPiBDbG91ZEh0dHBSZXNwb25zZSg0MDQpCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgdmFsIGNsaWVudCA9IERpcmVjdEdvb2dsZURyaXZlQ2xpZW50KAogICAgICAgICAgICB0cmFuc3BvcnQgPSB0cmFuc3BvcnQsCiAgICAgICAgICAgIHJldHJ5RGVsYXlNcyA9IHsgfSwKICAgICAgICAgICAgbWF4UmV0cmllcyA9IDIsCiAgICAgICAgKQogICAgICAgIHZhbCBmaWxlcyA9IGxpc3RPZigKICAgICAgICAgICAgRGlyZWN0Q2xvdWRGaWxlRW50cnkoInNyYy9hLnR4dCIsICJoZWxsbyIudG9CeXRlQXJyYXkoKSwgInRleHQvcGxhaW4iKSwKICAgICAgICAgICAgRGlyZWN0Q2xvdWRGaWxlRW50cnkoInNyYy9iLnR4dCIsICJ3b3JsZCIudG9CeXRlQXJyYXkoKSwgInRleHQvcGxhaW4iKSwKICAgICAgICAgICAgRGlyZWN0Q2xvdWRGaWxlRW50cnkoInNyYy9jLnR4dCIsICJsYXRlciIudG9CeXRlQXJyYXkoKSwgInRleHQvcGxhaW4iKSwKICAgICAgICApCiAgICAgICAgdmFsIHJlcyA9IGNsaWVudC51cGxvYWRGaWxlc0luQ2h1bmtzKAogICAgICAgICAgICBhY2Nlc3NUb2tlbiA9ICJ5YTI5LnRlc3QiLAogICAgICAgICAgICB0YXJnZXRGb2xkZXJJZCA9ICJyb290X2ZvbGRlcl8xMjM0IiwKICAgICAgICAgICAgZmlsZXMgPSBmaWxlcywKICAgICAgICAgICAgY2h1bmtTaXplID0gMiwKICAgICAgICAgICAgb25CYXRjaFNhdmVkID0geyBfLCBfLCBwYXRocyAtPiBzYXZlZEJhdGNoZXMuYWRkKHBhdGhzKSB9LAogICAgICAgICkKICAgICAgICBhc3NlcnRFcXVhbHMoMSwgY3JlYXRlZEZvbGRlcnMuc2l6ZSkgLy8gJ3NyYycgZm9sZGVyIGNyZWF0ZWQgb25jZSBhbmQgY2FjaGVkIGFjcm9zcyBhbGwgZmlsZXMKICAgICAgICBhc3NlcnRFcXVhbHMoMiwgcmVzLnNhdmVkQ291bnQpCiAgICAgICAgYXNzZXJ0RXF1YWxzKDEsIHJlcy5jb21wbGV0ZWRDaHVua3MpCiAgICAgICAgYXNzZXJ0RXF1YWxzKDIsIHJlcy5mYWlsZWRBdENodW5rKQogICAgICAgIGFzc2VydE5vdE51bGwocmVzLmVycm9yTWVzc2FnZSkKICAgICAgICBhc3NlcnRFcXVhbHMobGlzdE9mKGxpc3RPZigic3JjL2EudHh0IiwgInNyYy9iLnR4dCIpKSwgc2F2ZWRCYXRjaGVzKQogICAgfQoKICAgIEBUZXN0CiAgICBmdW4gYGxpc3RGb2xkZXIgcHV0cyBkaXJlY3RvcmllcyBmaXJzdCBhbmQgc29ydHMgYWxwaGFiZXRpY2FsbHlgKCkgPSBydW5UZXN0IHsKICAgICAgICB2YWwgY2xpZW50ID0gRGlyZWN0R29vZ2xlRHJpdmVDbGllbnQoCiAgICAgICAgICAgIHRyYW5zcG9ydCA9IG9iamVjdCA6IENsb3VkSHR0cFRyYW5zcG9ydCB7CiAgICAgICAgICAgICAgICBvdmVycmlkZSBzdXNwZW5kIGZ1biBleGVjdXRlKHJlcXVlc3Q6IENsb3VkSHR0cFJlcXVlc3QpOiBDbG91ZEh0dHBSZXNwb25zZSB7CiAgICAgICAgICAgICAgICAgICAgdmFsIGpzb24gPSAiIiJ7ImZpbGVzIjpbCiAgICAgICAgICAgICAgICAgICAgICAgIHsiaWQiOiJmXzAwMSIsIm5hbWUiOiJ6ZXRhLnR4dCIsIm1pbWVUeXBlIjoidGV4dC9wbGFpbiIsInNpemUiOiIxMiJ9LAogICAgICAgICAgICAgICAgICAgICAgICB7ImlkIjoiZF8wMDEiLCJuYW1lIjoiYXNzZXRzIiwibWltZVR5cGUiOiJhcHBsaWNhdGlvbi92bmQuZ29vZ2xlLWFwcHMuZm9sZGVyIn0sCiAgICAgICAgICAgICAgICAgICAgICAgIHsiaWQiOiJmXzAwMiIsIm5hbWUiOiJhbHBoYS50eHQiLCJtaW1lVHlwZSI6InRleHQvcGxhaW4iLCJzaXplIjoiNCJ9CiAgICAgICAgICAgICAgICAgICAgXX0iIiIKICAgICAgICAgICAgICAgICAgICByZXR1cm4gQ2xvdWRIdHRwUmVzcG9uc2UoMjAwLCBib2R5ID0ganNvbi50b0J5dGVBcnJheShDaGFyc2V0cy5VVEZfOCkpCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0sCiAgICAgICAgKQogICAgICAgIHZhbCBpdGVtcyA9IGNsaWVudC5saXN0Rm9sZGVyKCJ5YTI5LnRlc3QiLCAicm9vdF9mb2xkZXJfMTIzNCIpCiAgICAgICAgYXNzZXJ0RXF1YWxzKGxpc3RPZigiYXNzZXRzIiwgImFscGhhLnR4dCIsICJ6ZXRhLnR4dCIpLCBpdGVtcy5tYXAgeyBpdC5uYW1lIH0pCiAgICAgICAgYXNzZXJ0VHJ1ZShpdGVtcy5maXJzdCgpLmlzRGlyZWN0b3J5KQogICAgfQoKICAgIEBUZXN0CiAgICBmdW4gYEdpdEZsYXNoVHJlZUhlbHBlciBmb2xkZXIgc2VsZWN0aW9uIHRvZ2dsZXMgYWxsIGRlc2NlbmRhbnRzIGNsZWFubHlgKCkgewogICAgICAgIHZhbCBibG9icyA9IGxpc3RPZigKICAgICAgICAgICAgR2l0VHJlZUJsb2JFbnRyeSgic3JjL2Eua3QiLCAiczEiLCAxMCksCiAgICAgICAgICAgIEdpdFRyZWVCbG9iRW50cnkoInNyYy9zdWIvYi5rdCIsICJzMiIsIDIwKSwKICAgICAgICAgICAgR2l0VHJlZUJsb2JFbnRyeSgiUkVBRE1FLm1kIiwgInMzIiwgNSksCiAgICAgICAgKQogICAgICAgIHZhbCBkZXNjID0gR2l0Rmxhc2hUcmVlSGVscGVyLmRlc2NlbmRhbnRQYXRoc1VuZGVyKGJsb2JzLCAic3JjIikKICAgICAgICBhc3NlcnRFcXVhbHMoc2V0T2YoInNyYy9hLmt0IiwgInNyYy9zdWIvYi5rdCIpLCBkZXNjKQoKICAgICAgICB2YWwgYWZ0ZXJTZWxlY3QgPSBHaXRGbGFzaFRyZWVIZWxwZXIudG9nZ2xlRm9sZGVyU2VsZWN0aW9uKHNldE9mKCJSRUFETUUubWQiKSwgYmxvYnMsICJzcmMiKQogICAgICAgIGFzc2VydEVxdWFscyhzZXRPZigiUkVBRE1FLm1kIiwgInNyYy9hLmt0IiwgInNyYy9zdWIvYi5rdCIpLCBhZnRlclNlbGVjdCkKCiAgICAgICAgdmFsIGFmdGVyRGVzZWxlY3QgPSBHaXRGbGFzaFRyZWVIZWxwZXIudG9nZ2xlRm9sZGVyU2VsZWN0aW9uKGFmdGVyU2VsZWN0LCBibG9icywgInNyYyIpCiAgICAgICAgYXNzZXJ0RXF1YWxzKHNldE9mKCJSRUFETUUubWQiKSwgYWZ0ZXJEZXNlbGVjdCkKICAgIH0KfQo=
+package io.github.bakil309275.alaisai.feature.sync.cloud
+
+import io.github.bakil309275.alaisai.feature.sync.GitFlashTreeHelper
+import io.github.bakil309275.alaisai.feature.sync.GitTreeBlobEntry
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class DirectCloudUploadEngineTest {
+
+    @Test
+    fun `extractGoogleDriveFolderId handles links raw ids and rejects invalid hosts`() {
+        assertEquals(
+            "1AbC_dEf-1234567890",
+            DirectGoogleDriveClient.extractGoogleDriveFolderId(
+                "https://drive.google.com/drive/folders/1AbC_dEf-1234567890?usp=sharing",
+            ),
+        )
+        assertEquals(
+            "1XyZ987654_abc",
+            DirectGoogleDriveClient.extractGoogleDriveFolderId(
+                "https://drive.google.com/drive/u/0/folders/1XyZ987654_abc",
+            ),
+        )
+        assertEquals(
+            "1OpenLink_FolderId",
+            DirectGoogleDriveClient.extractGoogleDriveFolderId(
+                "https://drive.google.com/open?id=1OpenLink_FolderId&authuser=0",
+            ),
+        )
+        assertEquals(
+            "1RawFolderId_9999",
+            DirectGoogleDriveClient.extractGoogleDriveFolderId("1RawFolderId_9999"),
+        )
+        assertNull(
+            DirectGoogleDriveClient.extractGoogleDriveFolderId("https://evil.example.com/drive/folders/1AbC_dEf-12345"),
+        )
+        assertNull(DirectGoogleDriveClient.extractGoogleDriveFolderId("ab"))
+        assertNull(DirectGoogleDriveClient.extractGoogleDriveFolderId(""))
+    }
+
+    @Test
+    fun `exchangeRefreshToken sends form payload and returns access token`() = runTest {
+        var captured: CloudHttpRequest? = null
+        val client = DirectGoogleDriveClient(
+            transport = object : CloudHttpTransport {
+                override suspend fun execute(request: CloudHttpRequest): CloudHttpResponse {
+                    captured = request
+                    return CloudHttpResponse(
+                        statusCode = 200,
+                        body = """{"access_token":"ya29.fresh_test_token"}""".toByteArray(Charsets.UTF_8),
+                    )
+                }
+            },
+        )
+        val tok = client.exchangeRefreshToken(
+            clientId = "123.apps.googleusercontent.com",
+            clientSecret = "secret_val",
+            refreshToken = "1//refresh_val",
+        )
+        assertEquals("ya29.fresh_test_token", tok)
+        assertEquals("POST", captured?.method)
+        assertEquals(DirectGoogleDriveClient.OAUTH_TOKEN_URL, captured?.url)
+        val body = captured?.body?.toString(Charsets.UTF_8).orEmpty()
+        assertTrue(body.contains("grant_type=refresh_token"))
+        assertTrue(body.contains("client_id=123.apps.googleusercontent.com"))
+
+        try {
+            client.exchangeRefreshToken("", "s", "r")
+            fail("Expected missing_oauth_fields")
+        } catch (_: Exception) {
+            // expected
+        }
+    }
+
+    @Test
+    fun `uploadFilesInChunks creates nested subfolders caches them and reports partial failure`() = runTest {
+        val createdFolders = mutableListOf<String>()
+        var uploadCalls = 0
+        val savedBatches = mutableListOf<List<String>>()
+        val transport = object : CloudHttpTransport {
+            override suspend fun execute(request: CloudHttpRequest): CloudHttpResponse {
+                return when {
+                    request.method == "GET" && request.url.contains("/files?q=") -> {
+                        CloudHttpResponse(200, body = """{"files":[]}""".toByteArray(Charsets.UTF_8))
+                    }
+                    request.method == "POST" && request.url.contains("/drive/v3/files?fields=id") -> {
+                        val txt = request.body?.toString(Charsets.UTF_8).orEmpty()
+                        createdFolders.add(txt)
+                        val id = "folder_${createdFolders.size}_id"
+                        CloudHttpResponse(200, body = """{"id":"$id","name":"dir"}""".toByteArray(Charsets.UTF_8))
+                    }
+                    request.method == "POST" && request.url.contains("uploadType=multipart") -> {
+                        uploadCalls++
+                        if (uploadCalls <= 2) {
+                            CloudHttpResponse(200, body = """{"id":"file_${uploadCalls}_id","size":"5"}""".toByteArray(Charsets.UTF_8))
+                        } else {
+                            CloudHttpResponse(503, body = """{"error":"busy"}""".toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    else -> CloudHttpResponse(404)
+                }
+            }
+        }
+        val client = DirectGoogleDriveClient(
+            transport = transport,
+            retryDelayMs = { },
+            maxRetries = 2,
+        )
+        val files = listOf(
+            DirectCloudFileEntry("src/a.txt", "hello".toByteArray(), "text/plain"),
+            DirectCloudFileEntry("src/b.txt", "world".toByteArray(), "text/plain"),
+            DirectCloudFileEntry("src/c.txt", "later".toByteArray(), "text/plain"),
+        )
+        val res = client.uploadFilesInChunks(
+            accessToken = "ya29.test",
+            targetFolderId = "root_folder_1234",
+            files = files,
+            chunkSize = 2,
+            onBatchSaved = { _, _, paths -> savedBatches.add(paths) },
+        )
+        assertEquals(1, createdFolders.size) // 'src' folder created once and cached across all files
+        assertEquals(2, res.savedCount)
+        assertEquals(1, res.completedChunks)
+        assertEquals(2, res.failedAtChunk)
+        assertNotNull(res.errorMessage)
+        assertEquals(listOf(listOf("src/a.txt", "src/b.txt")), savedBatches)
+    }
+
+    @Test
+    fun `listFolder puts directories first and sorts alphabetically`() = runTest {
+        val client = DirectGoogleDriveClient(
+            transport = object : CloudHttpTransport {
+                override suspend fun execute(request: CloudHttpRequest): CloudHttpResponse {
+                    val json = """{"files":[
+                        {"id":"f_001","name":"zeta.txt","mimeType":"text/plain","size":"12"},
+                        {"id":"d_001","name":"assets","mimeType":"application/vnd.google-apps.folder"},
+                        {"id":"f_002","name":"alpha.txt","mimeType":"text/plain","size":"4"}
+                    ]}"""
+                    return CloudHttpResponse(200, body = json.toByteArray(Charsets.UTF_8))
+                }
+            },
+        )
+        val items = client.listFolder("ya29.test", "root_folder_1234")
+        assertEquals(listOf("assets", "alpha.txt", "zeta.txt"), items.map { it.name })
+        assertTrue(items.first().isDirectory)
+    }
+
+    @Test
+    fun `GitFlashTreeHelper folder selection toggles all descendants cleanly`() {
+        val blobs = listOf(
+            GitTreeBlobEntry("src/a.kt", "s1", 10),
+            GitTreeBlobEntry("src/sub/b.kt", "s2", 20),
+            GitTreeBlobEntry("README.md", "s3", 5),
+        )
+        val desc = GitFlashTreeHelper.descendantPathsUnder(blobs, "src")
+        assertEquals(setOf("src/a.kt", "src/sub/b.kt"), desc)
+
+        val afterSelect = GitFlashTreeHelper.toggleFolderSelection(setOf("README.md"), blobs, "src")
+        assertEquals(setOf("README.md", "src/a.kt", "src/sub/b.kt"), afterSelect)
+
+        val afterDeselect = GitFlashTreeHelper.toggleFolderSelection(afterSelect, blobs, "src")
+        assertEquals(setOf("README.md"), afterDeselect)
+    }
+}
