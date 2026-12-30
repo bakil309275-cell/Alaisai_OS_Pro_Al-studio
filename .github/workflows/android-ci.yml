@@ -347,7 +347,7 @@ jobs:
           done
           echo "✓ تم تشغيل وتمرير اختبارات الدفعة 10 (الأمان/التحديث/الإصدار/legacy-v1، المحادثة، المرآة) بنجاح"
 
-      - name: Verify all 38 JVM unit test suite reports exist
+      - name: Verify all 40 JVM unit test suite reports exist
         working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           for REPORT in \
@@ -372,6 +372,7 @@ jobs:
             "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.VaultStorageEngineTest.xml" \
             "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.ValidatedAddonSandboxLauncherTest.xml" \
             "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.LocalAddonAndKvStoreTest.xml" \
+            "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.AddonProfileLockStoreTest.xml" \
             "feature/addons/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.addons.sdk.NativePluginSdkTest.xml" \
             "feature/compat-runtime/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.compat.CompatRuntimeSecurityTest.xml" \
             "feature/explorer/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.explorer.ExplorerAndToolsTest.xml" \
@@ -380,6 +381,7 @@ jobs:
             "feature/wallet/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.wallet.WalletRulesTest.xml" \
             "feature/owner/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.owner.A4CardGridLayoutTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.SyncFeatureEnginesTest.xml" \
+            "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.UploadProgressStoreTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.SyncConfigHelperTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.RollingBackupStoreTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.GitFlashTreeHelperTest.xml" \
@@ -390,11 +392,11 @@ jobs:
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.cloud.AlaisaiCloudGitFlashEngineTest.xml" \
             "feature/sync/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.feature.sync.mirror.MirrorPolicyEngineTest.xml"; do
             if [ ! -f "$REPORT" ]; then
-              echo "::error::تقرير اختبار مفقود من الحزم الـ 38: $REPORT"
+              echo "::error::تقرير اختبار مفقود من الحزم الـ 40: $REPORT"
               exit 1
             fi
           done
-          echo "✓ جميع تقارير حزم الاختبار الـ 38 موجودة ومفعّلة في CI"
+          echo "✓ جميع تقارير حزم الاختبار الـ 40 موجودة ومفعّلة في CI"
 
       - name: Upload CI failure log
         if: failure()
