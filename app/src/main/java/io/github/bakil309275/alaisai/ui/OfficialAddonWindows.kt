@@ -72,9 +72,13 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
+import io.github.bakil309275.alaisai.feature.addons.AddonCustomField
+import io.github.bakil309275.alaisai.feature.addons.AddonCustomSection
+import io.github.bakil309275.alaisai.feature.addons.AddonCustomSectionEntry
 import io.github.bakil309275.alaisai.feature.addons.AddonLocalProfile
 import io.github.bakil309275.alaisai.feature.addons.AddonPinVerifyOutcome
 import io.github.bakil309275.alaisai.feature.addons.AddonProfileLockStore
+import io.github.bakil309275.alaisai.feature.addons.AddonSchemaExtensions
 import io.github.bakil309275.alaisai.feature.compat.CompatSandboxBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -687,6 +691,7 @@ private data class SectorItem(
     val expiry: String = "",
     val listKind: Int = 1, // 1 = list1, 2 = list2
     val note: String = "",
+    val cf: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -701,6 +706,7 @@ private data class SectorBooking(
     val payments: List<SectorPayment> = emptyList(),
     val status: String = "جديد",
     val note: String = "",
+    val cf: Map<String, String> = emptyMap(),
 ) {
     fun effectivePaid(): Double =
         if (payments.isNotEmpty()) payments.sumOf { it.amount } else paid
@@ -732,6 +738,9 @@ private data class SectorState(
     val items: List<SectorItem> = emptyList(),
     val bookings: List<SectorBooking> = emptyList(),
     val inquiries: List<SectorInquiry> = emptyList(),
+    val customLists: Map<String, List<String>> = emptyMap(),
+    val customFields: Map<String, List<AddonCustomField>> = emptyMap(),
+    val customSections: List<AddonCustomSection> = emptyList(),
 )
 
 private data class CustomerSummary(
@@ -824,10 +833,75 @@ private fun SectorAddonWindow(
     var showAddInquiry by remember { mutableStateOf(false) }
     var showImportJson by remember { mutableStateOf(false) }
 
+    // Scrollable statements, customizable lists, dynamic fields & custom sections state
+    var showStatementsDialog by remember { mutableStateOf(false) }
+    var statementsInitialId by remember { mutableStateOf<String?>(null) }
+    var showCustomizeDialog by remember { mutableStateOf(false) }
+    var activeListManagerKey by remember { mutableStateOf<String?>(null) }
+    var pendingHtmlExportSheet by remember { mutableStateOf<AddonStatementSheet?>(null) }
+    var editingSectionEntryTarget by remember { mutableStateOf<Pair<AddonCustomSection, AddonCustomSectionEntry?>?>(null) }
+
+    val msgStmtSavedOk = tr("تم حفظ كشف HTML جاهز للطباعة")
+    val msgStmtSavedErr = tr("تعذّر حفظ ملف الكشف")
+    val exportStatementLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html"),
+    ) { uri: Uri? ->
+        val sheet = pendingHtmlExportSheet
+        pendingHtmlExportSheet = null
+        if (uri == null || sheet == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val accentHex = String.format(Locale.US, "#%06X", 0xFFFFFF and cfg.accent.toArgb())
+                    val doc = AddonSchemaExtensions.buildStatementHtmlDocument(
+                        title = sheet.title,
+                        businessName = localProfile.displayName.ifBlank { data.profile.businessName }.ifBlank { cfg.defaultName },
+                        dateIso = todayIso(),
+                        headers = sheet.headers,
+                        rows = sheet.rows,
+                        totalsRow = sheet.totalsRow,
+                        accentHex = accentHex,
+                    )
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(doc.toByteArray(Charsets.UTF_8))
+                    }
+                }.isSuccess
+            }
+            onToast(if (saved) msgStmtSavedOk else msgStmtSavedErr)
+        }
+    }
+
     fun persist(updated: SectorState) {
         data = updated
         scope.launch(Dispatchers.IO) { saveAddonData(context, storageKey, updated) }
     }
+
+    // Effective customizable dropdown lists
+    val effList1Cats = remember(data.customLists, cfg.list1Cats) {
+        AddonSchemaExtensions.effectiveList(data.customLists, AddonSchemaExtensions.KEY_LIST1_CATS, cfg.list1Cats)
+    }
+    val effList2Cats = remember(data.customLists, cfg.list2Cats) {
+        AddonSchemaExtensions.effectiveList(data.customLists, AddonSchemaExtensions.KEY_LIST2_CATS, cfg.list2Cats)
+    }
+    val effStatuses = remember(data.customLists, cfg.statuses) {
+        AddonSchemaExtensions.effectiveList(data.customLists, AddonSchemaExtensions.KEY_STATUSES, cfg.statuses)
+    }
+    val effPaymentMethods = remember(data.customLists) {
+        AddonSchemaExtensions.effectiveList(
+            data.customLists,
+            AddonSchemaExtensions.KEY_PAYMENT_METHODS,
+            AddonSchemaExtensions.DEFAULT_PAYMENT_METHODS,
+        )
+    }
+    val effUnits = remember(data.customLists) {
+        AddonSchemaExtensions.effectiveList(
+            data.customLists,
+            AddonSchemaExtensions.KEY_UNITS,
+            AddonSchemaExtensions.DEFAULT_UNITS,
+        )
+    }
+    val itemCustomFields = data.customFields[AddonSchemaExtensions.MODULE_ITEMS].orEmpty()
+    val bookingCustomFields = data.customFields[AddonSchemaExtensions.MODULE_BOOKINGS].orEmpty()
 
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
     val g = LocalAlaisaiGlass.current
@@ -837,15 +911,18 @@ private fun SectorAddonWindow(
     val textMuted = if (g.isDark) Color(0xFF9AA7B5) else Color(0xFF5D6B7A)
     val borderCol = if (g.isDark) Color(0x26FFFFFF) else Color(0x1A000000)
 
-    val navItems = remember(cfg.bookingTab) {
-        listOf(
-            Triple("🏠", "الرئيسية", 0),
-            Triple("📦", "الكتالوج", 1),
-            Triple("📋", cfg.bookingTab, 2),
-            Triple("👥", "العملاء", 3),
-            Triple("💬", "العروض", 4),
-            Triple("👤", "ملفي", 5),
-        )
+    val navItems = remember(cfg.bookingTab, data.customSections) {
+        buildList {
+            add(Triple("🏠", "الرئيسية", 0))
+            add(Triple("📦", "الكتالوج", 1))
+            add(Triple("📋", cfg.bookingTab, 2))
+            add(Triple("👥", "العملاء", 3))
+            add(Triple("💬", "العروض", 4))
+            data.customSections.forEachIndexed { idx, sec ->
+                add(Triple(sec.emoji, sec.title, 100 + idx))
+            }
+            add(Triple("👤", "ملفي", 5))
+        }
     }
 
     val validBookings = data.bookings.filter { it.status != "ملغي" }
@@ -862,7 +939,7 @@ private fun SectorAddonWindow(
     val lowStockCount = if (cfg.hasStock) data.items.count { it.listKind == 1 && it.stock <= it.minStock } else 0
     val expiringCount = if (cfg.hasExpiry) data.items.count { it.expiry.isNotBlank() && isExpiryWarning(it.expiry) } else 0
     val unreadInq = data.inquiries.count { !it.read }
-    val activeBookings = data.bookings.filter { it.status != "ملغي" && it.status != cfg.statuses.getOrNull(2) }
+    val activeBookings = data.bookings.filter { it.status != "ملغي" && it.status != effStatuses.getOrNull(2) }
     val displayBizName = localProfile.displayName.ifBlank { data.profile.businessName }.ifBlank { cfg.defaultName }
     val displayKind = localProfile.tagline.ifBlank { data.profile.kind }.ifBlank { cfg.kinds.firstOrNull().orEmpty() }
     val primaryPhone = localProfile.phones.firstOrNull()?.value?.ifBlank { data.profile.phone } ?: data.profile.phone
@@ -936,9 +1013,28 @@ private fun SectorAddonWindow(
                     shape = RoundedCornerShape(10.dp),
                     color = shellBg,
                     border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.clickable {
+                        statementsInitialId = null
+                        showStatementsDialog = true
+                    },
+                ) {
+                    Text("📊", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = shellBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.clickable { showCustomizeDialog = true },
+                ) {
+                    Text("⚙️", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = shellBg,
+                    border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.clickable { shareAddonText(context, "كتالوج $displayBizName", buildCatalogShareText()) },
                 ) {
-                    Text("📤", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp))
+                    Text("📤", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -946,7 +1042,7 @@ private fun SectorAddonWindow(
                     border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.clickable { showSearch = !showSearch },
                 ) {
-                    Text("🔍", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp))
+                    Text("🔍", fontSize = 15.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
                 }
             }
             if (showSearch) {
@@ -1116,23 +1212,43 @@ private fun SectorAddonWindow(
                         }
 
                         item {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AlaisaiPillButton(
-                                    text = tr("+ صنف جديد"),
-                                    onClick = { addItemKind = 1; editingItem = null; showItemDialog = true },
-                                    containerColor = cfg.accent,
-                                    contentColor = Color.White,
-                                    borderColor = cfg.accent2.copy(alpha = 0.5f),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                AlaisaiPillButton(
-                                    text = "+ ${cfg.bookingTab}",
-                                    onClick = { editingBooking = null; showBookingDialog = true },
-                                    containerColor = cardBg,
-                                    contentColor = cfg.accent2,
-                                    borderColor = cfg.accent2.copy(alpha = 0.6f),
-                                    modifier = Modifier.weight(1f),
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AlaisaiPillButton(
+                                        text = tr("+ صنف جديد"),
+                                        onClick = { addItemKind = 1; editingItem = null; showItemDialog = true },
+                                        containerColor = cfg.accent,
+                                        contentColor = Color.White,
+                                        borderColor = cfg.accent2.copy(alpha = 0.5f),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AlaisaiPillButton(
+                                        text = "+ ${cfg.bookingTab}",
+                                        onClick = { editingBooking = null; showBookingDialog = true },
+                                        containerColor = cardBg,
+                                        contentColor = cfg.accent2,
+                                        borderColor = cfg.accent2.copy(alpha = 0.6f),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AlaisaiPillButton(
+                                        text = tr("📊 الكشوفات والجداول"),
+                                        onClick = { statementsInitialId = null; showStatementsDialog = true },
+                                        containerColor = cardBg,
+                                        contentColor = textMain,
+                                        borderColor = borderCol,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AlaisaiPillButton(
+                                        text = tr("⚙️ القوائم والأقسام"),
+                                        onClick = { showCustomizeDialog = true },
+                                        containerColor = cardBg,
+                                        contentColor = cfg.accent2,
+                                        borderColor = borderCol,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
 
@@ -1173,7 +1289,8 @@ private fun SectorAddonWindow(
                                     textMain = textMain,
                                     textMuted = textMuted,
                                     borderCol = borderCol,
-                                    statuses = cfg.statuses,
+                                    statuses = effStatuses,
+                                    customFields = bookingCustomFields,
                                     onStatusChange = { ns ->
                                         persist(data.copy(bookings = data.bookings.map { if (it.id == b.id) it.copy(status = ns) else it }))
                                     },
@@ -1233,9 +1350,9 @@ private fun SectorAddonWindow(
                             }
                         }
                         val availCats = when (catalogListFilter) {
-                            1 -> cfg.list1Cats
-                            2 -> cfg.list2Cats
-                            else -> (cfg.list1Cats + cfg.list2Cats).distinct()
+                            1 -> effList1Cats
+                            2 -> effList2Cats
+                            else -> (effList1Cats + effList2Cats).distinct()
                         }
                         item {
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1295,6 +1412,17 @@ private fun SectorAddonWindow(
                                         Text("${tr("تاريخ الانتهاء:")} ${item.expiry}", style = MaterialTheme.typography.labelSmall, color = textMuted)
                                     }
                                     if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.bodySmall, color = textMuted)
+                                    val cfSummary = itemCustomFields.mapNotNull { f ->
+                                        val v = item.cf[f.id]?.trim().orEmpty()
+                                        if (v.isEmpty()) null else "${f.name}: $v"
+                                    }
+                                    if (cfSummary.isNotEmpty()) {
+                                        Text(
+                                            text = cfSummary.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cfg.accent2,
+                                        )
+                                    }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         if (cfg.hasStock && item.listKind == 1) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1333,7 +1461,7 @@ private fun SectorAddonWindow(
                         }
                         item {
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (listOf("") + cfg.statuses).forEach { st ->
+                                (listOf("") + effStatuses).forEach { st ->
                                     val lbl = if (st.isEmpty()) "الكل" else st
                                     val sel = bookingStatusFilter == st
                                     Surface(
@@ -1361,7 +1489,8 @@ private fun SectorAddonWindow(
                                     textMain = textMain,
                                     textMuted = textMuted,
                                     borderCol = borderCol,
-                                    statuses = cfg.statuses,
+                                    statuses = effStatuses,
+                                    customFields = bookingCustomFields,
                                     onStatusChange = { ns -> persist(data.copy(bookings = data.bookings.map { if (it.id == b.id) it.copy(status = ns) else it })) },
                                     onEdit = { editingBooking = b; showBookingDialog = true },
                                     onManagePayments = { paymentTargetBooking = b },
@@ -1613,6 +1742,108 @@ private fun SectorAddonWindow(
                             }
                         }
                     }
+
+                    else -> {
+                        // Dynamic User-Created Sections / Extra Tabs (`>= 100`)
+                        val secIdx = activeTab - 100
+                        val section = data.customSections.getOrNull(secIdx)
+                        if (section != null) {
+                            val secFields = data.customFields[section.id].orEmpty()
+                            val secTotal = section.entries.sumOf { it.amount }
+                            val secPaid = section.entries.sumOf { it.paid }
+                            val secRemain = (secTotal - secPaid).coerceAtLeast(0.0)
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cardBg)
+                                        .border(BorderStroke(1.dp, borderCol), RoundedCornerShape(14.dp))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("${section.emoji} ${section.title}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = textMain)
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        LedgerCell("الإجمالي", fmtMoney(secTotal, data.profile.currency), textMain, textMuted)
+                                        LedgerCell("المدفوع", fmtMoney(secPaid, data.profile.currency), Color(0xFF4ADE80), textMuted)
+                                        LedgerCell("المتبقي", fmtMoney(secRemain, data.profile.currency), if (secRemain > 0) Color(0xFFFF6B81) else textMain, textMuted)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AlaisaiPillButton(
+                                            text = tr("➕ إضافة سجل"),
+                                            onClick = { editingSectionEntryTarget = section to null },
+                                            containerColor = cfg.accent,
+                                            contentColor = Color.White,
+                                            borderColor = cfg.accent2.copy(alpha = 0.5f),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        AlaisaiPillButton(
+                                            text = tr("📊 عرض الكشف"),
+                                            onClick = {
+                                                statementsInitialId = "sec_${section.id}"
+                                                showStatementsDialog = true
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            val filteredEntries = section.entries.filter {
+                                search.isBlank() || it.title.contains(search, ignoreCase = true) ||
+                                    it.subtitle.contains(search, ignoreCase = true) || it.note.contains(search, ignoreCase = true)
+                            }
+                            if (filteredEntries.isEmpty()) {
+                                item {
+                                    AlaisaiPanel(backgroundColor = cardBg, borderColor = borderCol) {
+                                        Text(tr("لا توجد سجلات في هذا القسم بعد — اضغط «إضافة سجل» للبدء."), color = textMuted, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            } else {
+                                items(filteredEntries, key = { it.id }) { entry ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(cardBg)
+                                            .border(BorderStroke(1.dp, borderCol), RoundedCornerShape(12.dp))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(entry.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain)
+                                                val meta = listOf(entry.subtitle, entry.date).filter { it.isNotBlank() }.joinToString(" · ")
+                                                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = cfg.accent2)
+                                            }
+                                            if (entry.amount > 0) {
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    Text(fmtMoney(entry.amount, data.profile.currency), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = textMain)
+                                                    if (entry.remain > 0) Text("${tr("متبقي:")} ${fmtMoney(entry.remain, data.profile.currency)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF6B81))
+                                                }
+                                            }
+                                        }
+                                        if (entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodySmall, color = textMuted)
+                                        val entryCfSummary = secFields.mapNotNull { f ->
+                                            val v = entry.cf[f.id]?.trim().orEmpty()
+                                            if (v.isEmpty()) null else "${f.name}: $v"
+                                        }
+                                        if (entryCfSummary.isNotEmpty()) {
+                                            Text(entryCfSummary.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = cfg.accent2)
+                                        }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(shape = RoundedCornerShape(8.dp), color = shellBg, border = BorderStroke(1.dp, borderCol), modifier = Modifier.clickable { editingSectionEntryTarget = section to entry }) {
+                                                Text(tr("تعديل"), color = cfg.accent2, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                                            }
+                                            Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFB3134F), modifier = Modifier.clickable {
+                                                persist(data.copy(customSections = AddonSchemaExtensions.removeSectionEntry(data.customSections, section.id, entry.id)))
+                                            }) {
+                                                Text(tr("حذف"), color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1661,22 +1892,47 @@ private fun SectorAddonWindow(
         Column(modifier = Modifier.fillMaxSize().background(shellBg)) {
             contentBlock(Modifier.weight(1f).fillMaxWidth())
             HorizontalDivider(color = borderCol, thickness = 1.dp)
-            Row(modifier = Modifier.fillMaxWidth().background(cardBg), verticalAlignment = Alignment.CenterVertically) {
-                navItems.forEach { (emoji, label, idx) ->
-                    val selected = activeTab == idx
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { activeTab = idx }
-                            .drawBehind {
-                                if (selected) drawRect(color = cfg.accent2, topLeft = Offset.Zero, size = Size(size.width, 3.dp.toPx()))
-                            }
-                            .padding(vertical = 8.dp, horizontal = 1.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(emoji, fontSize = 14.sp)
-                        Text(label, color = if (selected) cfg.accent2 else textMuted, style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 9.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (navItems.size > 6) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(cardBg).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    navItems.forEach { (emoji, label, idx) ->
+                        val selected = activeTab == idx
+                        Column(
+                            modifier = Modifier
+                                .width(72.dp)
+                                .clickable { activeTab = idx }
+                                .drawBehind {
+                                    if (selected) drawRect(color = cfg.accent2, topLeft = Offset.Zero, size = Size(size.width, 3.dp.toPx()))
+                                }
+                                .padding(vertical = 8.dp, horizontal = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(emoji, fontSize = 14.sp)
+                            Text(label, color = if (selected) cfg.accent2 else textMuted, style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 9.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth().background(cardBg), verticalAlignment = Alignment.CenterVertically) {
+                    navItems.forEach { (emoji, label, idx) ->
+                        val selected = activeTab == idx
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { activeTab = idx }
+                                .drawBehind {
+                                    if (selected) drawRect(color = cfg.accent2, topLeft = Offset.Zero, size = Size(size.width, 3.dp.toPx()))
+                                }
+                                .padding(vertical = 8.dp, horizontal = 1.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(emoji, fontSize = 14.sp)
+                            Text(label, color = if (selected) cfg.accent2 else textMuted, style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 9.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -1685,7 +1941,8 @@ private fun SectorAddonWindow(
 
     if (showItemDialog) {
         val base = editingItem
-        val cats = if (addItemKind == 1) cfg.list1Cats else cfg.list2Cats
+        val listKey = if (addItemKind == 1) AddonSchemaExtensions.KEY_LIST1_CATS else AddonSchemaExtensions.KEY_LIST2_CATS
+        val cats = if (addItemKind == 1) effList1Cats else effList2Cats
         var name by remember(base?.id) { mutableStateOf(base?.name.orEmpty()) }
         var cat by remember(base?.id) { mutableStateOf(base?.cat.orEmpty().ifBlank { cats.firstOrNull().orEmpty() }) }
         var unit by remember(base?.id) { mutableStateOf(base?.unit.orEmpty()) }
@@ -1695,6 +1952,7 @@ private fun SectorAddonWindow(
         var minText by remember(base?.id) { mutableStateOf((base?.minStock ?: 2).toString()) }
         var expiry by remember(base?.id) { mutableStateOf(base?.expiry.orEmpty()) }
         var note by remember(base?.id) { mutableStateOf(base?.note.orEmpty()) }
+        var itemCf by remember(base?.id) { mutableStateOf(base?.cf.orEmpty()) }
 
         AddonScrollDialog(onDismiss = { showItemDialog = false }) {
             Text(
@@ -1703,6 +1961,12 @@ private fun SectorAddonWindow(
                 color = g.text,
             )
             AlaisaiFieldInput(name, { name = it }, "الاسم")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("التصنيف"), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.muted)
+                Surface(shape = RoundedCornerShape(7.dp), color = g.panel2, border = BorderStroke(1.dp, g.border), modifier = Modifier.clickable { activeListManagerKey = listKey }) {
+                    Text("⚙️ ${tr("إدارة")}", color = g.accent, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 cats.forEach { c ->
                     val sel = cat == c
@@ -1712,6 +1976,23 @@ private fun SectorAddonWindow(
                         border = BorderStroke(1.dp, if (sel) cfg.accent2 else g.border),
                         modifier = Modifier.clickable { cat = c },
                     ) { Text(c, color = if (sel) Color.White else g.text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("الوحدة"), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.muted)
+                Surface(shape = RoundedCornerShape(7.dp), color = g.panel2, border = BorderStroke(1.dp, g.border), modifier = Modifier.clickable { activeListManagerKey = AddonSchemaExtensions.KEY_UNITS }) {
+                    Text("⚙️ ${tr("إدارة")}", color = g.accent, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                effUnits.forEach { u ->
+                    val sel = unit == u
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (sel) cfg.accent else g.glass,
+                        border = BorderStroke(1.dp, if (sel) cfg.accent2 else g.border),
+                        modifier = Modifier.clickable { unit = u },
+                    ) { Text(u, color = if (sel) Color.White else g.text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                 }
             }
             AlaisaiFieldInput(unit, { unit = it }, "الوحدة (قطعة / علبة / خدمة...)")
@@ -1729,6 +2010,7 @@ private fun SectorAddonWindow(
                 AlaisaiFieldInput(expiry, { expiry = it }, "تاريخ الانتهاء (YYYY-MM-DD)")
             }
             AlaisaiFieldInput(note, { note = it }, "وصف / ملاحظات", singleLine = false, minLines = 2)
+            AddonDynamicCustomFieldsEditor(fields = itemCustomFields, values = itemCf, onChange = { itemCf = it })
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AlaisaiPillButton(
                     text = tr("حفظ"),
@@ -1745,6 +2027,7 @@ private fun SectorAddonWindow(
                             expiry = expiry.trim(),
                             listKind = addItemKind,
                             note = note.trim(),
+                            cf = itemCf,
                         )
                         val next = if (base != null) data.items.map { if (it.id == base.id) saved else it } else listOf(saved) + data.items
                         persist(data.copy(items = next))
@@ -1768,7 +2051,9 @@ private fun SectorAddonWindow(
         var due by remember(base?.id) { mutableStateOf(base?.dueDate.orEmpty()) }
         var agreedText by remember(base?.id) { mutableStateOf(base?.agreed?.takeIf { it > 0 }?.toString().orEmpty()) }
         var initPaidText by remember(base?.id) { mutableStateOf(base?.paid?.takeIf { it > 0 }?.toString().orEmpty()) }
+        var status by remember(base?.id) { mutableStateOf(base?.status.orEmpty().ifBlank { effStatuses.firstOrNull() ?: "جديد" }) }
         var note by remember(base?.id) { mutableStateOf(base?.note.orEmpty()) }
+        var bCf by remember(base?.id) { mutableStateOf(base?.cf.orEmpty()) }
 
         AddonScrollDialog(onDismiss = { showBookingDialog = false }) {
             Text(
@@ -1780,11 +2065,29 @@ private fun SectorAddonWindow(
             AlaisaiFieldInput(phone, { phone = it }, "رقم الهاتف (اختياري)")
             AlaisaiFieldInput(title, { title = it }, "التفاصيل / الخدمة")
             AlaisaiFieldInput(due, { due = it }, "التاريخ / الموعد (YYYY-MM-DD)")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("الحالة"), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.muted)
+                Surface(shape = RoundedCornerShape(7.dp), color = g.panel2, border = BorderStroke(1.dp, g.border), modifier = Modifier.clickable { activeListManagerKey = AddonSchemaExtensions.KEY_STATUSES }) {
+                    Text("⚙️ ${tr("إدارة")}", color = g.accent, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                effStatuses.forEach { st ->
+                    val sel = status == st
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (sel) cfg.accent else g.glass,
+                        border = BorderStroke(1.dp, if (sel) cfg.accent2 else g.border),
+                        modifier = Modifier.clickable { status = st },
+                    ) { Text(st, color = if (sel) Color.White else g.text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) }
+                }
+            }
             AlaisaiFieldInput(agreedText, { agreedText = it }, "المتفق عليه (${data.profile.currency})")
             if (base == null || base.payments.isEmpty()) {
                 AlaisaiFieldInput(initPaidText, { initPaidText = it }, "دفعة أولى (${data.profile.currency})")
             }
             AlaisaiFieldInput(note, { note = it }, "ملاحظات", singleLine = false, minLines = 2)
+            AddonDynamicCustomFieldsEditor(fields = bookingCustomFields, values = bCf, onChange = { bCf = it })
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AlaisaiPillButton(
                     text = tr("حفظ"),
@@ -1799,7 +2102,9 @@ private fun SectorAddonWindow(
                                 dueDate = due.trim(),
                                 agreed = agreedText.toDoubleOrNull() ?: 0.0,
                                 paid = if (base.payments.isEmpty()) initPaid else base.paid,
+                                status = status,
                                 note = note.trim(),
+                                cf = bCf,
                             )
                         } else {
                             SectorBooking(
@@ -1810,8 +2115,9 @@ private fun SectorAddonWindow(
                                 agreed = agreedText.toDoubleOrNull() ?: 0.0,
                                 paid = initPaid,
                                 payments = if (initPaid > 0) listOf(SectorPayment(amount = initPaid, note = "دفعة أولى")) else emptyList(),
-                                status = cfg.statuses.first(),
+                                status = status,
                                 note = note.trim(),
+                                cf = bCf,
                             )
                         }
                         val next = if (base != null) data.bookings.map { if (it.id == base.id) saved else it } else listOf(saved) + data.bookings
@@ -1879,8 +2185,14 @@ private fun SectorAddonWindow(
             }
             HorizontalDivider(color = g.border)
             AlaisaiFieldInput(amtText, { amtText = it }, "مبلغ الدفعة (${data.profile.currency})")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("نقداً", "حوالة", "بطاقة", "إلكتروني").forEach { m ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("طريقة الدفع"), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.muted)
+                Surface(shape = RoundedCornerShape(7.dp), color = g.panel2, border = BorderStroke(1.dp, g.border), modifier = Modifier.clickable { activeListManagerKey = AddonSchemaExtensions.KEY_PAYMENT_METHODS }) {
+                    Text("⚙️ ${tr("إدارة")}", color = g.accent, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                effPaymentMethods.forEach { m ->
                     val sel = method == m
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -1970,6 +2282,267 @@ private fun SectorAddonWindow(
             }
         }
     }
+
+    if (showStatementsDialog) {
+        val cur = data.profile.currency
+        val itemHeaders = listOf("#", "الاسم", "القائمة", "التصنيف", "الوحدة", "التكلفة", "السعر") +
+            (if (cfg.hasStock) listOf("المخزون") else emptyList()) +
+            itemCustomFields.map { it.name } + listOf("ملاحظات")
+        val itemRows = data.items.mapIndexed { idx, it ->
+            listOf(
+                (idx + 1).toString(),
+                it.name,
+                if (it.listKind == 1) cfg.list1Title else cfg.list2Title,
+                it.cat,
+                it.unit,
+                fmtMoney(it.cost, cur),
+                fmtMoney(it.price, cur),
+            ) + (if (cfg.hasStock) listOf(it.stock.toString()) else emptyList()) +
+                itemCustomFields.map { f -> it.cf[f.id].orEmpty() } + listOf(it.note)
+        }
+        val itemTotals = listOf(
+            "",
+            "الإجمالي",
+            "${data.items.size} عنصر",
+            "",
+            "",
+            fmtMoney(data.items.sumOf { it.cost }, cur),
+            fmtMoney(data.items.sumOf { it.price }, cur),
+        ) + (if (cfg.hasStock) listOf(data.items.sumOf { it.stock }.toString()) else emptyList()) +
+            itemCustomFields.map { "" } + listOf("")
+
+        val bookingHeaders = listOf("#", "العميل", "الهاتف", "التفاصيل", "التاريخ", "الحالة", "المتفق", "المدفوع", "المتبقي") +
+            bookingCustomFields.map { it.name } + listOf("ملاحظات")
+        val bookingRows = data.bookings.mapIndexed { idx, b ->
+            val p = b.effectivePaid()
+            val r = (b.agreed - p).coerceAtLeast(0.0)
+            listOf(
+                (idx + 1).toString(),
+                b.client,
+                b.phone,
+                b.title,
+                b.dueDate,
+                b.status,
+                fmtMoney(b.agreed, cur),
+                fmtMoney(p, cur),
+                fmtMoney(r, cur),
+            ) + bookingCustomFields.map { f -> b.cf[f.id].orEmpty() } + listOf(b.note)
+        }
+        val bookingTotals = listOf(
+            "",
+            "الإجمالي",
+            "",
+            "${data.bookings.size} طلب",
+            "",
+            "",
+            fmtMoney(totalAgreed, cur),
+            fmtMoney(totalPaid, cur),
+            fmtMoney(totalRemain, cur),
+        ) + bookingCustomFields.map { "" } + listOf("")
+
+        val custHeaders = listOf("#", "العميل", "الهاتف", "الطلبات", "المتفق عليه", "المدفوع", "المتبقي")
+        val custRows = customers.mapIndexed { idx, c ->
+            listOf(
+                (idx + 1).toString(),
+                c.name,
+                c.phone,
+                c.count.toString(),
+                fmtMoney(c.agreed, cur),
+                fmtMoney(c.paid, cur),
+                fmtMoney(c.remain, cur),
+            )
+        }
+        val custTotals = listOf(
+            "",
+            "الإجمالي",
+            "",
+            customers.sumOf { it.count }.toString(),
+            fmtMoney(customers.sumOf { it.agreed }, cur),
+            fmtMoney(customers.sumOf { it.paid }, cur),
+            fmtMoney(customers.sumOf { it.remain }, cur),
+        )
+
+        val summaryRows = buildList {
+            add(listOf("1", "عدد الأصناف والخدمات", data.items.size.toString()))
+            add(listOf("2", "عدد العملاء المسجّلين", customers.size.toString()))
+            add(listOf("3", "عدد ${cfg.bookingTab}", data.bookings.size.toString()))
+            add(listOf("4", "إجمالي المتفق عليه", fmtMoney(totalAgreed, cur)))
+            add(listOf("5", "إجمالي المقبوض من العملاء", fmtMoney(totalPaid, cur)))
+            add(listOf("6", "إجمالي المتبقي عند العملاء", fmtMoney(totalRemain, cur)))
+            add(listOf("7", "المحصّل هذا الشهر", fmtMoney(monthCollected, cur)))
+            data.customSections.forEachIndexed { idx, sec ->
+                add(listOf((8 + idx).toString(), "${sec.emoji} ${sec.title} (${sec.entries.size})", fmtMoney(sec.entries.sumOf { it.amount }, cur)))
+            }
+        }
+
+        val customSheets = data.customSections.map { sec ->
+            val secFields = data.customFields[sec.id].orEmpty()
+            val secHeaders = listOf("#", "البيان", "الجهة/التصنيف", "التاريخ", "المبلغ", "المدفوع", "المتبقي") +
+                secFields.map { it.name } + listOf("ملاحظات")
+            val secRows = sec.entries.mapIndexed { idx, e ->
+                listOf(
+                    (idx + 1).toString(),
+                    e.title,
+                    e.subtitle,
+                    e.date,
+                    fmtMoney(e.amount, cur),
+                    fmtMoney(e.paid, cur),
+                    fmtMoney(e.remain, cur),
+                ) + secFields.map { f -> e.cf[f.id].orEmpty() } + listOf(e.note)
+            }
+            val totAmt = sec.entries.sumOf { it.amount }
+            val totPd = sec.entries.sumOf { it.paid }
+            val totRem = (totAmt - totPd).coerceAtLeast(0.0)
+            val secTotals = listOf("", "الإجمالي", "${sec.entries.size} سجل", "", fmtMoney(totAmt, cur), fmtMoney(totPd, cur), fmtMoney(totRem, cur)) +
+                secFields.map { "" } + listOf("")
+            AddonStatementSheet(
+                id = "sec_${sec.id}",
+                title = sec.title,
+                emoji = sec.emoji,
+                headers = secHeaders,
+                rows = secRows,
+                totalsRow = secTotals,
+                numericPositiveCols = setOf(5),
+                numericDangerCols = setOf(6),
+            )
+        }
+
+        val allSheets = listOf(
+            AddonStatementSheet(
+                id = "items",
+                title = "كشف الأصناف",
+                emoji = "📦",
+                headers = itemHeaders,
+                rows = itemRows,
+                totalsRow = itemTotals,
+                numericPositiveCols = setOf(6),
+            ),
+            AddonStatementSheet(
+                id = "bookings",
+                title = "كشف ${cfg.bookingTab}",
+                emoji = "📋",
+                headers = bookingHeaders,
+                rows = bookingRows,
+                totalsRow = bookingTotals,
+                numericPositiveCols = setOf(7),
+                numericDangerCols = setOf(8),
+            ),
+            AddonStatementSheet(
+                id = "customers",
+                title = "كشف العملاء",
+                emoji = "👥",
+                headers = custHeaders,
+                rows = custRows,
+                totalsRow = custTotals,
+                numericPositiveCols = setOf(5),
+                numericDangerCols = setOf(6),
+            ),
+            AddonStatementSheet(
+                id = "summary",
+                title = "التقرير العام",
+                emoji = "📊",
+                headers = listOf("#", "البند", "القيمة"),
+                columnWidths = listOf(42.dp, 200.dp, 130.dp),
+                rows = summaryRows,
+            ),
+        ) + customSheets
+
+        AddonStatementsDialog(
+            businessName = displayBizName,
+            accentColor = cfg.accent,
+            sheets = allSheets,
+            initialSheetId = statementsInitialId,
+            onExportHtml = { sheet ->
+                pendingHtmlExportSheet = sheet
+                exportStatementLauncher.launch("${displayBizName}-${sheet.id}.html")
+            },
+            onToast = onToast,
+            onDismiss = { showStatementsDialog = false },
+        )
+    }
+
+    if (showCustomizeDialog) {
+        val listDefs = listOf(
+            Triple(AddonSchemaExtensions.KEY_LIST1_CATS, "تصنيفات ${cfg.list1Title}", effList1Cats),
+            Triple(AddonSchemaExtensions.KEY_LIST2_CATS, "تصنيفات ${cfg.list2Title}", effList2Cats),
+            Triple(AddonSchemaExtensions.KEY_STATUSES, "حالات ${cfg.bookingTab}", effStatuses),
+            Triple(AddonSchemaExtensions.KEY_PAYMENT_METHODS, "طرق الدفع", effPaymentMethods),
+            Triple(AddonSchemaExtensions.KEY_UNITS, "وحدات القياس", effUnits),
+        )
+        val modDefs = listOf(
+            AddonSchemaExtensions.MODULE_ITEMS to "📦 الأصناف والكتالوج",
+            AddonSchemaExtensions.MODULE_BOOKINGS to "📋 ${cfg.bookingTab}",
+        )
+        AddonCustomizeDialog(
+            accentColor = cfg.accent,
+            listDefs = listDefs,
+            moduleDefs = modDefs,
+            customFields = data.customFields,
+            customSections = data.customSections,
+            onOpenListManager = { key -> activeListManagerKey = key },
+            onAddCustomField = { mod, name, type ->
+                persist(data.copy(customFields = AddonSchemaExtensions.addCustomField(data.customFields, mod, name, type)))
+            },
+            onRenameCustomField = { mod, fieldId, newName ->
+                persist(data.copy(customFields = AddonSchemaExtensions.renameCustomField(data.customFields, mod, fieldId, newName)))
+            },
+            onDeleteCustomField = { mod, fieldId ->
+                persist(data.copy(customFields = AddonSchemaExtensions.removeCustomField(data.customFields, mod, fieldId)))
+            },
+            onAddSection = { title, emoji ->
+                persist(data.copy(customSections = AddonSchemaExtensions.addCustomSection(data.customSections, title, emoji)))
+            },
+            onRenameSection = { id, title, emoji ->
+                persist(data.copy(customSections = AddonSchemaExtensions.renameCustomSection(data.customSections, id, title, emoji)))
+            },
+            onDeleteSection = { id ->
+                val nextSecs = AddonSchemaExtensions.removeCustomSection(data.customSections, id)
+                if (activeTab >= 100) activeTab = 0
+                persist(data.copy(customSections = nextSecs))
+            },
+            onOpenSection = { id ->
+                val idx = data.customSections.indexOfFirst { it.id == id }
+                if (idx >= 0) activeTab = 100 + idx
+            },
+            onDismiss = { showCustomizeDialog = false },
+        )
+    }
+
+    activeListManagerKey?.let { key ->
+        val (title, defaults) = when (key) {
+            AddonSchemaExtensions.KEY_LIST1_CATS -> "تصنيفات ${cfg.list1Title}" to cfg.list1Cats
+            AddonSchemaExtensions.KEY_LIST2_CATS -> "تصنيفات ${cfg.list2Title}" to cfg.list2Cats
+            AddonSchemaExtensions.KEY_STATUSES -> "حالات ${cfg.bookingTab}" to cfg.statuses
+            AddonSchemaExtensions.KEY_PAYMENT_METHODS -> "طرق الدفع" to AddonSchemaExtensions.DEFAULT_PAYMENT_METHODS
+            else -> "وحدات القياس" to AddonSchemaExtensions.DEFAULT_UNITS
+        }
+        val items = AddonSchemaExtensions.effectiveList(data.customLists, key, defaults)
+        AddonListManagerDialog(
+            title = title,
+            items = items,
+            onAdd = { v -> persist(data.copy(customLists = AddonSchemaExtensions.addListItem(data.customLists, key, defaults, v))) },
+            onRename = { idx, v -> persist(data.copy(customLists = AddonSchemaExtensions.renameListItem(data.customLists, key, defaults, idx, v))) },
+            onDelete = { idx -> persist(data.copy(customLists = AddonSchemaExtensions.removeListItem(data.customLists, key, defaults, idx))) },
+            onResetDefaults = { persist(data.copy(customLists = data.customLists - key)) },
+            onDismiss = { activeListManagerKey = null },
+        )
+    }
+
+    editingSectionEntryTarget?.let { (sec, entry) ->
+        val freshSec = data.customSections.firstOrNull { it.id == sec.id } ?: sec
+        AddonCustomSectionEntryDialog(
+            section = freshSec,
+            currency = data.profile.currency,
+            accentColor = cfg.accent,
+            customFields = data.customFields[freshSec.id].orEmpty(),
+            editingEntry = entry,
+            onSave = { saved ->
+                persist(data.copy(customSections = AddonSchemaExtensions.upsertSectionEntry(data.customSections, freshSec.id, saved)))
+                editingSectionEntryTarget = null
+            },
+            onDismiss = { editingSectionEntryTarget = null },
+        )
+    }
 }
 
 @Composable
@@ -1982,6 +2555,7 @@ private fun SectorBookingRow(
     textMuted: Color,
     borderCol: Color,
     statuses: List<String>,
+    customFields: List<AddonCustomField> = emptyList(),
     onStatusChange: (String) -> Unit,
     onEdit: () -> Unit,
     onManagePayments: () -> Unit,
@@ -2004,6 +2578,11 @@ private fun SectorBookingRow(
                 Text(booking.client, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = textMain)
                 Text(booking.title, style = MaterialTheme.typography.bodySmall, color = textMuted)
                 if (booking.dueDate.isNotBlank()) Text("📅 ${booking.dueDate}", style = MaterialTheme.typography.labelSmall, color = accent2)
+                val cfLine = customFields.mapNotNull { f ->
+                    val v = booking.cf[f.id]?.trim().orEmpty()
+                    if (v.isEmpty()) null else "${f.name}: $v"
+                }.joinToString(" · ")
+                if (cfLine.isNotBlank()) Text(cfLine, style = MaterialTheme.typography.labelSmall, color = accent2)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(fmtMoney(booking.agreed, currency), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = textMain)

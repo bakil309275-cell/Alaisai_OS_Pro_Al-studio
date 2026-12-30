@@ -12,11 +12,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -355,6 +356,7 @@ internal fun AddonProfileSecurityDialog(
     var splashDataUrl by remember(addonKey) { mutableStateOf(initialProfile.splashDataUrl) }
     var splashEnabled by remember(addonKey) { mutableStateOf(initialProfile.splashEnabled) }
     var splashMode by remember(addonKey) { mutableStateOf(initialProfile.splashMode) }
+    var splashSeen by remember(addonKey) { mutableStateOf(initialProfile.splashSeen) }
     var phones by remember(addonKey) { mutableStateOf(initialProfile.phones) }
     var emails by remember(addonKey) { mutableStateOf(initialProfile.emails) }
     var banks by remember(addonKey) { mutableStateOf(initialProfile.banks) }
@@ -366,16 +368,36 @@ internal fun AddonProfileSecurityDialog(
     var street by remember(addonKey) { mutableStateOf(initialProfile.street) }
     var mapUrl by remember(addonKey) { mutableStateOf(initialProfile.mapUrl) }
 
-    var showContacts by remember { mutableStateOf(false) }
-    var showAddress by remember { mutableStateOf(false) }
-    var showSplashSection by remember { mutableStateOf(false) }
-    var showLockSection by remember { mutableStateOf(true) }
+    // Lifted pending contact drafts so typing + pressing Save never drops an entry silently.
+    var phoneDraftVal by remember(addonKey) { mutableStateOf("") }
+    var phoneDraftLbl by remember(addonKey) { mutableStateOf("") }
+    var emailDraftVal by remember(addonKey) { mutableStateOf("") }
+    var emailDraftLbl by remember(addonKey) { mutableStateOf("") }
+    var bankDraftVal by remember(addonKey) { mutableStateOf("") }
+    var bankDraftLbl by remember(addonKey) { mutableStateOf("") }
+    var linkDraftVal by remember(addonKey) { mutableStateOf("") }
+    var linkDraftLbl by remember(addonKey) { mutableStateOf("") }
 
+    // 0: عام والترحيب, 1: التواصل والعنوان, 2: الأمان والقفل, 3: المشاركة
+    var activeTab by remember(addonKey) { mutableIntStateOf(0) }
     var pinNew by remember { mutableStateOf("") }
     var pinConfirm by remember { mutableStateOf("") }
     var pinStatus by remember { mutableStateOf<String?>(null) }
     var pinBusy by remember { mutableStateOf(false) }
     var imgBusy by remember { mutableStateOf(false) }
+    var saveBusy by remember { mutableStateOf(false) }
+    var saveFeedback by remember { mutableStateOf<String?>(null) }
+
+    val splashPreviewBmp = remember(splashDataUrl) { decodeAddonDataUrlBitmap(splashDataUrl) }
+
+    val msgAvatarPicked = tr("تم اختيار الصورة — اضغط حفظ الإعدادات")
+    val msgAvatarError = tr("تعذّرت معالجة الصورة أو حجمها كبير جداً")
+    val msgSplashPicked = tr("تم اختيار الصورة الترحيبية — اضغط حفظ الإعدادات")
+    val msgSplashError = tr("تعذّرت معالجة الصورة الترحيبية")
+    val msgSaveOk = tr("تم حفظ إعدادات الملف الشخصي بنجاح")
+    val msgSaveErr = tr("تعذّر حفظ إعدادات الملف الشخصي")
+    val msgCopiedCard = tr("تم نسخ بطاقة التواصل")
+    val msgSplashReset = tr("ستظهر الصورة الترحيبية في المرة القادمة")
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -393,9 +415,10 @@ internal fun AddonProfileSecurityDialog(
             imgBusy = false
             if (encoded != null) {
                 avatarDataUrl = encoded
-                onToast("تم اختيار الصورة — اضغط حفظ")
+                saveFeedback = null
+                onToast(msgAvatarPicked)
             } else {
-                onToast("تعذّرت معالجة الصورة أو حجمها كبير جداً")
+                onToast(msgAvatarError)
             }
         }
     }
@@ -417,31 +440,64 @@ internal fun AddonProfileSecurityDialog(
             if (encoded != null) {
                 splashDataUrl = encoded
                 splashEnabled = true
-                onToast("تم اختيار الصورة الترحيبية — اضغط حفظ")
+                splashSeen = false
+                saveFeedback = null
+                onToast(msgSplashPicked)
             } else {
-                onToast("تعذّرت معالجة الصورة الترحيبية")
+                onToast(msgSplashError)
             }
         }
     }
 
-    fun currentDraft() = initialProfile.copy(
-        displayName = displayName,
-        tagline = tagline,
-        bio = bio,
-        avatarDataUrl = avatarDataUrl,
-        splashDataUrl = splashDataUrl,
-        splashEnabled = splashEnabled,
-        splashMode = splashMode,
-        phones = phones,
-        emails = emails,
-        banks = banks,
-        links = links,
-        country = country,
-        governorate = governorate,
-        district = district,
-        neighborhood = neighborhood,
-        street = street,
-        mapUrl = mapUrl,
+    fun appendDraftIfPresent(
+        list: List<AddonContactEntry>,
+        value: String,
+        label: String,
+    ): List<AddonContactEntry> {
+        val v = value.trim()
+        if (v.isEmpty()) return list
+        if (list.any { it.value.equals(v, ignoreCase = true) }) return list
+        return list + AddonContactEntry(value = v, label = label.trim())
+    }
+
+    fun currentDraft(): AddonLocalProfile {
+        val nextPhones = appendDraftIfPresent(phones, phoneDraftVal, phoneDraftLbl)
+        val nextEmails = appendDraftIfPresent(emails, emailDraftVal, emailDraftLbl)
+        val nextBanks = appendDraftIfPresent(banks, bankDraftVal, bankDraftLbl)
+        val nextLinks = appendDraftIfPresent(links, linkDraftVal, linkDraftLbl)
+        return initialProfile.copy(
+            displayName = displayName,
+            tagline = tagline,
+            bio = bio,
+            avatarDataUrl = avatarDataUrl,
+            splashDataUrl = splashDataUrl,
+            splashEnabled = splashEnabled,
+            splashMode = splashMode,
+            splashSeen = splashSeen,
+            phones = nextPhones,
+            emails = nextEmails,
+            banks = nextBanks,
+            links = nextLinks,
+            country = country,
+            governorate = governorate,
+            district = district,
+            neighborhood = neighborhood,
+            street = street,
+            mapUrl = mapUrl,
+        )
+    }
+
+    val contactCount = phones.size + emails.size + banks.size + links.size +
+        (if (phoneDraftVal.isNotBlank()) 1 else 0) +
+        (if (emailDraftVal.isNotBlank()) 1 else 0) +
+        (if (bankDraftVal.isNotBlank()) 1 else 0) +
+        (if (linkDraftVal.isNotBlank()) 1 else 0)
+
+    val tabs = listOf(
+        tr("عام والترحيب"),
+        if (contactCount > 0) "${tr("التواصل والعنوان")} ($contactCount)" else tr("التواصل والعنوان"),
+        if (lockEnabled) "${tr("الأمان")} 🔒" else tr("الأمان والقفل"),
+        tr("المشاركة"),
     )
 
     Dialog(
@@ -456,287 +512,479 @@ internal fun AddonProfileSecurityDialog(
                 .navigationBarsPadding()
                 .imePadding()
                 .clickable(onClick = onDismiss)
-                .padding(12.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             AlaisaiDialogFrame(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = false) {}
-                    .heightIn(max = 680.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .heightIn(max = 700.dp)
+                    .clickable(enabled = false) {},
             ) {
-                Text(
-                    text = tr("👤 الملف الشخصي وحماية الإضافة"),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = g.text,
-                )
-
-                // Avatar & Identity
+                // Sticky Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AddonAvatarCircle(
-                        name = displayName.ifBlank { defaultName },
-                        avatarDataUrl = avatarDataUrl,
-                        emojiFallback = emojiFallback,
-                        size = 64.dp,
-                        borderColor = g.accent,
-                        bgColor = g.accent.copy(alpha = 0.14f),
-                        textColor = g.accent,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AlaisaiPillButton(
-                                text = if (imgBusy) tr("جارٍ...") else tr("🖼 اختيار صورة"),
-                                enabled = !imgBusy,
-                                onClick = { avatarPicker.launch("image/*") },
-                            )
-                            if (avatarDataUrl.isNotBlank()) {
-                                AlaisaiPillButton(
-                                    text = tr("إزالة الصورة"),
-                                    onClick = { avatarDataUrl = "" },
-                                )
-                            }
-                        }
-                        Text(
-                            text = tr("تظهر في رأس الإضافة وشاشة القفل والبطاقة."),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = g.muted,
-                        )
-                    }
-                }
-
-                AlaisaiFieldInput(displayName, { displayName = it }, tr("الاسم الظاهر داخل الإضافة"))
-                AlaisaiFieldInput(tagline, { tagline = it }, tr("الوصف المختصر / الصفة (اختياري)"))
-                AlaisaiFieldInput(bio, { bio = it }, tr("نبذة أو سيرة (اختياري)"), singleLine = false, minLines = 2)
-
-                // Lock Section (Expanded by default so user immediately finds PIN protection!)
-                HorizontalDivider(color = g.border)
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { showLockSection = !showLockSection },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = tr("🔒 قفل الإضافة برمز / كلمة مرور"),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        text = tr("👤 الملف الشخصي وحماية الإضافة"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = g.text,
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = if (lockEnabled) tr("مفعّل") else tr("غير مفعّل"),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (lockEnabled) g.success else g.muted,
-                    )
-                }
-                if (showLockSection) {
-                    AlaisaiFieldInput(
-                        value = pinNew,
-                        onValueChange = { pinNew = it; pinStatus = null },
-                        placeholder = if (lockEnabled) tr("الرمز الجديد (4 أحرف على الأقل)") else tr("تعيين رمز (4 أحرف على الأقل)"),
-                        visualTransformation = PasswordVisualTransformation(),
-                    )
-                    AlaisaiFieldInput(
-                        value = pinConfirm,
-                        onValueChange = { pinConfirm = it; pinStatus = null },
-                        placeholder = tr("تأكيد الرمز"),
-                        visualTransformation = PasswordVisualTransformation(),
-                    )
-                    pinStatus?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = g.panel2,
+                        border = BorderStroke(1.dp, g.border),
+                        modifier = Modifier.clickable(onClick = onDismiss),
+                    ) {
+                        Text(
+                            text = "✕",
+                            color = g.text,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AlaisaiPillButton(
-                            text = if (pinBusy) tr("جارٍ...") else if (lockEnabled) tr("تغيير الرمز") else tr("تفعيل القفل"),
-                            enabled = !pinBusy && pinNew.isNotEmpty(),
-                            onClick = {
-                                scope.launch {
-                                    pinBusy = true
-                                    val err = withContext(Dispatchers.IO) {
-                                        store.setPin(addonKey, pinNew, pinConfirm)
+                }
+
+                // Fixed Scrollable Tab Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tabs.forEachIndexed { idx, label ->
+                        val selected = activeTab == idx
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) g.accent else g.panel2,
+                            border = BorderStroke(1.dp, if (selected) g.accent else g.border),
+                            modifier = Modifier.clickable { activeTab = idx },
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) g.accentInk else g.text,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = g.border)
+
+                // Scrollable Body Only (Header + Tabs + Save/Cancel Footer STAY FIXED & CLICKABLE!)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when (activeTab) {
+                        0 -> {
+                            // Avatar & Identity
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                AddonAvatarCircle(
+                                    name = displayName.ifBlank { defaultName },
+                                    avatarDataUrl = avatarDataUrl,
+                                    emojiFallback = emojiFallback,
+                                    size = 64.dp,
+                                    borderColor = g.accent,
+                                    bgColor = g.accent.copy(alpha = 0.14f),
+                                    textColor = g.accent,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AlaisaiPillButton(
+                                            text = if (imgBusy) tr("جارٍ...") else tr("🖼 اختيار صورة"),
+                                            enabled = !imgBusy,
+                                            onClick = { avatarPicker.launch("image/*") },
+                                        )
+                                        if (avatarDataUrl.isNotBlank()) {
+                                            AlaisaiPillButton(
+                                                text = tr("إزالة الصورة"),
+                                                onClick = { avatarDataUrl = "" },
+                                            )
+                                        }
                                     }
-                                    pinBusy = false
-                                    if (err == null) {
-                                        pinNew = ""
-                                        pinConfirm = ""
-                                        pinStatus = "تم تفعيل القفل وحفظه مشفّراً بنجاح"
-                                        onLockChanged(true)
-                                        onToast("فُعّل قفل الإضافة")
-                                    } else {
-                                        pinStatus = err
+                                    Text(
+                                        text = tr("تظهر في رأس الإضافة وشاشة القفل والبطاقة."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                }
+                            }
+
+                            AlaisaiFieldInput(displayName, { displayName = it }, tr("الاسم الظاهر داخل الإضافة"))
+                            AlaisaiFieldInput(tagline, { tagline = it }, tr("الوصف المختصر / الصفة (اختياري)"))
+                            AlaisaiFieldInput(bio, { bio = it }, tr("نبذة أو سيرة (اختياري)"), singleLine = false, minLines = 2)
+
+                            // Welcome Splash — Always Expanded Inside Tab 0 with Inline Preview!
+                            HorizontalDivider(color = g.border)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tr("🌄 الصورة الترحيبية عند الفتح"),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = g.text,
+                                    )
+                                    Text(
+                                        text = if (splashEnabled && splashDataUrl.isNotBlank()) tr("مفعّلة وجاهزة للعرض") else tr("اختيارية — تظهر عند فتح الإضافة"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (splashEnabled && splashDataUrl.isNotBlank()) g.success else g.muted,
+                                    )
+                                }
+                                Switch(checked = splashEnabled, onCheckedChange = { splashEnabled = it })
+                            }
+
+                            if (splashPreviewBmp != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(150.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.Black.copy(alpha = 0.85f))
+                                        .border(BorderStroke(1.dp, g.accent.copy(alpha = 0.5f)), RoundedCornerShape(12.dp))
+                                        .clickable { onPreviewSplash(splashDataUrl) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        bitmap = splashPreviewBmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(6.dp),
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color.Black.copy(alpha = 0.6f),
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                                    ) {
+                                        Text(
+                                            text = tr("اضغط للمعاينة بملء الشاشة"),
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        )
                                     }
                                 }
-                            },
-                            containerColor = g.accent,
-                            contentColor = g.accentInk,
-                            borderColor = g.accent,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (lockEnabled) {
-                            AlaisaiPillButton(
-                                text = tr("إلغاء القفل"),
-                                onClick = {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) { store.clearLock(addonKey) }
-                                        pinStatus = "أُلغي قفل الإضافة"
-                                        onLockChanged(false)
-                                        onToast("أُلغي قفل الإضافة")
-                                    }
-                                },
-                                containerColor = g.dangerBtn,
-                                contentColor = Color.White,
-                                borderColor = g.dangerBtn,
-                            )
-                        }
-                    }
-                    if (lockEnabled) {
-                        AlaisaiPillButton(
-                            text = tr("🔒 قفل الإضافة الآن"),
-                            onClick = {
-                                onDismiss()
-                                onLockNow()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Text(
-                        text = tr("القفل يحجب الشاشة عن غيرك على جهازك ولا يشفّر البيانات."),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = g.muted,
-                    )
-                }
+                            } else {
+                                AlaisaiPanel(contentPadding = 12.dp) {
+                                    Text(
+                                        text = tr("لم يتم اختيار صورة ترحيبية بعد. اضغط «اختيار الصورة» أدناه لإضافة شعار أو إعلان ترحيبي."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = g.muted,
+                                    )
+                                }
+                            }
 
-                // Welcome Splash Section
-                HorizontalDivider(color = g.border)
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { showSplashSection = !showSplashSection },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = tr("🌄 الصورة الترحيبية"),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
-                    Text(if (showSplashSection) "▲" else "▼", color = g.muted)
-                }
-                if (showSplashSection) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(tr("تفعيل الصورة الترحيبية"), style = MaterialTheme.typography.bodySmall, color = g.text)
-                        Switch(checked = splashEnabled, onCheckedChange = { splashEnabled = it })
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            AddonLocalProfile.SPLASH_MODE_FIRST to tr("عند الفتح الأول فقط"),
-                            AddonLocalProfile.SPLASH_MODE_EVERY to tr("كل مرة تُفتح الإضافة"),
-                        ).forEach { (mode, label) ->
-                            val sel = splashMode == mode
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (sel) g.accent else g.panel2,
-                                border = BorderStroke(1.dp, if (sel) g.accent else g.border),
-                                modifier = Modifier.weight(1f).clickable { splashMode = mode },
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    AddonLocalProfile.SPLASH_MODE_FIRST to tr("عند الفتح الأول فقط"),
+                                    AddonLocalProfile.SPLASH_MODE_EVERY to tr("كل مرة تُفتح الإضافة"),
+                                ).forEach { (mode, label) ->
+                                    val sel = splashMode == mode
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (sel) g.accent else g.panel2,
+                                        border = BorderStroke(1.dp, if (sel) g.accent else g.border),
+                                        modifier = Modifier.weight(1f).clickable {
+                                            splashMode = mode
+                                            if (mode == AddonLocalProfile.SPLASH_MODE_FIRST) splashSeen = false
+                                        },
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (sel) g.accentInk else g.text,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AlaisaiPillButton(
+                                    text = if (splashDataUrl.isBlank()) tr("اختيار الصورة الترحيبية") else tr("تغيير الصورة"),
+                                    onClick = { splashPicker.launch("image/*") },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !imgBusy,
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                )
+                                if (splashDataUrl.isNotBlank()) {
+                                    AlaisaiPillButton(tr("معاينة"), { onPreviewSplash(splashDataUrl) })
+                                    AlaisaiPillButton(
+                                        text = tr("إزالة"),
+                                        onClick = {
+                                            splashDataUrl = ""
+                                            splashEnabled = false
+                                            splashSeen = false
+                                        },
+                                    )
+                                }
+                            }
+                            if (splashDataUrl.isNotBlank() && splashMode == AddonLocalProfile.SPLASH_MODE_FIRST && splashSeen) {
+                                AlaisaiPillButton(
+                                    text = tr("🔄 إعادة إظهار الصورة عند الفتح القادم"),
+                                    onClick = {
+                                        splashSeen = false
+                                        onToast(msgSplashReset)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        1 -> {
+                            // Contacts & Address — Always visible, editable, and auto-flushed on Save!
+                            Text(
+                                text = tr("يمكنك إضافة عدة أرقام وحسابات وروابط، أو تعديلها وحذفها. أي نص تكتبه في الحقول أدناه سيُحفظ تلقائياً عند الضغط على «حفظ الإعدادات»."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.muted,
+                            )
+                            AddonContactGroupEditor(
+                                title = tr("📞 أرقام الهاتف / واتساب"),
+                                valueHint = tr("رقم الهاتف"),
+                                entries = phones,
+                                draftValue = phoneDraftVal,
+                                draftLabel = phoneDraftLbl,
+                                onDraftValueChange = { phoneDraftVal = it },
+                                onDraftLabelChange = { phoneDraftLbl = it },
+                                onChange = { phones = it },
+                            )
+                            HorizontalDivider(color = g.border)
+                            AddonContactGroupEditor(
+                                title = tr("✉️ البريد الإلكتروني"),
+                                valueHint = tr("البريد"),
+                                entries = emails,
+                                draftValue = emailDraftVal,
+                                draftLabel = emailDraftLbl,
+                                onDraftValueChange = { emailDraftVal = it },
+                                onDraftLabelChange = { emailDraftLbl = it },
+                                onChange = { emails = it },
+                            )
+                            HorizontalDivider(color = g.border)
+                            AddonContactGroupEditor(
+                                title = tr("🏦 الحسابات البنكية والمحافظ"),
+                                valueHint = tr("رقم الحساب أو IBAN"),
+                                entries = banks,
+                                draftValue = bankDraftVal,
+                                draftLabel = bankDraftLbl,
+                                onDraftValueChange = { bankDraftVal = it },
+                                onDraftLabelChange = { bankDraftLbl = it },
+                                onChange = { banks = it },
+                            )
+                            HorizontalDivider(color = g.border)
+                            AddonContactGroupEditor(
+                                title = tr("🔗 روابط التواصل والموقع"),
+                                valueHint = tr("الرابط"),
+                                entries = links,
+                                draftValue = linkDraftVal,
+                                draftLabel = linkDraftLbl,
+                                onDraftValueChange = { linkDraftVal = it },
+                                onDraftLabelChange = { linkDraftLbl = it },
+                                onChange = { links = it },
+                            )
+                            HorizontalDivider(color = g.border)
+                            Text(
+                                text = tr("📍 العنوان والخريطة"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiFieldInput(country, { country = it }, tr("الدولة"), modifier = Modifier.weight(1f))
+                                AlaisaiFieldInput(governorate, { governorate = it }, tr("المحافظة"), modifier = Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiFieldInput(district, { district = it }, tr("المديرية"), modifier = Modifier.weight(1f))
+                                AlaisaiFieldInput(neighborhood, { neighborhood = it }, tr("العزلة أو الحي"), modifier = Modifier.weight(1f))
+                            }
+                            AlaisaiFieldInput(street, { street = it }, tr("الشارع"))
+                            AlaisaiFieldInput(mapUrl, { mapUrl = it }, tr("رابط الموقع (Google Maps)"))
+                        }
+
+                        2 -> {
+                            // Security & PIN Lock
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = label,
-                                    color = if (sel) g.accentInk else g.text,
+                                    text = tr("🔒 قفل الإضافة برمز / كلمة مرور"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = g.text,
+                                )
+                                Text(
+                                    text = if (lockEnabled) tr("مفعّل") else tr("غير مفعّل"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                    color = if (lockEnabled) g.success else g.muted,
+                                )
+                            }
+                            AlaisaiFieldInput(
+                                value = pinNew,
+                                onValueChange = { pinNew = it; pinStatus = null },
+                                placeholder = if (lockEnabled) tr("الرمز الجديد (4 أحرف على الأقل)") else tr("تعيين رمز (4 أحرف على الأقل)"),
+                                visualTransformation = PasswordVisualTransformation(),
+                            )
+                            AlaisaiFieldInput(
+                                value = pinConfirm,
+                                onValueChange = { pinConfirm = it; pinStatus = null },
+                                placeholder = tr("تأكيد الرمز"),
+                                visualTransformation = PasswordVisualTransformation(),
+                            )
+                            pinStatus?.let { msg ->
+                                Text(msg, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.accent)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiPillButton(
+                                    text = if (pinBusy) tr("جارٍ...") else if (lockEnabled) tr("تغيير الرمز") else tr("تفعيل القفل"),
+                                    enabled = !pinBusy && pinNew.isNotEmpty(),
+                                    onClick = {
+                                        scope.launch {
+                                            pinBusy = true
+                                            val err = withContext(Dispatchers.IO) {
+                                                store.setPin(addonKey, pinNew, pinConfirm)
+                                            }
+                                            pinBusy = false
+                                            if (err == null) {
+                                                pinNew = ""
+                                                pinConfirm = ""
+                                                pinStatus = "تم تفعيل القفل وحفظه مشفّراً بنجاح"
+                                                onLockChanged(true)
+                                                onToast("فُعّل قفل الإضافة")
+                                            } else {
+                                                pinStatus = err
+                                            }
+                                        }
+                                    },
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (lockEnabled) {
+                                    AlaisaiPillButton(
+                                        text = tr("إلغاء القفل"),
+                                        onClick = {
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) { store.clearLock(addonKey) }
+                                                pinStatus = "أُلغي قفل الإضافة"
+                                                onLockChanged(false)
+                                                onToast("أُلغي قفل الإضافة")
+                                            }
+                                        },
+                                        containerColor = g.dangerBtn,
+                                        contentColor = Color.White,
+                                        borderColor = g.dangerBtn,
+                                    )
+                                }
+                            }
+                            if (lockEnabled) {
+                                AlaisaiPillButton(
+                                    text = tr("🔒 قفل الإضافة الآن"),
+                                    onClick = {
+                                        onDismiss()
+                                        onLockNow()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Text(
+                                text = tr("القفل يحجب الشاشة عن غيرك على جهازك ولا يشفّر البيانات."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.muted,
+                            )
+                        }
+
+                        3 -> {
+                            // Live Business Card Preview & Share
+                            val cardText = currentDraft().buildBusinessCardText(defaultName, tagline)
+                            Text(
+                                text = tr("معاينة بطاقة التواصل الجاهزة للمشاركة"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                            )
+                            AlaisaiPanel(contentPadding = 12.dp) {
+                                Text(
+                                    text = cardText.ifBlank { tr("أضف اسم النشاط أو بيانات التواصل لعرض البطاقة هنا.") },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.text,
+                                )
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlaisaiPillButton(
+                                    text = tr("📤 مشاركة بطاقتي"),
+                                    onClick = { shareAddonText(context, defaultName, cardText) },
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("📋 نسخ"),
+                                    onClick = {
+                                        copyAddonText(context, defaultName, cardText)
+                                        onToast(msgCopiedCard)
+                                    },
                                 )
                             }
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AlaisaiPillButton(tr("اختيار الصورة"), { splashPicker.launch("image/*") }, Modifier.weight(1f), enabled = !imgBusy)
-                        if (splashDataUrl.isNotBlank()) {
-                            AlaisaiPillButton(tr("معاينة"), { onPreviewSplash(splashDataUrl) })
-                            AlaisaiPillButton(tr("إزالة"), { splashDataUrl = ""; splashEnabled = false })
-                        }
-                    }
                 }
 
-                // Contacts Section
+                // Sticky Always-Visible Footer (Save Settings + Cancel)
                 HorizontalDivider(color = g.border)
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { showContacts = !showContacts },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                saveFeedback?.let { msg ->
                     Text(
-                        text = tr("📞 بيانات التواصل والحسابات"),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = g.danger,
                     )
-                    Text(if (showContacts) "▲" else "▼", color = g.muted)
                 }
-                if (showContacts) {
-                    AddonContactGroupEditor(tr("أرقام الهاتف"), tr("رقم الهاتف"), phones) { phones = it }
-                    AddonContactGroupEditor(tr("البريد الإلكتروني"), tr("البريد"), emails) { emails = it }
-                    AddonContactGroupEditor(tr("الحسابات البنكية"), tr("رقم الحساب أو IBAN"), banks) { banks = it }
-                    AddonContactGroupEditor(tr("روابط التواصل"), tr("الرابط"), links) { links = it }
-                }
-
-                // Address Section
-                HorizontalDivider(color = g.border)
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { showAddress = !showAddress },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = tr("📍 العنوان والخريطة"),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = g.text,
-                    )
-                    Text(if (showAddress) "▲" else "▼", color = g.muted)
-                }
-                if (showAddress) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AlaisaiFieldInput(country, { country = it }, tr("الدولة"), modifier = Modifier.weight(1f))
-                        AlaisaiFieldInput(governorate, { governorate = it }, tr("المحافظة"), modifier = Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AlaisaiFieldInput(district, { district = it }, tr("المديرية"), modifier = Modifier.weight(1f))
-                        AlaisaiFieldInput(neighborhood, { neighborhood = it }, tr("العزلة أو الحي"), modifier = Modifier.weight(1f))
-                    }
-                    AlaisaiFieldInput(street, { street = it }, tr("الشارع"))
-                    AlaisaiFieldInput(mapUrl, { mapUrl = it }, tr("رابط الموقع (Google Maps)"))
-                }
-
-                Spacer(Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AlaisaiPillButton(
-                        text = tr("📤 مشاركة بطاقتي"),
-                        onClick = {
-                            val card = currentDraft().buildBusinessCardText(defaultName, tagline)
-                            shareAddonText(context, defaultName, card)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AlaisaiPillButton(
-                        text = tr("حفظ الملف"),
+                        text = if (saveBusy) tr("جارٍ الحفظ...") else tr("💾 حفظ الإعدادات"),
+                        enabled = !saveBusy && !imgBusy,
                         onClick = {
                             val draft = currentDraft()
+                            phones = draft.phones
+                            emails = draft.emails
+                            banks = draft.banks
+                            links = draft.links
+                            phoneDraftVal = ""; phoneDraftLbl = ""
+                            emailDraftVal = ""; emailDraftLbl = ""
+                            bankDraftVal = ""; bankDraftLbl = ""
+                            linkDraftVal = ""; linkDraftLbl = ""
+                            saveBusy = true
+                            saveFeedback = null
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) { store.saveProfile(addonKey, draft) }
+                                saveBusy = false
                                 if (ok) {
                                     onProfileSaved(draft)
-                                    onToast("تم حفظ الملف الشخصي")
+                                    onToast(msgSaveOk)
                                     onDismiss()
                                 } else {
-                                    onToast("تعذّر حفظ الملف الشخصي")
+                                    saveFeedback = msgSaveErr
+                                    onToast(msgSaveErr)
                                 }
                             }
                         },
@@ -757,21 +1005,33 @@ private fun AddonContactGroupEditor(
     title: String,
     valueHint: String,
     entries: List<AddonContactEntry>,
+    draftValue: String,
+    draftLabel: String,
+    onDraftValueChange: (String) -> Unit,
+    onDraftLabelChange: (String) -> Unit,
     onChange: (List<AddonContactEntry>) -> Unit,
 ) {
     val g = LocalAlaisaiGlass.current
-    var newValue by remember { mutableStateOf("") }
-    var newLabel by remember { mutableStateOf("") }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = g.accent)
+        Text(
+            text = if (entries.isNotEmpty()) "$title (${entries.size})" else title,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = g.accent,
+        )
         entries.forEachIndexed { idx, entry ->
+            val isEditing = editingIndex == idx
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(g.panel2)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .background(if (isEditing) g.accent.copy(alpha = 0.14f) else g.panel2)
+                    .border(
+                        BorderStroke(1.dp, if (isEditing) g.accent else Color.Transparent),
+                        RoundedCornerShape(8.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -781,29 +1041,62 @@ private fun AddonContactGroupEditor(
                         Text(entry.label, style = MaterialTheme.typography.labelSmall, color = g.muted)
                     }
                 }
-                Text(
-                    text = "🗑",
-                    modifier = Modifier.clickable {
-                        onChange(entries.filterIndexed { i, _ -> i != idx })
-                    }.padding(horizontal = 4.dp),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "✏️",
+                        modifier = Modifier.clickable {
+                            editingIndex = idx
+                            onDraftValueChange(entry.value)
+                            onDraftLabelChange(entry.label)
+                        }.padding(horizontal = 2.dp),
+                    )
+                    Text(
+                        text = "🗑",
+                        modifier = Modifier.clickable {
+                            if (editingIndex == idx) {
+                                editingIndex = null
+                                onDraftValueChange("")
+                                onDraftLabelChange("")
+                            }
+                            onChange(entries.filterIndexed { i, _ -> i != idx })
+                        }.padding(horizontal = 2.dp),
+                    )
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            AlaisaiFieldInput(newValue, { newValue = it }, valueHint, modifier = Modifier.weight(1.3f))
-            AlaisaiFieldInput(newLabel, { newLabel = it }, tr("وصف"), modifier = Modifier.weight(0.9f))
+            AlaisaiFieldInput(draftValue, onDraftValueChange, valueHint, modifier = Modifier.weight(1.3f))
+            AlaisaiFieldInput(draftLabel, onDraftLabelChange, tr("وصف"), modifier = Modifier.weight(0.9f))
             AlaisaiPillButton(
-                text = "+",
-                enabled = newValue.isNotBlank(),
+                text = if (editingIndex != null) "✓" else "+",
+                enabled = draftValue.isNotBlank(),
                 onClick = {
-                    onChange(entries + AddonContactEntry(newValue.trim(), newLabel.trim()))
-                    newValue = ""
-                    newLabel = ""
+                    val v = draftValue.trim()
+                    val l = draftLabel.trim()
+                    val idx = editingIndex
+                    if (idx != null && idx in entries.indices) {
+                        onChange(entries.mapIndexed { i, item -> if (i == idx) AddonContactEntry(v, l) else item })
+                    } else {
+                        onChange(entries + AddonContactEntry(v, l))
+                    }
+                    editingIndex = null
+                    onDraftValueChange("")
+                    onDraftLabelChange("")
                 },
                 containerColor = g.accent,
                 contentColor = g.accentInk,
                 borderColor = g.accent,
             )
+            if (editingIndex != null) {
+                AlaisaiPillButton(
+                    text = "✕",
+                    onClick = {
+                        editingIndex = null
+                        onDraftValueChange("")
+                        onDraftLabelChange("")
+                    },
+                )
+            }
         }
     }
 }
