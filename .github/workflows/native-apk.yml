@@ -168,15 +168,24 @@ jobs:
           mkdir -p out
           MODE="${{ inputs.build_type || 'debug' }}"
           LOG_FILE="$RUNNER_TEMP/gradle.log"
+          HAS_SIGNING=0
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            HAS_SIGNING=1
+          fi
+
+          if [ "$MODE" = "release" ] && [ "$HAS_SIGNING" -ne 1 ]; then
+            echo "::error::تم طلب بناء release لكن أسرار التوقيع (ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD) غير مكتملة."
+            echo "لن يتم الرجوع الصامت إلى نسخة debug عند طلب release."
+            exit 1
+          fi
+
           set +e
-          if [ "$MODE" = "release" ] && [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          if [ "$MODE" = "release" ]; then
             gradle assembleRelease bundleRelease --no-daemon --console=plain --max-workers=2 --stacktrace 2>&1 | tee "$LOG_FILE"
             STATUS=${PIPESTATUS[0]}
           else
-            if [ "$MODE" = "release" ]; then
-              echo "::warning::أسرار التوقيع غير مكتملة؛ سيتم بناء نسخة debug بدلاً من release."
-            fi
-            gradle assembleDebug --no-daemon --console=plain --max-workers=2 --stacktrace 2>&1 | tee "$LOG_FILE"
+            # Build Debug APK for testing AND verify unsigned Release (R8/ProGuard + resource shrinking).
+            gradle assembleDebug assembleRelease --no-daemon --console=plain --max-workers=2 --stacktrace 2>&1 | tee "$LOG_FILE"
             STATUS=${PIPESTATUS[0]}
           fi
           set -e
@@ -191,7 +200,7 @@ jobs:
             exit "$STATUS"
           fi
 
-          if [ "$MODE" = "release" ] && [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          if [ "$MODE" = "release" ]; then
             printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
             BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
             "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
@@ -212,6 +221,7 @@ jobs:
             "$BT/apksigner" verify --print-certs out/alaisai-native-release.apk | grep -i "SHA-256" || true
           else
             cp app/build/outputs/apk/debug/*.apk out/alaisai-native-debug.apk
+            echo "✓ تم التحقق من نجاح بناء Debug وRelease (R8/ProGuard بدون توقيع إنتاجي)."
           fi
 
       - name: Upload failure log
