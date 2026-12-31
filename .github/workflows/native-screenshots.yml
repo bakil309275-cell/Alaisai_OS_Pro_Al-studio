@@ -70,7 +70,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install Pillow
-        run: pip install --quiet --only-binary :all: pillow==13.0.0
+        run: "pip install --quiet --only-binary=:all: pillow==13.0.0"
 
       - name: Run unit tests (core security parity + clock formatting + Compose UI interactions)
         working-directory: ${{ steps.proj.outputs.dir }}
