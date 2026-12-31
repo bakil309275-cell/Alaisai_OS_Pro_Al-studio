@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
+import io.github.bakil309275.alaisai.core.database.entity.DesktopShortcutEntity
 import io.github.bakil309275.alaisai.core.database.prefs.UserPreferences
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiDialogFrame
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiFieldInput
@@ -61,6 +64,8 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.feature.addons.AddonProfileButtonPolicy
+import io.github.bakil309275.alaisai.feature.addons.CustomDesktopAppHelper
 import io.github.bakil309275.alaisai.feature.owner.ui.OwnerDashboardScreen
 import io.github.bakil309275.alaisai.feature.sync.BackupPayloadKind
 import io.github.bakil309275.alaisai.feature.sync.SyncConfigHelper
@@ -186,9 +191,37 @@ fun AdminControlWindow(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showAddApp by remember { mutableStateOf(false) }
+    var editingApp by remember { mutableStateOf<DesktopShortcutEntity?>(null) }
     var appName by remember { mutableStateOf("") }
-    var appIcon by remember { mutableStateOf("🌐") }
+    var appIcon by remember { mutableStateOf("📦") }
+    var appType by remember { mutableStateOf(CustomDesktopAppHelper.TYPE_HTML) }
     var appUrl by remember { mutableStateOf("") }
+    var appFormError by remember { mutableStateOf<String?>(null) }
+    var publishingAddonId by remember { mutableStateOf<String?>(null) }
+
+    fun openNewAppModal() {
+        editingApp = null
+        appName = ""
+        appIcon = "📦"
+        appType = CustomDesktopAppHelper.TYPE_HTML
+        appUrl = ""
+        appFormError = null
+        showAddApp = true
+    }
+
+    fun openEditAppModal(shortcut: DesktopShortcutEntity) {
+        editingApp = shortcut
+        appName = shortcut.name
+        appIcon = shortcut.icon.ifBlank { "📦" }
+        appType = when (shortcut.kind.lowercase(Locale.US)) {
+            CustomDesktopAppHelper.TYPE_URL -> CustomDesktopAppHelper.TYPE_URL
+            CustomDesktopAppHelper.TYPE_NOTES, "native_notes" -> CustomDesktopAppHelper.TYPE_NOTES
+            else -> CustomDesktopAppHelper.TYPE_HTML
+        }
+        appUrl = if (shortcut.kind == CustomDesktopAppHelper.TYPE_ADDON) "" else shortcut.target
+        appFormError = null
+        showAddApp = true
+    }
 
     var backupPassphrase by remember { mutableStateOf("") }
     var pendingEncryptedImportJson by remember { mutableStateOf<String?>(null) }
@@ -398,62 +431,132 @@ fun AdminControlWindow(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (selectedTab) {
                 AdminTab.APPS -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        item {
-                            AlaisaiPillButton(
-                                text = tr("➕ إضافة اختصار لسطح المكتب"),
-                                onClick = { showAddApp = true },
-                                containerColor = g.accent,
-                                contentColor = g.accentInk,
-                                borderColor = g.accent,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (state.shortcuts.isEmpty()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             item {
-                                AlaisaiPanel(backgroundColor = g.glass) {
-                                    Text(
-                                        text = tr("لا توجد تطبيقات مثبتة حالياً — ثبّت إضافاتك من المتجر."),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = g.muted,
-                                    )
-                                }
+                                Text(
+                                    text = tr("استخدم الأسهم لإعادة الترتيب أو اضغط تعديل."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = g.muted,
+                                    modifier = Modifier.padding(bottom = 2.dp),
+                                )
                             }
-                        }
-                        items(state.shortcuts, key = { it.id }) { s ->
-                            AlaisaiPanel(contentPadding = 10.dp) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(s.icon, modifier = Modifier.padding(end = 2.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                            if (state.shortcuts.isEmpty()) {
+                                item {
+                                    AlaisaiPanel(backgroundColor = g.glass) {
                                         Text(
-                                            text = s.name,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = g.text,
-                                        )
-                                        Text(
-                                            text = "${s.kind} · v${s.version}",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = tr("لا توجد تطبيقات مثبتة حالياً — ثبّت إضافاتك من المتجر أو أضف تطبيقاً جديداً."),
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = g.muted,
                                         )
                                     }
-                                    AlaisaiPillButton(text = "↑", onClick = { viewModel.moveShortcut(s.id, -1) })
-                                    AlaisaiPillButton(text = "↓", onClick = { viewModel.moveShortcut(s.id, 1) })
-                                    AlaisaiPillButton(
-                                        text = "🗑",
-                                        onClick = { viewModel.removeShortcut(s.id) },
-                                        containerColor = g.dangerBtn,
-                                        contentColor = g.toolbarInk,
-                                        borderColor = g.dangerBtn,
-                                    )
                                 }
                             }
+                            items(state.shortcuts, key = { it.id }) { s ->
+                                val policyKey = remember(s.id, s.name) { resolveAddonPolicyKey(s.id, s.name) }
+                                val isBrowserAddon = policyKey == "browser"
+                                val isOfficial = isOfficialAddon(s.id) || isOfficialAddon(s.name)
+                                val profileBtnVis = remember(policyKey, isBrowserAddon, isOfficial, state.profileButtonOverrides) {
+                                    AddonProfileButtonPolicy.isVisible(
+                                        addonKey = policyKey,
+                                        isBrowser = isBrowserAddon,
+                                        isCustomOrImported = !isOfficial,
+                                        ownerOverrides = state.profileButtonOverrides,
+                                    )
+                                }
+                                val canPublish = state.hasOwnerKey &&
+                                    (s.kind == CustomDesktopAppHelper.TYPE_ADDON || s.kind == CustomDesktopAppHelper.TYPE_HTML)
+                                val isPublishing = publishingAddonId == s.id
+
+                                AlaisaiPanel(contentPadding = 10.dp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(s.icon.ifBlank { "📦" }, modifier = Modifier.padding(end = 2.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = s.name,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = g.text,
+                                            )
+                                            Text(
+                                                text = "${CustomDesktopAppHelper.typeLabel(s.kind)} · v${s.version}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = g.muted,
+                                            )
+                                        }
+                                        AlaisaiPillButton(text = "↑", onClick = { viewModel.moveShortcut(s.id, -1) })
+                                        AlaisaiPillButton(text = "↓", onClick = { viewModel.moveShortcut(s.id, 1) })
+                                        AlaisaiPillButton(
+                                            text = tr("✏️ تعديل"),
+                                            onClick = { openEditAppModal(s) },
+                                        )
+                                        AlaisaiPillButton(
+                                            text = "🗑",
+                                            onClick = { viewModel.removeShortcut(s.id) },
+                                            containerColor = g.dangerBtn,
+                                            contentColor = g.toolbarInk,
+                                            borderColor = g.dangerBtn,
+                                        )
+                                    }
+                                    if (state.hasOwnerKey) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            AlaisaiPillButton(
+                                                text = if (profileBtnVis) tr("👤 الملف: مرئي") else tr("👤 الملف: مخفي"),
+                                                onClick = { viewModel.setAddonProfileButtonVisible(policyKey, !profileBtnVis) },
+                                                containerColor = if (profileBtnVis) g.success.copy(alpha = 0.16f) else g.glass,
+                                                contentColor = if (profileBtnVis) g.success else g.muted,
+                                                borderColor = if (profileBtnVis) g.success.copy(alpha = 0.5f) else g.border,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (canPublish) {
+                                                AlaisaiPillButton(
+                                                    text = if (isPublishing) tr("جارٍ النشر...") else tr("📤 نشر للمتجر"),
+                                                    enabled = !isPublishing,
+                                                    onClick = {
+                                                        publishingAddonId = s.id
+                                                        viewModel.publishAddonToRepository(s) { res ->
+                                                            publishingAddonId = null
+                                                            viewModel.showMessage(
+                                                                res.getOrElse { it.message ?: "فشل النشر إلى المستودع" },
+                                                            )
+                                                        }
+                                                    },
+                                                    containerColor = g.accent.copy(alpha = 0.16f),
+                                                    contentColor = g.accent,
+                                                    borderColor = g.accent.copy(alpha = 0.5f),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(g.panel)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            AlaisaiPillButton(
+                                text = tr("➕ إضافة تطبيق جديد"),
+                                onClick = ::openNewAppModal,
+                                containerColor = Color(0xFF10B981),
+                                contentColor = Color.White,
+                                borderColor = Color(0xFF059669),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -1134,7 +1237,7 @@ fun AdminControlWindow(
                                 AlaisaiPanel(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { showAddApp = true },
+                                        .clickable { openNewAppModal() },
                                     contentPadding = 12.dp,
                                 ) {
                                     Text("➕ ${tr("إضافة جديدة")}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text)
@@ -1296,6 +1399,8 @@ fun AdminControlWindow(
     }
 
     if (showAddApp) {
+        val currentEditing = editingApp
+        val isEditingAddon = currentEditing?.kind == CustomDesktopAppHelper.TYPE_ADDON
         Dialog(
             onDismissRequest = { showAddApp = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
@@ -1312,32 +1417,122 @@ fun AdminControlWindow(
                 contentAlignment = Alignment.Center,
             ) {
                 AlaisaiDialogFrame(modifier = Modifier.clickable(enabled = false) {}) {
-                    Text(tr("إضافة اختصار لسطح المكتب"), style = MaterialTheme.typography.titleLarge, color = g.text)
-                    AlaisaiFieldInput(value = appName, onValueChange = { appName = it }, placeholder = tr("اسم التطبيق"))
-                    AlaisaiFieldInput(value = appIcon, onValueChange = { appIcon = it }, placeholder = tr("رمز تعبيري (Emoji)"))
-                    AlaisaiFieldInput(value = appUrl, onValueChange = { appUrl = it }, placeholder = tr("رابط https://..."))
-                    Spacer(Modifier.height(4.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = if (currentEditing == null) tr("تطبيق جديد") else tr("تعديل التطبيق"),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = g.text,
+                        )
+                        appFormError?.let { err ->
+                            AlaisaiPanel(
+                                backgroundColor = g.danger.copy(alpha = 0.14f),
+                                borderColor = g.danger,
+                                contentPadding = 10.dp,
+                            ) {
+                                Text(err, color = g.danger, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Text(tr("الاسم"), style = MaterialTheme.typography.labelMedium, color = g.muted)
+                        AlaisaiFieldInput(
+                            value = appName,
+                            onValueChange = { appName = it; appFormError = null },
+                            placeholder = tr("اسم التطبيق"),
+                        )
+                        Text(tr("الأيقونة (إيموجي)"), style = MaterialTheme.typography.labelMedium, color = g.muted)
+                        AlaisaiFieldInput(
+                            value = appIcon,
+                            onValueChange = { appIcon = it },
+                            placeholder = "📦",
+                        )
+                        if (isEditingAddon) {
+                            Text(
+                                text = tr("هذه أيقونة إضافة. عدّل ملفاتها من تبويب «الملفات والإضافات»."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.muted,
+                            )
+                        } else {
+                            Text(tr("النوع"), style = MaterialTheme.typography.labelMedium, color = g.muted)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(
+                                    CustomDesktopAppHelper.TYPE_HTML to tr("كود HTML/JS"),
+                                    CustomDesktopAppHelper.TYPE_URL to tr("موقع"),
+                                    CustomDesktopAppHelper.TYPE_NOTES to tr("ملاحظات"),
+                                ).forEach { (kindVal, label) ->
+                                    val selected = appType == kindVal
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) g.accent else g.glass,
+                                        border = BorderStroke(1.dp, if (selected) g.accent else g.border),
+                                        modifier = Modifier.clickable { appType = kindVal; appFormError = null },
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (selected) g.accentInk else g.text,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = tr("المحتوى (كود HTML/JS أو الرابط؛ لا يلزم للملاحظات)"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = g.muted,
+                            )
+                            AlaisaiFieldInput(
+                                value = appUrl,
+                                onValueChange = { appUrl = it; appFormError = null },
+                                placeholder = when (appType) {
+                                    CustomDesktopAppHelper.TYPE_URL -> "https://example.com"
+                                    CustomDesktopAppHelper.TYPE_NOTES -> tr("لا يلزم محتوى لتطبيق الملاحظات")
+                                    else -> "<h1>مرحباً</h1>"
+                                },
+                                singleLine = false,
+                                minLines = 6,
+                                enabled = appType != CustomDesktopAppHelper.TYPE_NOTES,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AlaisaiPillButton(
-                            text = tr("إضافة"),
-                            enabled = appName.isNotBlank(),
+                            text = tr("إلغاء"),
+                            onClick = { showAddApp = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AlaisaiPillButton(
+                            text = tr("حفظ"),
                             onClick = {
-                                viewModel.addCustomShortcut(appName, appIcon, appUrl)
-                                appName = ""
-                                appUrl = ""
-                                showAddApp = false
+                                val err = viewModel.addOrUpdateCustomApp(
+                                    existingId = currentEditing?.id,
+                                    name = appName,
+                                    icon = appIcon,
+                                    type = if (isEditingAddon) CustomDesktopAppHelper.TYPE_ADDON else appType,
+                                    content = appUrl,
+                                )
+                                if (err != null) {
+                                    appFormError = err
+                                } else {
+                                    showAddApp = false
+                                    editingApp = null
+                                }
                             },
                             containerColor = g.accent,
                             contentColor = g.accentInk,
                             borderColor = g.accent,
                             modifier = Modifier.weight(1f),
-                        )
-                        AlaisaiPillButton(
-                            text = tr("إلغاء"),
-                            onClick = { showAddApp = false },
                         )
                     }
                 }

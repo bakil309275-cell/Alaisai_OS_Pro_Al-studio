@@ -168,6 +168,7 @@ private val LAWYER_LIBRARY_DOCS = listOf(
 internal fun LawyerOfficeAddonWindow(
     localProfile: AddonLocalProfile = AddonLocalProfile(),
     lockEnabled: Boolean = false,
+    showProfileButton: Boolean = true,
     onOpenProfileSecurity: () -> Unit = {},
     onToast: (String) -> Unit = {},
 ) {
@@ -233,7 +234,7 @@ internal fun LawyerOfficeAddonWindow(
                             borderColor = accentLight,
                             bgColor = Color.White.copy(alpha = 0.14f),
                             textColor = Color.White,
-                            modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                            modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(displayOffice, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
@@ -465,7 +466,9 @@ internal fun LawyerOfficeAddonWindow(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AlaisaiPillButton(tr("تعديل المكتب"), { showOfficeDialog = true }, Modifier.weight(1f), accent, Color.White, accentLight)
-                                AlaisaiPillButton(tr("🖼 الصورة / القفل"), onOpenProfileSecurity, Modifier.weight(1f), cardBg, accentLight, accentLight)
+                                if (showProfileButton) {
+                                    AlaisaiPillButton(tr("🖼 الصورة / القفل"), onOpenProfileSecurity, Modifier.weight(1f), cardBg, accentLight, accentLight)
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AlaisaiPillButton(tr("💾 تصدير JSON"), { shareAddonText(context, "نسخة مكتب المحامي", addonJson.encodeToString(state)) }, Modifier.weight(1f))
@@ -725,6 +728,7 @@ private data class VaultPayload(
 internal fun DigitalVaultAddonWindow(
     localProfile: AddonLocalProfile = AddonLocalProfile(),
     lockEnabled: Boolean = false,
+    showProfileButton: Boolean = true,
     onOpenProfileSecurity: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -775,7 +779,7 @@ internal fun DigitalVaultAddonWindow(
                         borderColor = g.accent,
                         bgColor = g.accent.copy(alpha = 0.14f),
                         textColor = g.accent,
-                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                        modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
                     )
                     Text(
                         text = localProfile.displayName.ifBlank { tr("الخزنة الرقمية") },
@@ -855,7 +859,7 @@ internal fun DigitalVaultAddonWindow(
                 borderColor = if (lockEnabled) g.success else g.border,
                 bgColor = g.panel2,
                 textColor = g.accent,
-                modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
             )
             AlaisaiPillButton("➕ عنصر", { editingEntry = null; showEntryDialog = true }, Modifier.weight(1f), g.accent, g.accentInk, g.accent)
             AlaisaiPillButton("📁 قسم", { showSectionDialog = true })
@@ -1041,191 +1045,4 @@ internal fun DigitalVaultAddonWindow(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 9: المتصفح السريع - بوابة المحترفين (ALL 9 categories & 30 real sites from v2.33.2)
-// ─────────────────────────────────────────────────────────────────────────────
 
-@Serializable
-private data class PortalSite(
-    val id: String = UUID.randomUUID().toString(),
-    val category: String,
-    val nameAr: String,
-    val nameEn: String,
-    val url: String,
-    val colorHex: String = "#4CC9F0",
-)
-
-private fun parseColorSafe(hex: String, fallback: Color): Color = runCatching {
-    val clean = hex.trim().removePrefix("#")
-    val v = clean.toLong(16)
-    when (clean.length) {
-        6 -> Color(0xFF000000L or v)
-        8 -> Color(v)
-        else -> fallback
-    }
-}.getOrDefault(fallback)
-
-private fun isAllowedPortalUrl(url: String): Boolean {
-    val u = url.trim()
-    return u.startsWith("https://") || u.startsWith("http://localhost") || u.startsWith("http://127.0.0.1")
-}
-
-// Exact 9 categories & 30 real sites from `/reference/Alaisai_OS_Pro_v2.33.2/addons/المتصفح السريع بوابة المحترفين/main.js`
-private val DEFAULT_PORTAL_SITES = listOf(
-    PortalSite("ai_1", "الذكاء الاصطناعي", "شات جي بي تي", "ChatGPT", "https://chatgpt.com/", "#10A37F"),
-    PortalSite("ai_2", "الذكاء الاصطناعي", "جيميني", "Gemini", "https://gemini.google.com/", "#1A73E8"),
-    PortalSite("ai_3", "الذكاء الاصطناعي", "ديب سيك", "DeepSeek", "https://www.deepseek.com/", "#2D5BFF"),
-    PortalSite("ai_4", "الذكاء الاصطناعي", "كلود", "Claude", "https://claude.ai/", "#D97757"),
-    PortalSite("sr_1", "البحث والتخزين", "جوجل", "Google", "https://www.google.com/", "#4285F4"),
-    PortalSite("sr_2", "البحث والتخزين", "درايف", "Drive", "https://drive.google.com/", "#34A853"),
-    PortalSite("sr_3", "البحث والتخزين", "إيرث", "Earth", "https://earth.google.com/", "#4285F4"),
-    PortalSite("wd_1", "تطوير الويب", "في إس كود", "VS Code", "https://code.visualstudio.com/", "#007ACC"),
-    PortalSite("wd_2", "تطوير الويب", "ستاك", "Stack", "https://stackoverflow.com/", "#F58025"),
-    PortalSite("wd_3", "تطوير الويب", "إم دي إن", "MDN", "https://developer.mozilla.org/", "#8B949E"),
-    PortalSite("wd_4", "تطوير الويب", "دبليو 3", "W3S", "https://www.w3schools.com/", "#04AA6D"),
-    PortalSite("wd_5", "تطوير الويب", "جيت هاب", "GitHub", "https://github.com/", "#8B949E"),
-    PortalSite("ds_1", "التصميم", "فيجما", "Figma", "https://www.figma.com/", "#F24E1E"),
-    PortalSite("gm_1", "تطوير الألعاب", "يونيتي", "Unity", "https://unity.com/", "#8B949E"),
-    PortalSite("gm_2", "تطوير الألعاب", "أنريل", "Unreal", "https://www.unrealengine.com/", "#8B949E"),
-    PortalSite("gm_3", "تطوير الألعاب", "جودو", "Godot", "https://godotengine.org/", "#478CBF"),
-    PortalSite("gm_4", "تطوير الألعاب", "بلندر", "Blender", "https://www.blender.org/", "#F5792A"),
-    PortalSite("hs_1", "الاستضافة", "نتليفاي", "Netlify", "https://www.netlify.com/", "#00C7B7"),
-    PortalSite("hs_2", "الاستضافة", "فيرسل", "Vercel", "https://vercel.com/", "#8B949E"),
-    PortalSite("sc_1", "التواصل", "يوتيوب", "YouTube", "https://www.youtube.com/", "#FF0000"),
-    PortalSite("sc_2", "التواصل", "فيسبوك", "Facebook", "https://www.facebook.com/", "#1877F2"),
-    PortalSite("sc_3", "التواصل", "واتساب", "WhatsApp", "https://web.whatsapp.com/", "#25D366"),
-    PortalSite("sc_4", "التواصل", "إنستغرام", "Instagram", "https://www.instagram.com/", "#E4405F"),
-    PortalSite("sc_5", "التواصل", "تيك توك", "TikTok", "https://www.tiktok.com/", "#FE2C55"),
-    PortalSite("sc_6", "التواصل", "إكس", "X (Twitter)", "https://x.com/", "#8B949E"),
-    PortalSite("nw_1", "الأخبار", "بي بي سي", "BBC", "https://www.bbc.com/", "#BB1919"),
-    PortalSite("nw_2", "الأخبار", "الجزيرة", "Al Jazeera", "https://www.aljazeera.net/", "#FAB915"),
-    PortalSite("lc_1", "مشاريعي المحلية", "لوحة التحكم", "Dashboard", "http://127.0.0.1:8080", "#4CC9F0"),
-    PortalSite("lc_2", "مشاريعي المحلية", "الخادم", "Server", "http://localhost:3000", "#F72585"),
-    PortalSite("lc_3", "مشاريعي المحلية", "تطبيق Vite", "Vite", "http://localhost:5173", "#7209B7"),
-)
-
-@Composable
-internal fun FastBrowserAddonWindow(
-    localProfile: AddonLocalProfile = AddonLocalProfile(),
-    lockEnabled: Boolean = false,
-    onOpenProfileSecurity: () -> Unit = {},
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val g = LocalAlaisaiGlass.current
-
-    var sites by remember { mutableStateOf(loadAddonData(context, "fast_browser_v2", DEFAULT_PORTAL_SITES)) }
-    var search by remember { mutableStateOf("") }
-    var catFilter by remember { mutableStateOf("") }
-    var showAdd by remember { mutableStateOf(false) }
-
-    fun persist(next: List<PortalSite>) {
-        sites = next
-        scope.launch(Dispatchers.IO) { saveAddonData(context, "fast_browser_v2", next) }
-    }
-
-    val allCats = remember(sites) { sites.map { it.category }.distinct() }
-    val filtered = sites.filter {
-        (catFilter.isEmpty() || it.category == catFilter) &&
-            (search.isBlank() || it.nameAr.contains(search, ignoreCase = true) || it.nameEn.contains(search, ignoreCase = true) || it.category.contains(search, ignoreCase = true))
-    }
-    val grouped = remember(filtered) { filtered.groupBy { it.category } }
-
-    Column(modifier = Modifier.fillMaxSize().background(g.panel).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AddonAvatarCircle(
-                name = localProfile.displayName.ifBlank { "المتصفح" },
-                avatarDataUrl = localProfile.avatarDataUrl,
-                emojiFallback = if (lockEnabled) "🔒" else "🌐",
-                size = 34.dp,
-                borderColor = if (lockEnabled) g.success else g.border,
-                bgColor = g.panel2,
-                textColor = g.accent,
-                modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
-            )
-            AlaisaiFieldInput(search, { search = it }, "ابحث في 30+ موقع وقسم...", modifier = Modifier.weight(1f))
-            AlaisaiPillButton("➕", { showAdd = true }, containerColor = g.accent, contentColor = g.accentInk, borderColor = g.accent)
-            AlaisaiPillButton("↺", { persist(DEFAULT_PORTAL_SITES) })
-        }
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Surface(shape = RoundedCornerShape(999.dp), color = if (catFilter.isEmpty()) g.accent else g.panel2, border = BorderStroke(1.dp, if (catFilter.isEmpty()) g.accent else g.border), modifier = Modifier.clickable { catFilter = "" }) {
-                Text("${tr("الكل")} (${sites.size})", color = if (catFilter.isEmpty()) g.accentInk else g.text, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-            }
-            allCats.forEach { cat ->
-                val sel = catFilter == cat
-                Surface(shape = RoundedCornerShape(999.dp), color = if (sel) g.accent else g.panel2, border = BorderStroke(1.dp, if (sel) g.accent else g.border), modifier = Modifier.clickable { catFilter = if (sel) "" else cat }) {
-                    Text(cat, color = if (sel) g.accentInk else g.text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                }
-            }
-        }
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            grouped.forEach { (cat, list) ->
-                item(key = "cat_$cat") {
-                    Text(cat, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.accent)
-                }
-                items(list.chunked(2), key = { row -> row.joinToString("_") { it.id } }) { pair ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { site ->
-                            val brandColor = remember(site.colorHex) { parseColorSafe(site.colorHex, g.accent) }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(g.panel2)
-                                    .border(BorderStroke(1.dp, brandColor.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        if (isAllowedPortalUrl(site.url)) {
-                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site.url))) }
-                                        }
-                                    }
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier.size(26.dp).clip(CircleShape).background(brandColor.copy(alpha = 0.2f)).border(BorderStroke(1.dp, brandColor), CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(site.nameEn.take(1).uppercase(), color = brandColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Text("🗑", fontSize = 13.sp, modifier = Modifier.clickable { persist(sites.filterNot { it.id == site.id }) })
-                                }
-                                Text(site.nameAr, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = g.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(site.nameEn, style = MaterialTheme.typography.labelSmall, color = g.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-
-    if (showAdd) {
-        var nameAr by remember { mutableStateOf("") }
-        var nameEn by remember { mutableStateOf("") }
-        var cat by remember { mutableStateOf("روابط مخصصة") }
-        var url by remember { mutableStateOf("https://") }
-        AddonScrollDialog(onDismiss = { showAdd = false }) {
-            Text(tr("إضافة موقع للبوابة"), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = g.text)
-            AlaisaiFieldInput(nameAr, { nameAr = it }, "الاسم بالعربية")
-            AlaisaiFieldInput(nameEn, { nameEn = it }, "الاسم بالإنجليزية")
-            AlaisaiFieldInput(cat, { cat = it }, "القسم")
-            AlaisaiFieldInput(url, { url = it }, "الرابط (https:// أو localhost)")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AlaisaiPillButton(
-                    text = tr("إضافة"),
-                    enabled = nameAr.isNotBlank() && isAllowedPortalUrl(url),
-                    onClick = {
-                        persist(sites + PortalSite(category = cat.trim().ifBlank { "روابط مخصصة" }, nameAr = nameAr.trim(), nameEn = nameEn.trim().ifBlank { nameAr.trim() }, url = url.trim()))
-                        showAdd = false
-                    },
-                    containerColor = g.accent,
-                    contentColor = g.accentInk,
-                    modifier = Modifier.weight(1f),
-                )
-                AlaisaiPillButton("إلغاء", { showAdd = false })
-            }
-        }
-    }
-}

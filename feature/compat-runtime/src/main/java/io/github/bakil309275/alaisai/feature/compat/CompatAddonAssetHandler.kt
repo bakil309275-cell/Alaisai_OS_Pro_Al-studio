@@ -104,23 +104,73 @@ class CompatAddonAssetHandler(
             if (cspMeta.isNotEmpty()) append(cspMeta).append('\n')
             if (bridgeShim.isNotEmpty()) append(bridgeShim).append('\n')
         }
-        if (bootstrap.isEmpty()) return rawHtml
-
-        val headMatch = HEAD_OPEN_RE.find(rawHtml)
-        if (headMatch != null) {
-            val insertAt = headMatch.range.last + 1
-            return rawHtml.substring(0, insertAt) + "\n" + bootstrap + rawHtml.substring(insertAt)
+        val extraStylesAndScripts = buildMissingManifestTags(rawHtml)
+        val withBootstrap = when {
+            bootstrap.isEmpty() -> rawHtml
+            HEAD_OPEN_RE.find(rawHtml) != null -> {
+                val headMatch = HEAD_OPEN_RE.find(rawHtml)!!
+                val insertAt = headMatch.range.last + 1
+                rawHtml.substring(0, insertAt) + "\n" + bootstrap + rawHtml.substring(insertAt)
+            }
+            HTML_OPEN_RE.find(rawHtml) != null -> {
+                val htmlMatch = HTML_OPEN_RE.find(rawHtml)!!
+                val insertAt = htmlMatch.range.last + 1
+                rawHtml.substring(0, insertAt) +
+                    "\n<head>\n$bootstrap</head>\n" +
+                    rawHtml.substring(insertAt)
+            }
+            else -> "<head>\n$bootstrap</head>\n$rawHtml"
         }
-
-        val htmlMatch = HTML_OPEN_RE.find(rawHtml)
-        if (htmlMatch != null) {
-            val insertAt = htmlMatch.range.last + 1
-            return rawHtml.substring(0, insertAt) +
-                "\n<head>\n$bootstrap</head>\n" +
-                rawHtml.substring(insertAt)
+        return if (extraStylesAndScripts.first.isEmpty() && extraStylesAndScripts.second.isEmpty()) {
+            withBootstrap
+        } else {
+            val withStyles = if (extraStylesAndScripts.first.isNotEmpty()) {
+                val headClose = HEAD_CLOSE_RE.find(withBootstrap)
+                if (headClose != null) {
+                    withBootstrap.substring(0, headClose.range.first) +
+                        extraStylesAndScripts.first + "\n" +
+                        withBootstrap.substring(headClose.range.first)
+                } else {
+                    extraStylesAndScripts.first + "\n" + withBootstrap
+                }
+            } else {
+                withBootstrap
+            }
+            if (extraStylesAndScripts.second.isNotEmpty()) {
+                val bodyClose = BODY_CLOSE_RE.find(withStyles)
+                if (bodyClose != null) {
+                    withStyles.substring(0, bodyClose.range.first) +
+                        extraStylesAndScripts.second + "\n" +
+                        withStyles.substring(bodyClose.range.first)
+                } else {
+                    withStyles + "\n" + extraStylesAndScripts.second
+                }
+            } else {
+                withStyles
+            }
         }
+    }
 
-        return "<head>\n$bootstrap</head>\n$rawHtml"
+    private fun buildMissingManifestTags(rawHtml: String): Pair<String, String> {
+        val styleTags = bundle.manifest.styles
+            .distinct()
+            .filter { path ->
+                val entry = fileMap[path]
+                entry != null && !entry.isBinary &&
+                    !rawHtml.contains(path, ignoreCase = true) &&
+                    !rawHtml.contains(path.substringAfterLast('/'), ignoreCase = true)
+            }
+            .joinToString("\n") { path -> """<link rel="stylesheet" href="$path">""" }
+        val scriptTags = bundle.manifest.scripts
+            .distinct()
+            .filter { path ->
+                val entry = fileMap[path]
+                entry != null && !entry.isBinary &&
+                    !rawHtml.contains(path, ignoreCase = true) &&
+                    !rawHtml.contains(path.substringAfterLast('/'), ignoreCase = true)
+            }
+            .joinToString("\n") { path -> """<script src="$path"></script>""" }
+        return styleTags to scriptTags
     }
 
     private fun errorResponse(statusCode: Int, reason: String, body: String): CompatAssetResponse =
@@ -137,6 +187,8 @@ class CompatAddonAssetHandler(
         private const val CSP_MARKER = "alaisai-sandbox-csp-v1"
         private const val SHIM_MARKER = "window.Alaisai.__nativeSandbox"
         private val HEAD_OPEN_RE = Regex("<head\\b[^>]*>", RegexOption.IGNORE_CASE)
+        private val HEAD_CLOSE_RE = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
+        private val BODY_CLOSE_RE = Regex("</body\\s*>", RegexOption.IGNORE_CASE)
         private val HTML_OPEN_RE = Regex("<html\\b[^>]*>", RegexOption.IGNORE_CASE)
     }
 }

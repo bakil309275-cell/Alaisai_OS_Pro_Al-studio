@@ -77,6 +77,7 @@ import io.github.bakil309275.alaisai.feature.addons.AddonCustomSection
 import io.github.bakil309275.alaisai.feature.addons.AddonCustomSectionEntry
 import io.github.bakil309275.alaisai.feature.addons.AddonLocalProfile
 import io.github.bakil309275.alaisai.feature.addons.AddonPinVerifyOutcome
+import io.github.bakil309275.alaisai.feature.addons.AddonProfileButtonPolicy
 import io.github.bakil309275.alaisai.feature.addons.AddonProfileLockStore
 import io.github.bakil309275.alaisai.feature.addons.AddonSchemaExtensions
 import io.github.bakil309275.alaisai.feature.compat.CompatSandboxBundle
@@ -127,6 +128,11 @@ private fun resolveOfficialAddon(idOrName: String): OfficialAddonKind? {
 }
 
 internal fun isOfficialAddon(idOrName: String): Boolean = resolveOfficialAddon(idOrName) != null
+
+internal fun resolveAddonPolicyKey(id: String, name: String): String {
+    val kind = resolveOfficialAddon(id) ?: resolveOfficialAddon(name)
+    return AddonProfileButtonPolicy.normalizeKey(kind?.name?.lowercase(Locale.US) ?: id)
+}
 
 internal val addonJson = Json {
     ignoreUnknownKeys = true
@@ -291,6 +297,8 @@ fun OfficialAddonHostWindow(
     onOpenCommunity: () -> Unit,
     onClose: () -> Unit,
     onLoadSandboxBundle: (suspend (DesktopShortcutEntity) -> Result<CompatSandboxBundle>)? = null,
+    profileButtonOverrides: Map<String, Boolean> = emptyMap(),
+    onInspectAddon: (() -> Unit)? = null,
     onToast: (String) -> Unit = {},
 ) {
     val g = LocalAlaisaiGlass.current
@@ -299,7 +307,17 @@ fun OfficialAddonHostWindow(
     val kind = remember(addon.id, addon.name) {
         resolveOfficialAddon(addon.id) ?: resolveOfficialAddon(addon.name)
     }
-    val addonKey = remember(kind, addon.id) { kind?.name?.lowercase(Locale.US) ?: addon.id }
+    val addonKey = remember(kind, addon.id) {
+        AddonProfileButtonPolicy.normalizeKey(kind?.name?.lowercase(Locale.US) ?: addon.id)
+    }
+    val profileBtnEnabled = remember(addonKey, kind, profileButtonOverrides) {
+        AddonProfileButtonPolicy.isVisible(
+            addonKey = addonKey,
+            isBrowser = kind == OfficialAddonKind.BROWSER,
+            isCustomOrImported = kind == null,
+            ownerOverrides = profileButtonOverrides,
+        )
+    }
     val store = remember(context) { AddonProfileLockStore(context.filesDir) }
 
     var localProfile by remember(addonKey) { mutableStateOf(store.loadProfile(addonKey)) }
@@ -371,16 +389,27 @@ fun OfficialAddonHostWindow(
                 title = "$emojiFallback $headerTitle",
                 onClose = onClose,
                 extraActions = {
-                    AddonAvatarCircle(
-                        name = headerTitle,
-                        avatarDataUrl = localProfile.avatarDataUrl,
-                        emojiFallback = if (lockEnabled) "🔒" else "👤",
-                        size = 30.dp,
-                        borderColor = if (lockEnabled) g.success else g.border,
-                        bgColor = if (lockEnabled) g.success.copy(alpha = 0.16f) else g.glass,
-                        textColor = if (lockEnabled) g.success else g.toolbarInk,
-                        modifier = Modifier.clickable { showProfileDialog = true },
-                    )
+                    if (kind == null && onInspectAddon != null) {
+                        AlaisaiPillButton(
+                            text = "ℹ️",
+                            onClick = onInspectAddon,
+                            containerColor = g.glass,
+                            contentColor = g.toolbarInk,
+                            borderColor = g.border,
+                        )
+                    }
+                    if (profileBtnEnabled) {
+                        AddonAvatarCircle(
+                            name = headerTitle,
+                            avatarDataUrl = localProfile.avatarDataUrl,
+                            emojiFallback = if (lockEnabled) "🔒" else "👤",
+                            size = 30.dp,
+                            borderColor = if (lockEnabled) g.success else g.border,
+                            bgColor = if (lockEnabled) g.success.copy(alpha = 0.16f) else g.glass,
+                            textColor = if (lockEnabled) g.success else g.toolbarInk,
+                            modifier = Modifier.clickable { showProfileDialog = true },
+                        )
+                    }
                     AlaisaiPillButton(
                         text = tr("💬 مجتمع الإضافة"),
                         onClick = onOpenCommunity,
@@ -404,6 +433,7 @@ fun OfficialAddonHostWindow(
                             cfg = SECTOR_CONFIGS.getValue("biz"),
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
@@ -411,6 +441,7 @@ fun OfficialAddonHostWindow(
                             cfg = SECTOR_CONFIGS.getValue("agri"),
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
@@ -418,6 +449,7 @@ fun OfficialAddonHostWindow(
                             cfg = SECTOR_CONFIGS.getValue("trip"),
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
@@ -425,6 +457,7 @@ fun OfficialAddonHostWindow(
                             cfg = SECTOR_CONFIGS.getValue("med"),
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
@@ -432,6 +465,7 @@ fun OfficialAddonHostWindow(
                             cfg = SECTOR_CONFIGS.getValue("estate"),
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
@@ -439,25 +473,24 @@ fun OfficialAddonHostWindow(
                             cfg = SECTOR_CONFIGS.getValue("goods"),
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
                         OfficialAddonKind.LAWYER -> LawyerOfficeAddonWindow(
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                             onToast = onToast,
                         )
                         OfficialAddonKind.VAULT -> DigitalVaultAddonWindow(
                             localProfile = localProfile,
                             lockEnabled = lockEnabled,
+                            showProfileButton = profileBtnEnabled,
                             onOpenProfileSecurity = { showProfileDialog = true },
                         )
-                        OfficialAddonKind.BROWSER -> FastBrowserAddonWindow(
-                            localProfile = localProfile,
-                            lockEnabled = lockEnabled,
-                            onOpenProfileSecurity = { showProfileDialog = true },
-                        )
+                        OfficialAddonKind.BROWSER -> QuickBrowserAddonWindow(onToast = onToast)
                         null -> {
                             Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                                 AlaisaiPanel {
@@ -471,13 +504,15 @@ fun OfficialAddonHostWindow(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = g.muted,
                                     )
-                                    AlaisaiPillButton(
-                                        text = tr("👤 الملف الشخصي وقفل الإضافة"),
-                                        onClick = { showProfileDialog = true },
-                                        containerColor = g.accent,
-                                        contentColor = g.accentInk,
-                                        borderColor = g.accent,
-                                    )
+                                    if (profileBtnEnabled) {
+                                        AlaisaiPillButton(
+                                            text = tr("👤 الملف الشخصي وقفل الإضافة"),
+                                            onClick = { showProfileDialog = true },
+                                            containerColor = g.accent,
+                                            contentColor = g.accentInk,
+                                            borderColor = g.accent,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -758,6 +793,7 @@ private fun SectorAddonWindow(
     cfg: SectorConfig,
     localProfile: AddonLocalProfile = AddonLocalProfile(),
     lockEnabled: Boolean = false,
+    showProfileButton: Boolean = true,
     onOpenProfileSecurity: () -> Unit = {},
     onToast: (String) -> Unit = {},
 ) {
@@ -991,7 +1027,7 @@ private fun SectorAddonWindow(
                     borderColor = cfg.accent2.copy(alpha = 0.6f),
                     bgColor = cfg.accent.copy(alpha = 0.2f),
                     textColor = cfg.accent2,
-                    modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                    modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1090,7 +1126,7 @@ private fun SectorAddonWindow(
                                         borderColor = cfg.accent2,
                                         bgColor = Color.White.copy(alpha = 0.14f),
                                         textColor = Color.White,
-                                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                                        modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
                                     )
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(displayBizName, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White)
@@ -1642,7 +1678,7 @@ private fun SectorAddonWindow(
                                         borderColor = cfg.accent2,
                                         bgColor = cfg.accent.copy(alpha = 0.22f),
                                         textColor = cfg.accent2,
-                                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                                        modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
                                     )
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(displayBizName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = textMain)
@@ -1651,13 +1687,15 @@ private fun SectorAddonWindow(
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = if (lockEnabled) Color(0xFF4ADE80) else textMuted,
                                         )
-                                        AlaisaiPillButton(
-                                            text = tr("🖼 الصورة / القفل / بيانات التواصل"),
-                                            onClick = onOpenProfileSecurity,
-                                            containerColor = cfg.accent,
-                                            contentColor = Color.White,
-                                            borderColor = cfg.accent2.copy(alpha = 0.55f),
-                                        )
+                                        if (showProfileButton) {
+                                            AlaisaiPillButton(
+                                                text = tr("🖼 الصورة / القفل / بيانات التواصل"),
+                                                onClick = onOpenProfileSecurity,
+                                                containerColor = cfg.accent,
+                                                contentColor = Color.White,
+                                                borderColor = cfg.accent2.copy(alpha = 0.55f),
+                                            )
+                                        }
                                     }
                                 }
                                 HorizontalDivider(color = borderCol)
@@ -1697,23 +1735,13 @@ private fun SectorAddonWindow(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 HorizontalDivider(color = borderCol)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AlaisaiPillButton(
-                                        text = tr("🌐 كتالوج HTML"),
-                                        onClick = { exportCatalogLauncher.launch("${displayBizName}-catalog.html") },
-                                        containerColor = cfg.accent,
-                                        contentColor = Color.White,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    AlaisaiPillButton(
-                                        text = tr("📤 مشاركة بطاقتي"),
-                                        onClick = {
-                                            val card = localProfile.buildBusinessCardText(displayBizName, displayKind)
-                                            shareAddonText(context, displayBizName, card)
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
+                                AlaisaiPillButton(
+                                    text = tr("🌐 كتالوج HTML"),
+                                    onClick = { exportCatalogLauncher.launch("${displayBizName}-catalog.html") },
+                                    containerColor = cfg.accent,
+                                    contentColor = Color.White,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AlaisaiPillButton(
                                         text = tr("📤 مشاركة الكتالوج"),
@@ -1864,7 +1892,7 @@ private fun SectorAddonWindow(
                         borderColor = cfg.accent2,
                         bgColor = cfg.accent.copy(alpha = 0.25f),
                         textColor = cfg.accent2,
-                        modifier = Modifier.clickable(onClick = onOpenProfileSecurity),
+                        modifier = if (showProfileButton) Modifier.clickable(onClick = onOpenProfileSecurity) else Modifier,
                     )
                     Text(displayBizName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

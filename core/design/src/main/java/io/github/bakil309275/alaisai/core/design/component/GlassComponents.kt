@@ -512,6 +512,7 @@ fun AlaisaiFieldInput(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    enabled: Boolean = true,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation =
         androidx.compose.ui.text.input.VisualTransformation.None,
     leadingContent: (@Composable () -> Unit)? = null,
@@ -522,7 +523,7 @@ fun AlaisaiFieldInput(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(g.field)
+            .background(if (enabled) g.field else g.field.copy(alpha = 0.45f))
             .border(BorderStroke(1.dp, g.border), shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
@@ -542,15 +543,18 @@ fun AlaisaiFieldInput(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                enabled = enabled,
                 singleLine = singleLine,
                 minLines = minLines,
                 visualTransformation = visualTransformation,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = g.fieldText),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = if (enabled) g.fieldText else g.muted,
+                ),
                 cursorBrush = SolidColor(g.accent),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (value.isNotEmpty() && singleLine) {
+        if (enabled && value.isNotEmpty() && singleLine) {
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = tr("مسح"),

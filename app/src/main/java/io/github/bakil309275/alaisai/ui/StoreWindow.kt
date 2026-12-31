@@ -45,6 +45,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.core.network.model.CatalogAddonDto
+import io.github.bakil309275.alaisai.feature.addons.RepoCatalogPublishHelper
 
 /**
  * Exact native Addons Store matching `src/catalog.js`, `assets/css/app.css` (`.cat-row`),
@@ -54,6 +55,7 @@ import io.github.bakil309275.alaisai.core.network.model.CatalogAddonDto
 fun AddonStoreWindow(
     catalog: List<CatalogAddonDto>,
     installedIds: Set<String>,
+    installedVersions: Map<String, String> = emptyMap(),
     loading: Boolean,
     onRefresh: () -> Unit,
     onInstall: (CatalogAddonDto) -> Unit,
@@ -150,8 +152,14 @@ fun AddonStoreWindow(
         ) {
             items(filtered, key = { it.id }) { addon ->
                 val isInstalled = addon.id in installedIds
+                val installedVer = installedVersions[addon.id].orEmpty()
+                val hasUpdate = isInstalled && RepoCatalogPublishHelper.compareSemver(addon.version, installedVer) > 0
                 AlaisaiPanel(
-                    borderColor = if (isInstalled) g.success.copy(alpha = 0.55f) else g.border,
+                    borderColor = when {
+                        hasUpdate -> g.accent.copy(alpha = 0.7f)
+                        isInstalled -> g.success.copy(alpha = 0.55f)
+                        else -> g.border
+                    },
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -216,6 +224,15 @@ fun AddonStoreWindow(
                                 )
                             }
                             Spacer(Modifier.weight(1f))
+                            if (hasUpdate) {
+                                AlaisaiPillButton(
+                                    text = tr("⬆ تحديث"),
+                                    onClick = { onInstall(addon) },
+                                    containerColor = g.warn,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.warn,
+                                )
+                            }
                             AlaisaiPillButton(
                                 text = tr("فتح"),
                                 onClick = { onOpenAddon(addon) },

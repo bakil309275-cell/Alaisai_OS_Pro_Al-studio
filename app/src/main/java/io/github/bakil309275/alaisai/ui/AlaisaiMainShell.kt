@@ -7,9 +7,11 @@ import android.media.ToneGenerator
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -330,16 +332,26 @@ fun AlaisaiMainShell(
                         onSearchChange = { searchQuery = it },
                         onOpenShortcut = { item ->
                             when {
-                                item.kind == "native_notes" -> openWindow(ActiveWindow.NOTES)
-                                isOfficialAddon(item.id) || isOfficialAddon(item.name) -> openAddonWindow(item)
-                                item.kind == "url" && SafeUrlHelper.isSafeHttpsUrl(item.target) -> {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.target.trim())))
+                                item.kind == "native_notes" || item.kind == "notes" -> openWindow(ActiveWindow.NOTES)
+                                item.kind == "url" -> {
+                                    val safe = SafeUrlHelper.isSafeHttpsUrl(item.target) ||
+                                        io.github.bakil309275.alaisai.feature.addons.QuickBrowserHelper.isAllowedUrl(item.target)
+                                    if (safe) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.target.trim())))
+                                        }.onFailure {
+                                            viewModel.showMessage("تعذّر فتح الرابط")
+                                        }
+                                    } else {
+                                        viewModel.showMessage("رابط غير صالح")
                                     }
                                 }
+                                item.kind == "addon" || item.kind == "html" ||
+                                    isOfficialAddon(item.id) || isOfficialAddon(item.name) -> openAddonWindow(item)
                                 else -> inspectedAddon = item
                             }
                         },
+                        onInspectShortcut = { item -> inspectedAddon = item },
                         onQuickInstall = viewModel::installCatalogAddon,
                         onOpenStore = { openWindow(ActiveWindow.STORE) },
                     )
@@ -498,6 +510,7 @@ fun AlaisaiMainShell(
                                 ActiveWindow.STORE -> AddonStoreWindow(
                                     catalog = state.catalog,
                                     installedIds = state.shortcuts.map { it.id }.toSet(),
+                                    installedVersions = state.shortcuts.associate { it.id to it.version },
                                     loading = state.catalogLoading,
                                     onRefresh = viewModel::refreshCatalog,
                                     onInstall = viewModel::installCatalogAddon,
@@ -550,6 +563,8 @@ fun AlaisaiMainShell(
                                             },
                                             onClose = { closeTopWindow() },
                                             onLoadSandboxBundle = viewModel::loadAddonSandboxBundle,
+                                            profileButtonOverrides = state.profileButtonOverrides,
+                                            onInspectAddon = { inspectedAddon = addon },
                                             onToast = viewModel::showMessage,
                                         )
                                     } else {
@@ -593,6 +608,10 @@ fun AlaisaiMainShell(
                     AddonInspectorDialogContent(
                         addon = addon,
                         onDismiss = { inspectedAddon = null },
+                        onLaunch = {
+                            inspectedAddon = null
+                            openAddonWindow(addon)
+                        },
                         onRemove = {
                             viewModel.removeShortcut(addon.id)
                             inspectedAddon = null
@@ -1063,6 +1082,7 @@ private fun OriginalEmojiBarButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DesktopHomeContent(
     shortcuts: List<DesktopShortcutEntity>,
@@ -1070,6 +1090,7 @@ internal fun DesktopHomeContent(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onOpenShortcut: (DesktopShortcutEntity) -> Unit,
+    onInspectShortcut: (DesktopShortcutEntity) -> Unit = {},
     onQuickInstall: (CatalogAddonDto) -> Unit,
     onOpenStore: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1116,7 +1137,10 @@ internal fun DesktopHomeContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenShortcut(item) }
+                        .combinedClickable(
+                            onClick = { onOpenShortcut(item) },
+                            onLongClick = { onInspectShortcut(item) },
+                        )
                         .padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -1197,6 +1221,7 @@ internal fun DesktopHomeContent(
 internal fun AddonInspectorDialogContent(
     addon: DesktopShortcutEntity,
     onDismiss: () -> Unit,
+    onLaunch: (() -> Unit)? = null,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1230,12 +1255,18 @@ internal fun AddonInspectorDialogContent(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (onLaunch != null && (addon.kind == "addon" || addon.kind == "html" || isOfficialAddon(addon.id) || isOfficialAddon(addon.name))) {
+                AlaisaiPillButton(
+                    text = AlaisaiI18n.t("تشغيل", lang),
+                    onClick = onLaunch,
+                    containerColor = glass.accent,
+                    contentColor = glass.accentInk,
+                    borderColor = glass.accent,
+                )
+            }
             AlaisaiPillButton(
                 text = AlaisaiI18n.t("حسناً", lang),
                 onClick = onDismiss,
-                containerColor = glass.accent,
-                contentColor = glass.accentInk,
-                borderColor = glass.accent,
             )
             Surface(
                 shape = RoundedCornerShape(10.dp),

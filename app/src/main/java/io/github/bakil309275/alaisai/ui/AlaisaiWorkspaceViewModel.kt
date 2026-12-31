@@ -22,9 +22,14 @@ import io.github.bakil309275.alaisai.core.database.entity.LocalLogEntity
 import io.github.bakil309275.alaisai.core.database.entity.NoteItemEntity
 import io.github.bakil309275.alaisai.core.database.prefs.UserPreferencesDataStore
 import io.github.bakil309275.alaisai.feature.addons.AddonPackageValidator
+import io.github.bakil309275.alaisai.feature.addons.AddonProfileButtonPolicy
 import io.github.bakil309275.alaisai.feature.addons.AddonStoreSaveResult
+import io.github.bakil309275.alaisai.feature.addons.CustomDesktopAppHelper
 import io.github.bakil309275.alaisai.feature.addons.FileAddonKvStore
 import io.github.bakil309275.alaisai.feature.addons.LocalAddonPackageStore
+import io.github.bakil309275.alaisai.feature.addons.QuickBrowserHelper
+import io.github.bakil309275.alaisai.feature.addons.RepoCatalogPublishHelper
+import io.github.bakil309275.alaisai.feature.addons.ValidatedAddonSandboxLauncher
 import io.github.bakil309275.alaisai.feature.compat.CompatSandboxBundle
 import io.github.bakil309275.alaisai.core.media.upload.FileSliceReader
 import io.github.bakil309275.alaisai.core.media.upload.FileUploadCheckpointStore
@@ -93,6 +98,9 @@ import io.github.bakil309275.alaisai.core.security.BackupEnvelopeV2
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import io.github.bakil309275.alaisai.feature.sync.BackupPayloadKind
 import io.github.bakil309275.alaisai.feature.sync.EncryptedGitHubSyncEngine
+import io.github.bakil309275.alaisai.feature.sync.GitFlashCommitEntry
+import io.github.bakil309275.alaisai.feature.sync.GitFlashEngine
+import io.github.bakil309275.alaisai.feature.sync.GitFlashRepoRef
 import io.github.bakil309275.alaisai.feature.sync.GitHubApiSupport
 import io.github.bakil309275.alaisai.feature.sync.GitHubSyncConfig
 import io.github.bakil309275.alaisai.feature.sync.LocalSyncMeta
@@ -334,6 +342,9 @@ data class WorkspaceUiState(
     val backupBusy: Boolean = false,
     val rollingBackups: List<RollingBackupEntry> = emptyList(),
 
+    // Owner per-addon Profile & Lock button visibility overrides
+    val profileButtonOverrides: Map<String, Boolean> = emptyMap(),
+
     // Global toast banner
     val toastMessage: String? = null,
 )
@@ -399,6 +410,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             hasGithubPat = !sessionStore.getGithubPat().isNullOrBlank(),
             autoSyncEnabled = initialSyncMeta.autoSyncEnabled,
             syncLastAtText = formatSyncTime(initialSyncMeta.lastSyncMs),
+            profileButtonOverrides = AddonProfileButtonPolicy.loadOverrides(context.filesDir),
         ),
     )
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
@@ -732,16 +744,44 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     fun refreshCatalog() {
         viewModelScope.launch {
             _uiState.update { it.copy(catalogLoading = true) }
-            runCatching {
-                val raw = remoteJsonClient.fetchText(RemoteJsonClient.CATALOG_URL)
-                json.decodeFromString<CatalogIndexDto>(raw).addons
-            }.onSuccess { items ->
-                if (items.isNotEmpty()) {
-                    _uiState.update { it.copy(catalog = items, catalogLoading = false) }
-                } else {
-                    _uiState.update { it.copy(catalogLoading = false) }
+            val merged = withContext(Dispatchers.IO) {
+                val byId = LinkedHashMap<String, CatalogAddonDto>()
+                val primaryRaw = runCatching { remoteJsonClient.fetchText(RemoteJsonClient.CATALOG_URL) }.getOrNull()
+                if (!primaryRaw.isNullOrBlank()) {
+                    runCatching { json.decodeFromString<CatalogIndexDto>(primaryRaw).addons }
+                        .getOrDefault(emptyList())
+                        .forEach { byId[it.id] = it }
                 }
-            }.onFailure {
+                val parsedRepo = SyncConfigHelper.parseOwnerRepo(sessionStore.getSyncRepo())
+                if (parsedRepo != null) {
+                    val (owner, repo) = parsedRepo
+                    val branch = sessionStore.getSyncBranch().ifBlank { "main" }
+                    val repoRawUrl = "https://raw.githubusercontent.com/$owner/$repo/$branch/catalog/index.json"
+                    val repoRaw = runCatching { remoteJsonClient.fetchText(repoRawUrl) }.getOrNull()
+                    if (!repoRaw.isNullOrBlank()) {
+                        runCatching { json.decodeFromString<CatalogIndexDto>(repoRaw).addons }
+                            .getOrDefault(emptyList())
+                            .forEach { dto ->
+                                val existing = byId[dto.id]
+                                if (existing == null || RepoCatalogPublishHelper.compareSemver(dto.version, existing.version) >= 0) {
+                                    byId[dto.id] = dto
+                                }
+                            }
+                    }
+                }
+                byId.values.toList()
+            }
+            if (merged.isNotEmpty()) {
+                val installed = _uiState.value.shortcuts.associateBy { it.id }
+                val updatesCount = merged.count { dto ->
+                    val inst = installed[dto.id]
+                    inst != null && RepoCatalogPublishHelper.compareSemver(dto.version, inst.version) > 0
+                }
+                _uiState.update { it.copy(catalog = merged, catalogLoading = false) }
+                if (updatesCount > 0) {
+                    toast("يتوفر تحديث لـ $updatesCount إضافة في المتجر ⬆")
+                }
+            } else {
                 _uiState.update { it.copy(catalogLoading = false) }
             }
         }
@@ -749,10 +789,24 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     // ----- Desktop & Addon Store -----
 
+    private fun resolveRemoteAddonUrls(relFile: String): List<String> {
+        val clean = relFile.trim().removePrefix("/")
+        if (clean.contains("..") || clean.contains('\\') || !clean.startsWith("addons/")) return emptyList()
+        val urls = mutableListOf<String>()
+        val parsedRepo = SyncConfigHelper.parseOwnerRepo(sessionStore.getSyncRepo())
+        if (parsedRepo != null) {
+            val (owner, repo) = parsedRepo
+            val branch = sessionStore.getSyncBranch().ifBlank { "main" }
+            urls.add("https://raw.githubusercontent.com/$owner/$repo/$branch/catalog/$clean")
+        }
+        urls.add("https://bakil309275-cell.github.io/Alaisai_OS_Pro/catalog/$clean")
+        return urls.distinct()
+    }
+
     fun installCatalogAddon(addon: CatalogAddonDto) {
         viewModelScope.launch {
             val savedResult = withContext(Dispatchers.IO) {
-                if (LocalAddonPackageStore.isSafeBundledAssetPath(addon.file)) {
+                val bundledAttempt = if (LocalAddonPackageStore.isSafeBundledAssetPath(addon.file)) {
                     runCatching {
                         val bytes = context.assets.open(addon.file).use { input ->
                             readStreamWithLimit(input, MAX_ADDON_IMPORT_BYTES)
@@ -767,6 +821,23 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 } else {
                     null
                 }
+                if (bundledAttempt is AddonStoreSaveResult.Saved || bundledAttempt is AddonStoreSaveResult.Rejected) {
+                    return@withContext bundledAttempt
+                }
+                // Remote fetch fallback for newly published owner add-ons or store updates
+                for (url in resolveRemoteAddonUrls(addon.file)) {
+                    val fetchedRaw = runCatching { remoteJsonClient.fetchText(url) }.getOrNull() ?: continue
+                    val bytes = fetchedRaw.toByteArray(Charsets.UTF_8)
+                    val res = localAddonPackageStore.saveValidated(
+                        rawJson = fetchedRaw,
+                        expectedSha256 = addon.sha256,
+                        rawBytesForHash = bytes,
+                    )
+                    if (res is AddonStoreSaveResult.Saved || res is AddonStoreSaveResult.Rejected) {
+                        return@withContext res
+                    }
+                }
+                null
             }
 
             if (savedResult is AddonStoreSaveResult.Rejected) {
@@ -778,7 +849,8 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             val savedPkg = (savedResult as? AddonStoreSaveResult.Saved)?.pkg
             val fileSha = (savedResult as? AddonStoreSaveResult.Saved)?.fileSha256 ?: addon.sha256
             val storageRelPath = (savedResult as? AddonStoreSaveResult.Saved)?.storageRelPath.orEmpty()
-            val nextOrder = (_uiState.value.shortcuts.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            val existingShortcut = _uiState.value.shortcuts.firstOrNull { it.id == (savedPkg?.id ?: addon.id) }
+            val nextOrder = existingShortcut?.sortOrder ?: ((_uiState.value.shortcuts.maxOfOrNull { it.sortOrder } ?: 0) + 1)
             val finalId = savedPkg?.id ?: addon.id
             val finalName = savedPkg?.manifest?.name?.ifBlank { addon.name } ?: addon.name.ifBlank { addon.id }
             val finalIcon = savedPkg?.manifest?.icon?.ifBlank { addon.icon } ?: addon.icon.ifBlank { "🧩" }
@@ -809,19 +881,89 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                     name = finalName,
                     icon = finalIcon,
                     kind = "addon",
-                    target = addon.file,
+                    target = if (savedPkg != null) storageRelPath else addon.file,
                     version = finalVer,
                     description = finalDesc,
                     sha256 = fileSha,
                     sortOrder = nextOrder,
                 ),
             )
-            logEvent("INFO", "store", "تم تثبيت إضافة (تحقّق SHA-256): $finalName")
+            logEvent("INFO", "store", "تم تثبيت/تحديث إضافة (تحقّق SHA-256): $finalName v$finalVer")
             toast(
-                if (savedPkg != null) "تم التحقق وتثبيت «$finalName» على سطح المكتب"
-                else "تمت إضافة «$finalName» إلى سطح المكتب",
+                when {
+                    savedPkg != null && existingShortcut != null -> "تم تحديث «$finalName» إلى v$finalVer ✅"
+                    savedPkg != null -> "تم التحقق وتثبيت «$finalName» على سطح المكتب"
+                    else -> "تمت إضافة «$finalName» إلى سطح المكتب"
+                },
             )
         }
+    }
+
+    fun setAddonProfileButtonVisible(addonKey: String, enabled: Boolean) {
+        val next = AddonProfileButtonPolicy.withOverride(_uiState.value.profileButtonOverrides, addonKey, enabled)
+        _uiState.update { it.copy(profileButtonOverrides = next) }
+        viewModelScope.launch(Dispatchers.IO) {
+            AddonProfileButtonPolicy.saveOverrides(context.filesDir, next)
+        }
+        toast(if (enabled) "تم إظهار زر الملف الشخصي لهذه الإضافة" else "تم إخفاء زر الملف الشخصي لهذه الإضافة")
+    }
+
+    fun addOrUpdateCustomApp(
+        existingId: String?,
+        name: String,
+        icon: String,
+        type: String,
+        content: String,
+    ): String? {
+        val existing = existingId?.let { id -> _uiState.value.shortcuts.firstOrNull { it.id == id } }
+        val isExistingAddon = existing?.kind == CustomDesktopAppHelper.TYPE_ADDON
+        val err = CustomDesktopAppHelper.validate(
+            name = name,
+            type = type,
+            content = content,
+            isExistingAddon = isExistingAddon,
+        )
+        if (err != null) return err
+
+        val cleanName = name.trim().take(CustomDesktopAppHelper.MAX_NAME_LEN)
+        val cleanIcon = icon.trim().take(CustomDesktopAppHelper.MAX_ICON_LEN).ifEmpty { "📦" }
+        val normalizedType = type.trim().lowercase(Locale.US)
+        val cleanTarget = when {
+            isExistingAddon -> existing!!.target
+            normalizedType == CustomDesktopAppHelper.TYPE_URL -> CustomDesktopAppHelper.normalizeUrl(content).orEmpty()
+            normalizedType == CustomDesktopAppHelper.TYPE_NOTES -> ""
+            else -> content
+        }
+        viewModelScope.launch {
+            if (existing != null) {
+                desktopDao.upsert(
+                    existing.copy(
+                        name = cleanName,
+                        icon = cleanIcon,
+                        kind = if (isExistingAddon) existing.kind else normalizedType,
+                        target = cleanTarget,
+                    ),
+                )
+                toast("تم تحديث «$cleanName» ✅")
+            } else {
+                val nextOrder = (_uiState.value.shortcuts.maxOfOrNull { it.sortOrder } ?: 0) + 1
+                val newId = "app_${System.currentTimeMillis()}"
+                desktopDao.upsert(
+                    DesktopShortcutEntity(
+                        id = newId,
+                        name = cleanName,
+                        icon = cleanIcon,
+                        kind = normalizedType,
+                        target = cleanTarget,
+                        version = "1.0.0",
+                        description = CustomDesktopAppHelper.typeLabel(normalizedType),
+                        sortOrder = nextOrder,
+                    ),
+                )
+                toast("تمت إضافة «$cleanName» ✅")
+            }
+        }
+        return null
     }
 
     fun importAddonPackageFromUri(uri: Uri) {
@@ -899,6 +1041,17 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     suspend fun loadAddonSandboxBundle(addon: DesktopShortcutEntity): Result<CompatSandboxBundle> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (addon.kind == CustomDesktopAppHelper.TYPE_HTML) {
+                    val pkgJson = CustomDesktopAppHelper.buildHtmlAddonPackageJson(
+                        id = addon.id,
+                        name = addon.name,
+                        icon = addon.icon,
+                        htmlContent = addon.target,
+                        version = addon.version,
+                        description = addon.description,
+                    )
+                    return@runCatching ValidatedAddonSandboxLauncher.fromRawJson(pkgJson)
+                }
                 if (localAddonPackageStore.exists(addon.id)) {
                     return@runCatching localAddonPackageStore.loadVerifiedBundle(addon.id)
                 }
@@ -916,15 +1069,25 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                         ?.sha256
                         .orEmpty()
                 }
-                val bytes = context.assets.open(assetRelPath).use { input ->
-                    readStreamWithLimit(input, MAX_ADDON_IMPORT_BYTES)
+                val rawBytesAndJson: Pair<ByteArray, String> = runCatching {
+                    val bytes = context.assets.open(assetRelPath).use { input ->
+                        readStreamWithLimit(input, MAX_ADDON_IMPORT_BYTES)
+                    }
+                    bytes to bytes.toString(Charsets.UTF_8)
+                }.getOrElse {
+                    var fetched: Pair<ByteArray, String>? = null
+                    for (url in resolveRemoteAddonUrls(assetRelPath)) {
+                        val txt = runCatching { remoteJsonClient.fetchText(url) }.getOrNull() ?: continue
+                        fetched = txt.toByteArray(Charsets.UTF_8) to txt
+                        break
+                    }
+                    fetched ?: throw SecurityException("addon-package-not-installed")
                 }
-                val rawJson = bytes.toString(Charsets.UTF_8)
                 when (
                     val saved = localAddonPackageStore.saveValidated(
-                        rawJson = rawJson,
+                        rawJson = rawBytesAndJson.second,
                         expectedSha256 = expectedSha,
-                        rawBytesForHash = bytes,
+                        rawBytesForHash = rawBytesAndJson.first,
                     )
                 ) {
                     is AddonStoreSaveResult.Rejected -> throw SecurityException(saved.reasonCode)
@@ -3528,6 +3691,112 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 logEvent("INFO", "channel", "نشر control/channel.json إلى GitHub")
             }.onFailure { err ->
                 logEvent("ERROR", "channel", "فشل نشر channel.json: ${err.message ?: "خطأ"}")
+            }
+            onResult(result)
+        }
+    }
+
+    /**
+     * Publishes an imported `addon` or created `html` desktop app to the configured GitHub repository
+     * in a single atomic commit (`force = false`):
+     * - `addons/<id>/<file>` (readable source folder)
+     * - `catalog/addons/p-<sha12>.alaisai-addon.json` (Store bundle)
+     * - `catalog/index.json` (merged with exact SHA-256 so all clients receive it & updates)
+     */
+    fun publishAddonToRepository(
+        shortcut: DesktopShortcutEntity,
+        onResult: (Result<String>) -> Unit,
+    ) {
+        if (!_uiState.value.hasOwnerKey) {
+            onResult(Result.failure(IllegalStateException("يتطلب النشر للمتجر دخول المالك أولاً")))
+            return
+        }
+        val pat = sessionStore.getGithubPat()?.takeIf { it.isNotBlank() }
+        if (pat == null) {
+            onResult(Result.failure(IllegalStateException("أدخل رمز GitHub (PAT) في تبويب المزامنة أولاً")))
+            return
+        }
+        val parsedRepo = SyncConfigHelper.parseOwnerRepo(sessionStore.getSyncRepo())
+        if (parsedRepo == null) {
+            onResult(Result.failure(IllegalStateException("تحقق من صيغة المستودع (owner/repo) في تبويب المزامنة")))
+            return
+        }
+        val branch = sessionStore.getSyncBranch().ifBlank { "main" }
+        val (owner, repo) = parsedRepo
+
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val pkg = when (shortcut.kind.lowercase(Locale.US)) {
+                        CustomDesktopAppHelper.TYPE_HTML -> {
+                            val pkgJson = CustomDesktopAppHelper.buildHtmlAddonPackageJson(
+                                id = shortcut.id,
+                                name = shortcut.name,
+                                icon = shortcut.icon,
+                                htmlContent = shortcut.target,
+                                version = shortcut.version,
+                                description = shortcut.description,
+                            )
+                            val valRes = AddonPackageValidator.validateJson(pkgJson)
+                            (valRes as? io.github.bakil309275.alaisai.feature.addons.AddonValidationResult.Valid)?.pkg
+                                ?: error("فشل التحقق من حزمة HTML قبل النشر")
+                        }
+                        CustomDesktopAppHelper.TYPE_ADDON -> {
+                            localAddonPackageStore.loadValidatedPackage(shortcut.id)
+                                ?: error("تعذّر العثور على ملفات الإضافة محلياً. أعد استيرادها ثم انشرها.")
+                        }
+                        else -> error("يمكن نشر الإضافات وتطبيقات HTML/JS فقط")
+                    }
+
+                    val transport = OkHttpGitHubHttpTransport()
+                    val catApiPath = "${GitHubApiSupport.repoBasePath(owner, repo)}/contents/${GitHubApiSupport.encodePath(RepoCatalogPublishHelper.CATALOG_INDEX_PATH)}"
+                    val getRes = GitHubApiSupport.callGitHub(
+                        transport = transport,
+                        token = pat,
+                        path = "$catApiPath?ref=${GitHubApiSupport.encodeSegment(branch)}",
+                        method = "GET",
+                    )
+                    val existingCatalogJson = if (getRes.statusCode == 200) {
+                        runCatching {
+                            val b64 = json.parseToJsonElement(getRes.body).jsonObject["content"]?.jsonPrimitive?.content.orEmpty()
+                                .replace("\n", "").replace("\r", "")
+                            String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+                        }.getOrNull()
+                    } else if (getRes.statusCode == 404) {
+                        null
+                    } else {
+                        throw SyncException("http_${getRes.statusCode}", "تعذّر قراءة catalog/index.json (HTTP ${getRes.statusCode})", getRes.statusCode)
+                    }
+
+                    val (entry, publishFiles) = RepoCatalogPublishHelper.buildPublishPlan(
+                        pkg = pkg,
+                        existingCatalogIndexJson = existingCatalogJson,
+                    )
+                    val commitEntries = publishFiles.map { pf ->
+                        GitFlashCommitEntry(
+                            path = pf.repoPath,
+                            base64Content = Base64.encodeToString(pf.contentBytes, Base64.NO_WRAP),
+                        )
+                    }
+                    val engine = GitFlashEngine(transport)
+                    val commitRes = engine.commitAtomic(
+                        ref = GitFlashRepoRef(owner = owner, repo = repo, branch = branch),
+                        token = pat,
+                        entries = commitEntries,
+                        message = "feat(addons): publish ${entry.id} v${entry.version} to addons/ and catalog/",
+                    )
+                    if (commitRes.committed) {
+                        "تم نشر «${entry.name}» v${entry.version} إلى addons/ والمتجر في $owner/$repo ✅"
+                    } else {
+                        "«${entry.name}» v${entry.version} محدّث بالفعل في المستودع"
+                    }
+                }
+            }
+            result.onSuccess { msg ->
+                logEvent("INFO", "addons-publish", msg)
+                refreshCatalog()
+            }.onFailure { err ->
+                logEvent("ERROR", "addons-publish", "فشل نشر إضافة: ${err.message ?: "خطأ"}")
             }
             onResult(result)
         }
