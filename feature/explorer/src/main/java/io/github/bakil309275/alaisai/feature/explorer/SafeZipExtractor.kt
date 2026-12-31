@@ -191,7 +191,7 @@ object SafeZipExtractor {
 
                     var entryBytes = 0L
                     val startCount = counter.count
-                val declaredCompressed = entry.compressedSize
+                    val declaredCompressed = entry.compressedSize
                     try {
                         FileOutputStream(outFile).use { fos ->
                             while (true) {
