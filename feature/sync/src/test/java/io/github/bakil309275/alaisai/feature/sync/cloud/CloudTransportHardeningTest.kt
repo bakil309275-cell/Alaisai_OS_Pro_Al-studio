@@ -50,9 +50,9 @@ class CloudTransportHardeningTest {
         // Android NSC allows cleartext ONLY for localhost and 127.0.0.1.
         assertTrue(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://127.0.0.1:8080/dav"))
         assertTrue(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://localhost:8080/dav"))
-        assertTrue(CloudSecurityPolicy.isAndroidOsCleartextAllowed("https://192.168.1.5:8443/dav"))
-        assertFalse(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://192.168.1.5:8080/dav"))
-        assertFalse(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://10.0.0.2/dav"))
+        assertTrue(CloudSecurityPolicy.isAndroidOsCleartextAllowed("https://192.168.1.5:8443/dav")) // NOSONAR — LAN policy test fixture
+        assertFalse(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://192.168.1.5:8080/dav")) // NOSONAR — LAN policy test fixture
+        assertFalse(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://10.0.0.2/dav")) // NOSONAR — LAN policy test fixture
         assertFalse(CloudSecurityPolicy.isAndroidOsCleartextAllowed("http://example.com/dav"))
     }
 
@@ -61,12 +61,14 @@ class CloudTransportHardeningTest {
         val secret = "SuperSecretDavPassword!42"
         val provider = WebDavCloudProvider(
             config = WebDavConfig(
-                baseUrl = server.url("/dav/").toString(),
+                sourceId = "src_test_1",
+                sourceName = "Test WebDAV",
+                serverUrl = server.url("/dav").toString().trimEnd('/'),
                 username = "owner",
-                password = secret,
-                rootPath = "alaisai",
+                folderName = "alaisai",
             ),
-            transport = OkHttpCloudHttpTransport(maxRetries = 1),
+            password = secret,
+            transport = OkHttpCloudHttpTransport(),
         )
         // Redirect toward secondary origin (must NOT be followed and must NOT leak Authorization).
         val evilTarget = secondaryServer.url("/steal").toString()
@@ -87,11 +89,12 @@ class CloudTransportHardeningTest {
         var sentAuth: String? = null
         val provider = WebDavCloudProvider(
             config = WebDavConfig(
-                baseUrl = "https://dav.example.com/base",
+                sourceId = "src_test_2",
+                sourceName = "Custom transport",
+                serverUrl = "https://dav.example.com/base",
                 username = "alice",
-                password = "secret-password",
-                rootPath = "",
             ),
+            password = "secret-password",
             transport = object : CloudHttpTransport {
                 override suspend fun execute(request: CloudHttpRequest): CloudHttpResponse {
                     sentAuth = request.headers["Authorization"]
@@ -112,8 +115,7 @@ class CloudTransportHardeningTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
 
         val transport = OkHttpCloudHttpTransport(
-            maxResponseBytes = 1024L,
-            maxRetries = 1,
+            maxResponseBytes = 1024,
         )
         val res = transport.execute(
             CloudHttpRequest(
@@ -147,7 +149,6 @@ class CloudTransportHardeningTest {
     fun okHttpTransport_handlesNetworkInterruptionAndCancellationCleanly() = runTest {
         val transport = OkHttpCloudHttpTransport(
             readTimeoutSeconds = 5L,
-            maxRetries = 1,
         )
         // Network disconnect immediately after headers.
         server.enqueue(MockResponse().setResponseCode(200).setBody("slow").setBodyDelay(3, TimeUnit.SECONDS))

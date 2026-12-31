@@ -94,7 +94,7 @@ class SessionStoreEngineTest {
         assertTrue(write2.await())
         assertTrue(write3.await())
         assertEquals("tok_final", engine.readString("user_token"))
-        val persisted = cipher.decrypt("user_token", backend.data["user_token"]!!)
+        val persisted = cipher.decrypt("user_token", backend.data.getValue("user_token"))
         assertEquals("tok_final", persisted)
         assertEquals(0, engine.getPendingWriteCount())
         assertTrue(engine.status.value.isHealthy)
@@ -126,7 +126,7 @@ class SessionStoreEngineTest {
         val okRetry = engine.flush()
         assertTrue(okRetry)
         assertEquals(0, engine.getPendingWriteCount())
-        assertEquals("tok_retry", cipher.decrypt("user_token", backend.data["user_token"]!!))
+        assertEquals("tok_retry", cipher.decrypt("user_token", backend.data.getValue("user_token")))
         assertTrue(engine.status.value.isHealthy)
     }
 
@@ -194,7 +194,7 @@ class SessionStoreEngineTest {
 
         // Healthy key can still be updated.
         assertTrue(engine.writeStringAndPersist("user_token", "valid_tok_2"))
-        assertEquals("valid_tok_2", goodCipher.decrypt("user_token", backend.data["user_token"]!!))
+        assertEquals("valid_tok_2", goodCipher.decrypt("user_token", backend.data.getValue("user_token")))
 
         // Corrupted key remains intact on disk and cannot be wiped silently.
         assertFalse(engine.writeStringAndPersist("owner_key", null))
@@ -257,7 +257,7 @@ class SessionStoreEngineTest {
         testScheduler.advanceUntilIdle()
 
         assertEquals("fresh_token", engine.readString("user_token"))
-        assertEquals("fresh_token", cipher.decrypt("user_token", backend.data["user_token"]!!))
+        assertEquals("fresh_token", cipher.decrypt("user_token", backend.data.getValue("user_token")))
     }
 
     @Test
@@ -306,7 +306,7 @@ class SessionStoreEngineTest {
         assertTrue(engine.writeStringAndPersist("owner_key", "new_owner_key", allowOverwriteLocked = true))
         assertTrue(engine.getLockedKeys().isEmpty())
         assertEquals("new_owner_key", engine.readString("owner_key"))
-        assertEquals("new_owner_key", goodCipher.decrypt("owner_key", backend.data["owner_key"]!!))
+        assertEquals("new_owner_key", goodCipher.decrypt("owner_key", backend.data.getValue("owner_key")))
     }
 
     @Test
@@ -345,6 +345,6 @@ class SessionStoreEngineTest {
         assertEquals("own_xyz", engine.readString("owner_key"))
         assertFalse(backend.data.containsKey("user_token"))
         assertFalse(backend.data.containsKey("cached_user_json"))
-        assertEquals("own_xyz", cipher.decrypt("owner_key", backend.data["owner_key"]!!))
+        assertEquals("own_xyz", cipher.decrypt("owner_key", backend.data.getValue("owner_key")))
     }
 }

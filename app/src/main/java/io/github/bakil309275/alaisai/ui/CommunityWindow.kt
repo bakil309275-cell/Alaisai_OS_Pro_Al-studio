@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2931,23 +2932,24 @@ private fun encodeSquareAvatarDataUrl(context: android.content.Context, uri: Uri
             val side = min(src.width, src.height)
             val x = (src.width - side) / 2
             val y = (src.height - side) / 2
-            cropped = Bitmap.createBitmap(src, x, y, side, side)
+            val croppedBmp = Bitmap.createBitmap(src, x, y, side, side)
+            cropped = croppedBmp
             val target = min(ProfileParityHelper.TARGET_AVATAR_PX, side)
-            scaled = if (cropped.width == target && cropped.height == target) {
-                cropped
+            val scaledBmp = if (croppedBmp.width == target && croppedBmp.height == target) {
+                croppedBmp
             } else {
-                Bitmap.createScaledBitmap(cropped, target, target, true)
+                Bitmap.createScaledBitmap(croppedBmp, target, target, true)
             }
+            scaled = scaledBmp
             val qualities = listOf(82, 70, 55, 40, 30)
             for (q in qualities) {
                 val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, q, out)
+                scaledBmp.compress(Bitmap.CompressFormat.JPEG, q, out)
                 val bytes = out.toByteArray()
                 val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
                 if (dataUrl.length <= ProfileParityHelper.TARGET_AVATAR_LIMIT_BYTES) {
-                    val resultBitmap = scaled
                     scaled = null // ownership transfers to caller
-                    return Pair(dataUrl, resultBitmap)
+                    return Pair(dataUrl, scaledBmp)
                 }
             }
             null

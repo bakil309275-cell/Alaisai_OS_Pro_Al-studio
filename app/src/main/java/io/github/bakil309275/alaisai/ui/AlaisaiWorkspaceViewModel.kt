@@ -431,6 +431,8 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     companion object {
         private const val KEY_CLOUD_BROWSER_PATH = "workspace_cloud_browser_path"
         private const val KEY_CLOUD_BROWSER_SOURCE_ID = "workspace_cloud_browser_source_id"
+        private const val MAX_ADDON_IMPORT_BYTES = AddonPackageValidator.MAX_RAW_JSON_CHARS
+        private const val MAX_BROWSER_FILE_BYTES = 50 * 1024 * 1024
     }
 
     private val connectivityManager: ConnectivityManager? =
@@ -1197,11 +1199,6 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             out.write(buf, 0, read)
         }
         return out.toByteArray()
-    }
-
-    private companion object {
-        const val MAX_ADDON_IMPORT_BYTES = AddonPackageValidator.MAX_RAW_JSON_CHARS
-        const val MAX_BROWSER_FILE_BYTES = 50 * 1024 * 1024
     }
 
     fun addCustomShortcut(name: String, icon: String, targetUrl: String) {

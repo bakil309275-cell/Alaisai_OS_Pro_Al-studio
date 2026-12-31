@@ -231,7 +231,7 @@ fun AlaisaiMainShell(
     LaunchedEffect(enterVerifiedTrigger) {
         if (enterVerifiedTrigger > 0) {
             activeDeviceApproval = null
-            communityTabName = CommunityTab.ME
+            communityTabName = CommunityTab.ME.name
             openWindow(ActiveWindow.COMMUNITY)
             viewModel.enterVerifiedChallenge()
             onConsumeEnterVerified()
@@ -289,7 +289,7 @@ fun AlaisaiMainShell(
             currentWindow == ActiveWindow.CHAT && state.activeDmFriend != null -> viewModel.closeDm()
             currentWindow == ActiveWindow.COMMUNITY && state.activeDmFriend != null -> viewModel.closeDm()
             currentWindow == ActiveWindow.COMMUNITY && communityTab != CommunityTab.FEED -> {
-                communityTabName = CommunityTab.FEED
+                communityTabName = CommunityTab.FEED.name
             }
             windowStack.isNotEmpty() -> closeTopWindow()
             else -> showExitConfirm = true
@@ -582,7 +582,7 @@ fun AlaisaiMainShell(
                                         OfficialAddonHostWindow(
                                             addon = addon,
                                             onOpenCommunity = {
-                                                communityTabName = CommunityTab.FEED
+                                                communityTabName = CommunityTab.FEED.name
                                                 openWindow(ActiveWindow.COMMUNITY)
                                             },
                                             onClose = { closeTopWindow() },
@@ -710,7 +710,7 @@ fun AlaisaiMainShell(
                                 text = tr("مراجعة"),
                                 onClick = {
                                     activeOwnerAlert = null
-                                    communityTabName = CommunityTab.OWNER
+                                    communityTabName = CommunityTab.OWNER.name
                                     viewModel.refreshOwnerStatus()
                                     openWindow(ActiveWindow.COMMUNITY)
                                 },
@@ -771,7 +771,7 @@ fun AlaisaiMainShell(
                                 text = tr("🚀 الدخول الآن"),
                                 onClick = {
                                     activeDeviceApproval = null
-                                    communityTabName = CommunityTab.ME
+                                    communityTabName = CommunityTab.ME.name
                                     openWindow(ActiveWindow.COMMUNITY)
                                     viewModel.enterVerifiedChallenge()
                                 },
