@@ -3,6 +3,7 @@ package io.github.bakil309275.alaisai.feature.explorer
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
@@ -35,6 +36,37 @@ object SafeZipExtractor {
     const val RATIO_CHECK_MIN_BYTES = 1024L * 1024L
     private const val BUFFER_BYTES = 16 * 1024
 
+    /**
+     * `ZipInputStream` reports `entry.compressedSize == -1` for entries written with a data descriptor
+     * (the common streaming case), which would silently disable the ratio guard. This wrapper counts the
+     * raw compressed bytes actually consumed so the guard works for every archive.
+     */
+    private class CountingInputStream(source: InputStream) : FilterInputStream(source) {
+        var count: Long = 0L
+            private set
+
+        override fun read(): Int {
+            val b = super.read()
+            if (b >= 0) count++
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = super.read(b, off, len)
+            if (n > 0) count += n.toLong()
+            return n
+        }
+
+        override fun skip(n: Long): Long {
+            val skipped = super.skip(n)
+            if (skipped > 0) count += skipped
+            return skipped
+        }
+    }
+
+    private fun effectiveCompressedSize(entryCompressedSize: Long, counter: CountingInputStream, startCount: Long): Long =
+        if (entryCompressedSize > 0L) entryCompressedSize else (counter.count - startCount).coerceAtLeast(1L)
+
     private fun checkCompressionRatio(compressedSize: Long, entryBytes: Long, path: String) {
         if (compressedSize > 0L && entryBytes >= RATIO_CHECK_MIN_BYTES) {
             if (entryBytes / compressedSize > MAX_COMPRESSION_RATIO) {
@@ -56,7 +88,8 @@ object SafeZipExtractor {
         var fileCount = 0
         val buffer = ByteArray(BUFFER_BYTES)
 
-        ZipInputStream(inputStream).use { zis ->
+        val counter = CountingInputStream(inputStream)
+        ZipInputStream(counter).use { zis ->
             while (true) {
                 if (isCancelled()) {
                     throw ExplorerException("zip_cancelled", "تم إلغاء فك الضغط")
@@ -81,7 +114,8 @@ object SafeZipExtractor {
 
                 val out = ByteArrayOutputStream()
                 var entryBytes = 0L
-                val compressedSize = entry.compressedSize
+                val startCount = counter.count
+                val declaredCompressed = entry.compressedSize
                 while (true) {
                     if (isCancelled()) {
                         throw ExplorerException("zip_cancelled", "تم إلغاء فك الضغط")
@@ -96,7 +130,7 @@ object SafeZipExtractor {
                     if (totalBytes > maxTotalBytes) {
                         throw ExplorerException("zip_bomb", "حجم المحتوى بعد الفك يتجاوز الحد الأقصى")
                     }
-                    checkCompressionRatio(compressedSize, entryBytes, normalized)
+                    checkCompressionRatio(effectiveCompressedSize(declaredCompressed, counter, startCount), entryBytes, normalized)
                     out.write(buffer, 0, read)
                 }
                 zis.closeEntry()
@@ -125,7 +159,8 @@ object SafeZipExtractor {
         var fileCount = 0
 
         try {
-            ZipInputStream(inputStream).use { zis ->
+            val counter = CountingInputStream(inputStream)
+            ZipInputStream(counter).use { zis ->
                 while (true) {
                     if (isCancelled()) {
                         throw ExplorerException("zip_cancelled", "تم إلغاء فك الضغط")
@@ -155,7 +190,8 @@ object SafeZipExtractor {
                     outFile.parentFile?.mkdirs()
 
                     var entryBytes = 0L
-                    val compressedSize = entry.compressedSize
+                    val startCount = counter.count
+                val declaredCompressed = entry.compressedSize
                     try {
                         FileOutputStream(outFile).use { fos ->
                             while (true) {
@@ -172,7 +208,7 @@ object SafeZipExtractor {
                                 if (totalBytes > maxTotalBytes) {
                                     throw ExplorerException("zip_bomb", "حجم المحتوى بعد الفك يتجاوز الحد الأقصى")
                                 }
-                                checkCompressionRatio(compressedSize, entryBytes, normalized)
+                                checkCompressionRatio(effectiveCompressedSize(declaredCompressed, counter, startCount), entryBytes, normalized)
                                 fos.write(buffer, 0, read)
                             }
                         }

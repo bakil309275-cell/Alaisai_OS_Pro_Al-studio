@@ -138,12 +138,12 @@ class GoogleDrivePkceAndProviderTest {
                         CloudHttpResponse(
                             200,
                             headers = emptyMap(),
-                            body = """{"files":[{"id":"f_1","name":"report.pdf","size":"12","mimeType":"application/pdf"}]}""".toByteArray(),
+                            body = """{"files":[{"id":"file_1","name":"report.pdf","size":"12","mimeType":"application/pdf"}]}""".toByteArray(),
                         )
                     request.method == "POST" && "uploadType=multipart" in request.url ->
                         CloudHttpResponse(200, headers = emptyMap(), body = """{"id":"f_big","size":"300000"}""".toByteArray())
                     request.method == "PATCH" ->
-                        CloudHttpResponse(200, headers = emptyMap(), body = """{"id":"f_1","name":"renamed.pdf"}""".toByteArray())
+                        CloudHttpResponse(200, headers = emptyMap(), body = """{"id":"file_1","name":"renamed.pdf"}""".toByteArray())
                     request.method == "GET" && "alt=media" in request.url ->
                         CloudHttpResponse(200, headers = emptyMap(), body = "pdf-bytes".toByteArray())
                     request.method == "DELETE" -> CloudHttpResponse(204)
