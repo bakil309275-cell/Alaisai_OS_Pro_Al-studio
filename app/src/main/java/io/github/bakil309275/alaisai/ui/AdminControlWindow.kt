@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -187,15 +188,16 @@ fun AdminControlWindow(
         return
     }
 
-    var selectedTab by remember { mutableStateOf(AdminTab.APPS) }
+    var selectedTabName by rememberSaveable { mutableStateOf(AdminTab.APPS.name) }
+    val selectedTab = runCatching { AdminTab.valueOf(selectedTabName) }.getOrDefault(AdminTab.APPS)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showAddApp by remember { mutableStateOf(false) }
+    var showAddApp by rememberSaveable { mutableStateOf(false) }
     var editingApp by remember { mutableStateOf<DesktopShortcutEntity?>(null) }
-    var appName by remember { mutableStateOf("") }
-    var appIcon by remember { mutableStateOf("📦") }
-    var appType by remember { mutableStateOf(CustomDesktopAppHelper.TYPE_HTML) }
-    var appUrl by remember { mutableStateOf("") }
+    var appName by rememberSaveable { mutableStateOf("") }
+    var appIcon by rememberSaveable { mutableStateOf("📦") }
+    var appType by rememberSaveable { mutableStateOf(CustomDesktopAppHelper.TYPE_HTML) }
+    var appUrl by rememberSaveable { mutableStateOf("") }
     var appFormError by remember { mutableStateOf<String?>(null) }
     var publishingAddonId by remember { mutableStateOf<String?>(null) }
 
@@ -223,6 +225,7 @@ fun AdminControlWindow(
         showAddApp = true
     }
 
+    // Sensitive passphrases/passwords/owner key strictly kept in plain remember.
     var backupPassphrase by remember { mutableStateOf("") }
     var pendingEncryptedImportJson by remember { mutableStateOf<String?>(null) }
     var importPassphrase by remember { mutableStateOf("") }
@@ -230,11 +233,11 @@ fun AdminControlWindow(
     var curPwInput by remember { mutableStateOf("") }
     var newPwInput by remember { mutableStateOf("") }
     var confirmNewPwInput by remember { mutableStateOf("") }
-    var showWhatsNew by remember { mutableStateOf(false) }
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
     var showFactoryResetDialog by remember { mutableStateOf(false) }
-    var showAddReportDialog by remember { mutableStateOf(false) }
-    var reportText by remember { mutableStateOf("") }
-    var showSyncGuide by remember { mutableStateOf(false) }
+    var showAddReportDialog by rememberSaveable { mutableStateOf(false) }
+    var reportText by rememberSaveable { mutableStateOf("") }
+    var showSyncGuide by rememberSaveable { mutableStateOf(false) }
     var showOwnerVerifyDialog by remember { mutableStateOf(false) }
     var ownerKeyInput by remember { mutableStateOf("") }
     var ownerVerifyBusy by remember { mutableStateOf(false) }
@@ -242,7 +245,7 @@ fun AdminControlWindow(
 
     LaunchedEffect(state.hasOwnerKey) {
         if (!state.hasOwnerKey && selectedTab == AdminTab.OWNER) {
-            selectedTab = AdminTab.APPS
+            selectedTabName = AdminTab.APPS.name
         }
     }
     BackHandler(enabled = showOwnerVerifyDialog) {
@@ -406,7 +409,7 @@ fun AdminControlWindow(
                             ownerVerifyError = null
                             showOwnerVerifyDialog = true
                         } else {
-                            selectedTab = tab
+                            selectedTabName = tab.name
                             if (tab == AdminTab.OWNER) viewModel.refreshOwnerStatus()
                         }
                     },
@@ -1809,7 +1812,7 @@ fun AdminControlWindow(
                                     res.onSuccess {
                                         ownerKeyInput = ""
                                         showOwnerVerifyDialog = false
-                                        selectedTab = AdminTab.OWNER
+                                        selectedTabName = AdminTab.OWNER.name
                                     }.onFailure { err ->
                                         ownerVerifyError = err.message ?: "تعذّر التحقق من المفتاح."
                                     }

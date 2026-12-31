@@ -1,6 +1,7 @@
 package io.github.bakil309275.alaisai.feature.sync.cloud
 
 import io.github.bakil309275.alaisai.feature.sync.SyncException
+import java.io.OutputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
@@ -74,6 +75,8 @@ data class CloudHttpRequest(
     val headers: Map<String, String> = emptyMap(),
     val body: ByteArray? = null,
     val contentType: String? = null,
+    val bodyWriter: ((OutputStream) -> Unit)? = null,
+    val bodyLength: Long? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -82,6 +85,8 @@ data class CloudHttpRequest(
             url == other.url &&
             headers == other.headers &&
             contentType == other.contentType &&
+            bodyWriter == other.bodyWriter &&
+            bodyLength == other.bodyLength &&
             ((body == null && other.body == null) || (body != null && other.body != null && body.contentEquals(other.body)))
     }
 
@@ -90,6 +95,8 @@ data class CloudHttpRequest(
         result = 31 * result + url.hashCode()
         result = 31 * result + headers.hashCode()
         result = 31 * result + (contentType?.hashCode() ?: 0)
+        result = 31 * result + (bodyWriter?.hashCode() ?: 0)
+        result = 31 * result + (bodyLength?.hashCode() ?: 0)
         result = 31 * result + (body?.contentHashCode() ?: 0)
         return result
     }
@@ -277,6 +284,40 @@ object CloudSecurityPolicy {
         return uri.scheme?.lowercase() == "https" &&
             !uri.host.isNullOrBlank() &&
             uri.rawUserInfo.isNullOrEmpty()
+    }
+
+    /**
+     * Checks whether [a] and [b] share the exact same scheme, host, and effective port.
+     * Used to prevent credential (`Authorization`) leakage across cross-origin targets or redirects.
+     */
+    fun isSameOrigin(a: String, b: String): Boolean {
+        val ua = runCatching { URI(a.trim()) }.getOrNull() ?: return false
+        val ub = runCatching { URI(b.trim()) }.getOrNull() ?: return false
+        val sa = ua.scheme?.lowercase() ?: return false
+        val sb = ub.scheme?.lowercase() ?: return false
+        val ha = ua.host?.lowercase() ?: return false
+        val hb = ub.host?.lowercase() ?: return false
+        if (sa != sb || ha != hb) return false
+        val pa = if (ua.port != -1) ua.port else if (sa == "https") 443 else if (sa == "http") 80 else -1
+        val pb = if (ub.port != -1) ub.port else if (sb == "https") 443 else if (sb == "http") 80 else -1
+        return pa == pb && pa > 0
+    }
+
+    /**
+     * Returns `true` when Android's scoped `network_security_config.xml` allows connecting directly:
+     * - any valid `https://` origin
+     * - loopback-only `http://localhost` or `http://127.0.0.1`
+     *
+     * Arbitrary LAN IPs (`192.168.*`, `10.*`, `172.16-31.*`, `*.local`) require HTTPS on Android 9+
+     * because the OS cannot express RFC-1918 ranges in `network_security_config.xml` without
+     * opening cleartext HTTP globally.
+     */
+    fun isAndroidOsCleartextAllowed(rawUrl: String): Boolean {
+        val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        if (host.isBlank() || !uri.rawUserInfo.isNullOrEmpty()) return false
+        return scheme == "https" || (scheme == "http" && (host == "localhost" || host == "127.0.0.1"))
     }
 
     fun isLocalLanHost(rawHost: String): Boolean {

@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -118,6 +119,15 @@ import io.github.bakil309275.alaisai.feature.sync.cloud.AndroidSafDocumentFileSy
 import io.github.bakil309275.alaisai.feature.sync.cloud.BrowsableCloudProvider
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudSecurityPolicy
 import io.github.bakil309275.alaisai.feature.sync.cloud.CloudStorageItem
+import io.github.bakil309275.alaisai.AlaisaiApp
+import io.github.bakil309275.alaisai.core.network.model.GoogleAuthContractHelper
+import io.github.bakil309275.alaisai.core.security.update.NativeUpdateState
+import io.github.bakil309275.alaisai.core.security.update.UpdateCheckOutcome
+import io.github.bakil309275.alaisai.feature.sync.cloud.GoogleDriveCloudProvider
+import io.github.bakil309275.alaisai.feature.sync.cloud.GoogleDrivePkceAuth
+import io.github.bakil309275.alaisai.feature.sync.cloud.GoogleDrivePkceSession
+import io.github.bakil309275.alaisai.feature.sync.cloud.GoogleDriveTokenProvider
+import io.github.bakil309275.alaisai.feature.sync.cloud.GoogleDriveTokenState
 import io.github.bakil309275.alaisai.feature.sync.cloud.OkHttpCloudHttpTransport
 import io.github.bakil309275.alaisai.feature.sync.cloud.RetrofitAlaisaiCloudTransport
 import io.github.bakil309275.alaisai.feature.sync.cloud.SafFolderCloudProvider
@@ -127,6 +137,7 @@ import io.github.bakil309275.alaisai.feature.sync.work.WorkManagerSyncScheduler
 import io.github.bakil309275.alaisai.fcm.AlaisaiFirebaseMessagingService
 import io.github.bakil309275.alaisai.fcm.DeviceApprovalBus
 import io.github.bakil309275.alaisai.fcm.DeviceApprovalEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -262,6 +273,13 @@ data class WorkspaceUiState(
     val cloudBrowserError: String? = null,
     val cloudBrowserNotice: String? = null,
     val cloudBrowserNeedsAuth: Boolean = false,
+    val googleDriveConnected: Boolean = false,
+    val googleDriveClientId: String = "",
+    val googleDriveBusy: Boolean = false,
+    val googleDriveError: String? = null,
+    val updateCheckBusy: Boolean = false,
+    val updateCheckStatus: String? = null,
+    val pendingUpdateOutcome: UpdateCheckOutcome? = null,
 
     // Claude Assistant
     val claudePersona: ClaudePersonaDto = ClaudePersonaDto(),
@@ -365,6 +383,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     private val cloudSourceDao: CloudSourceDao,
     private val addonPackageMetaDao: AddonPackageMetaDao,
     private val json: Json,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val localAddonPackageStore by lazy {
@@ -401,19 +420,18 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         WorkspaceUiState(
-            hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank(),
-            hasCloudKey = !sessionStore.getCloudKey().isNullOrBlank(),
-            adminPasswordSet = sessionStore.isAdminPasswordSet(),
-            adminUnlocked = sessionStore.isAdminSessionActive(),
-            syncRepo = sessionStore.getSyncRepo(),
-            syncBranch = sessionStore.getSyncBranch(),
-            hasGithubPat = !sessionStore.getGithubPat().isNullOrBlank(),
             autoSyncEnabled = initialSyncMeta.autoSyncEnabled,
             syncLastAtText = formatSyncTime(initialSyncMeta.lastSyncMs),
+            cloudBrowserPath = savedStateHandle.get<String>(KEY_CLOUD_BROWSER_PATH).orEmpty(),
             profileButtonOverrides = AddonProfileButtonPolicy.loadOverrides(context.filesDir),
         ),
     )
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
+
+    companion object {
+        private const val KEY_CLOUD_BROWSER_PATH = "workspace_cloud_browser_path"
+        private const val KEY_CLOUD_BROWSER_SOURCE_ID = "workspace_cloud_browser_source_id"
+    }
 
     private val connectivityManager: ConnectivityManager? =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -452,11 +470,40 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     init {
         loadBundledAssets()
         observeRoom()
-        restoreCachedUser()
-        restorePendingChallenge()
         runCatching { connectivityManager?.registerDefaultNetworkCallback(networkCallback) }
         refreshRollingBackups()
-        refreshAllOnline()
+        viewModelScope.launch {
+            sessionStore.awaitHydrated()
+            _uiState.update {
+                it.copy(
+                    hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank(),
+                    hasCloudKey = !sessionStore.getCloudKey().isNullOrBlank(),
+                    googleDriveConnected = loadGoogleDriveTokens()?.isConnected == true,
+                    googleDriveClientId = loadGoogleDriveTokens()?.clientId.orEmpty(),
+                    adminPasswordSet = sessionStore.isAdminPasswordSet(),
+                    adminUnlocked = sessionStore.isAdminSessionActive(),
+                    syncRepo = sessionStore.getSyncRepo(),
+                    syncBranch = sessionStore.getSyncBranch(),
+                    hasGithubPat = !sessionStore.getGithubPat().isNullOrBlank(),
+                )
+            }
+            restoreCachedUser()
+            restorePendingChallenge()
+            restoreCloudBrowserFromSavedState()
+            refreshAllOnline()
+        }
+        viewModelScope.launch {
+            OAuthRedirectBus.redirects.collect { callbackUri ->
+                handleGoogleDriveOAuthRedirect(callbackUri)
+            }
+        }
+    }
+
+    private suspend fun restoreCloudBrowserFromSavedState() {
+        val savedSourceId = savedStateHandle.get<Long>(KEY_CLOUD_BROWSER_SOURCE_ID) ?: return
+        val savedPath = savedStateHandle.get<String>(KEY_CLOUD_BROWSER_PATH).orEmpty()
+        val matched = cloudSourceDao.getAll().firstOrNull { it.id == savedSourceId } ?: return
+        refreshCloudBrowser(source = matched, subPath = savedPath)
     }
 
     private fun hasActiveNetwork(): Boolean {
@@ -613,10 +660,16 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             runCatching {
                 api.getAdminStats("Bearer $clean")
             }.onSuccess {
-                sessionStore.setOwnerKey(clean)
+                val persisted = sessionStore.setOwnerKeyAndPersist(clean)
                 _uiState.update { it.copy(hasOwnerKey = true) }
                 launch { fcmTokenRegistrar.registerOwnerToken(clean) }
-                toast("تم التحقق من صلاحيات المالك بنجاح ✅")
+                toast(
+                    if (persisted) {
+                        "تم التحقق من صلاحيات المالك بنجاح ✅"
+                    } else {
+                        "تم التحقق مؤقتاً — تعذّر الحفظ المشفّر لمفتاح المالك حالياً"
+                    },
+                )
                 onResult(Result.success(Unit))
             }.onFailure { err ->
                 val unauthorized = err is retrofit2.HttpException &&
@@ -1362,7 +1415,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 val ch = res.challenge
                 when {
                     token != null && user != null -> {
-                        sessionStore.setUserToken(token)
+                        sessionStore.setUserTokenAndPersist(token)
                         saveUser(user)
                         persistChallengeState(null)
                         _uiState.update {
@@ -1409,6 +1462,127 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Signs in or links a trusted-device challenge via `POST v1/auth/google`
+     * matching `tools/worker/worker.js:1096-1133`.
+     */
+    fun signInWithGoogle(
+        idToken: String,
+        challengeId: String? = null,
+        challengeCs: String? = null,
+    ) {
+        val validated = GoogleAuthContractHelper.buildValidatedRequest(
+            idToken = idToken,
+            did = sessionStore.getOrCreateDeviceId(),
+            challengeId = challengeId,
+            challengeCs = challengeCs,
+        )
+        if (validated is GoogleAuthContractHelper.ValidationResult.Invalid) {
+            _uiState.update { it.copy(authError = validated.errorMessage, authNotice = null) }
+            return
+        }
+        val req = (validated as GoogleAuthContractHelper.ValidationResult.Valid).request
+        viewModelScope.launch {
+            _uiState.update { it.copy(authBusy = true, authError = null, authNotice = null) }
+            try {
+                val res = api.googleAuth(req)
+                when (val outcome = GoogleAuthContractHelper.classifyResponse(res)) {
+                    is GoogleAuthContractHelper.Outcome.Authenticated -> {
+                        sessionStore.setUserTokenAndPersist(outcome.token)
+                        saveUser(outcome.user)
+                        persistChallengeState(null)
+                        _uiState.update {
+                            it.copy(
+                                authBusy = false,
+                                pendingChallenge = null,
+                                challengeState = null,
+                                authNotice = "تم تسجيل الدخول عبر Google بنجاح",
+                            )
+                        }
+                        fcmTokenRegistrar.syncPendingTokenIfAny()
+                        refreshFriends()
+                        loadGroups()
+                        loadMyDevices()
+                        loadMyActivity()
+                        refreshPendingGuardChallenges()
+                    }
+                    is GoogleAuthContractHelper.Outcome.Unavailable -> {
+                        _uiState.update { it.copy(authBusy = false, authError = outcome.message) }
+                    }
+                    is GoogleAuthContractHelper.Outcome.Failed -> {
+                        _uiState.update { it.copy(authBusy = false, authError = outcome.message) }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: retrofit2.HttpException) {
+                val mapped = GoogleAuthContractHelper.mapHttpError(err.code(), parseApiError(err))
+                val message = when (mapped) {
+                    is GoogleAuthContractHelper.Outcome.Unavailable -> mapped.message
+                    is GoogleAuthContractHelper.Outcome.Failed -> mapped.message
+                    is GoogleAuthContractHelper.Outcome.Authenticated -> "تم تسجيل الدخول"
+                }
+                _uiState.update { it.copy(authBusy = false, authError = message) }
+            } catch (err: Throwable) {
+                _uiState.update { it.copy(authBusy = false, authError = parseApiError(err)) }
+            }
+        }
+    }
+
+    fun checkForAppUpdates(manual: Boolean = true) {
+        val app = context.applicationContext as? AlaisaiApp ?: return
+        if (_uiState.value.updateCheckBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateCheckBusy = true, updateCheckStatus = null) }
+            val outcome = runCatching { app.updateCoordinator.checkForUpdates(manual = manual) }
+                .getOrNull()
+            if (outcome == null) {
+                _uiState.update {
+                    it.copy(
+                        updateCheckBusy = false,
+                        updateCheckStatus = "تعذّر فحص التحديثات حالياً.",
+                    )
+                }
+                return@launch
+            }
+            val msg = when (outcome.result.state) {
+                NativeUpdateState.UPDATE_AVAILABLE ->
+                    "يتوفر إصدار جديد: ${outcome.result.version}"
+                NativeUpdateState.CURRENT ->
+                    "أنت تستخدم أحدث إصدار (${outcome.result.version.ifBlank { "الحالي" }})."
+                NativeUpdateState.OFFLINE ->
+                    "لا يوجد اتصال بالإنترنت لفحص التحديثات."
+                NativeUpdateState.COOLDOWN ->
+                    "تم الفحص مؤخراً — حاول مجدداً بعد قليل."
+                NativeUpdateState.ROLLBACK_TRIGGERED ->
+                    "تم التراجع الآمن إلى النسخة الأساسية."
+                NativeUpdateState.UPDATED ->
+                    "تم تحديث التطبيق بنجاح."
+                NativeUpdateState.ERROR ->
+                    "تعذّر التحقق من التحديث (${outcome.result.reason})."
+            }
+            _uiState.update {
+                it.copy(
+                    updateCheckBusy = false,
+                    updateCheckStatus = msg,
+                    pendingUpdateOutcome = if (outcome.requiresUserConsent) outcome else null,
+                )
+            }
+        }
+    }
+
+    fun dismissPendingUpdateConsent() {
+        _uiState.update { it.copy(pendingUpdateOutcome = null) }
+    }
+
+    fun openVerifiedUpdateWithConsent() {
+        val app = context.applicationContext as? AlaisaiApp ?: return
+        val url = _uiState.value.pendingUpdateOutcome?.releaseUrl ?: return
+        val opened = app.updateCoordinator.openVerifiedReleaseWithConsent(url)
+        _uiState.update { it.copy(pendingUpdateOutcome = null) }
+        toast(if (opened) "تم فتح صفحة الإصدار الرسمي الموثّق" else "تم حظر الرابط غير الموثوق")
+    }
+
     fun register(ident: String, name: String, password: String, email: String, phone: String) {
         if (ident.trim().length < 3 || name.trim().length < 2 || password.length < 8) {
             _uiState.update { it.copy(authError = "الاسم حرفان فأكثر وكلمة المرور 8 أحرف على الأقل") }
@@ -1432,7 +1606,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 val user = res.user
                 val verify = res.verify
                 if (token != null && user != null) {
-                    sessionStore.setUserToken(token)
+                    sessionStore.setUserTokenAndPersist(token)
                     saveUser(user)
                     _uiState.update {
                         it.copy(
@@ -1662,7 +1836,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 val user = res.user
                 when {
                     token != null && user != null -> {
-                        sessionStore.setUserToken(token)
+                        sessionStore.setUserTokenAndPersist(token)
                         saveUser(user)
                         persistChallengeState(null)
                         _uiState.update {
@@ -1736,7 +1910,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                     val token = res.token
                     val user = res.user
                     if (token != null && user != null) {
-                        sessionStore.setUserToken(token)
+                        sessionStore.setUserTokenAndPersist(token)
                         saveUser(user)
                         persistChallengeState(null)
                         _uiState.update {
@@ -1990,7 +2164,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 if (res.ok && token != null && user != null) {
                     forgotPollJob?.cancel()
                     persistChallengeState(null)
-                    sessionStore.setUserToken(token)
+                    sessionStore.setUserTokenAndPersist(token)
                     saveUser(user)
                     _uiState.update {
                         it.copy(
@@ -2042,7 +2216,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 .onSuccess { res -> saveUser(res.user) }
                 .onFailure { err ->
                     if (err is retrofit2.HttpException && err.code() == 401) {
-                        sessionStore.clearUserSession()
+                        sessionStore.clearUserSessionAndPersist()
                         saveUser(null)
                     }
                 }
@@ -2086,7 +2260,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             _uiState.update { it.copy(authBusy = true, authError = null) }
             runCatching { api.deleteAccount(DeleteAccountRequest(password)) }
                 .onSuccess {
-                    sessionStore.clearUserSession()
+                    sessionStore.clearUserSessionAndPersist()
                     saveUser(null)
                     _uiState.update { it.copy(authBusy = false, authNotice = "تم حذف الحساب") }
                 }
@@ -2102,7 +2276,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
         forgotPollJob?.cancel()
         forgotPollJob = null
         persistChallengeState(null)
-        sessionStore.clearUserSession()
+        viewModelScope.launch { sessionStore.clearUserSessionAndPersist() }
         saveUser(null)
         _uiState.update {
             it.copy(
@@ -2667,14 +2841,19 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
 
     fun saveCloudKeyAndCheck(rawKey: String) {
         val clean = rawKey.trim()
-        if (clean.isEmpty()) {
-            sessionStore.setCloudKey(null)
-            _uiState.update { it.copy(hasCloudKey = false, cloudFiles = emptyList(), cloudStatusText = "") }
-            return
+        viewModelScope.launch {
+            if (clean.isEmpty()) {
+                sessionStore.setCloudKeyAndPersist(null)
+                _uiState.update { it.copy(hasCloudKey = false, cloudFiles = emptyList(), cloudStatusText = "") }
+                return@launch
+            }
+            val persisted = sessionStore.setCloudKeyAndPersist(clean)
+            _uiState.update { it.copy(hasCloudKey = true) }
+            if (!persisted) {
+                toast("تم حفظ المفتاح في الجلسة مؤقتاً — تعذّر الحفظ المشفّر على الجهاز")
+            }
+            refreshCloudFiles()
         }
-        sessionStore.setCloudKey(clean)
-        _uiState.update { it.copy(hasCloudKey = true) }
-        refreshCloudFiles()
     }
 
     fun refreshCloudFiles() {
@@ -2793,7 +2972,7 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                 CloudSourceEntity(name = cleanName, kind = cleanKind, url = cleanUrl, note = note.trim()),
             )
             if (cleanKind == "webdav" && username.isNotBlank()) {
-                sessionStore.saveWebDavCredentials("dav_$rowId", username.trim(), password)
+                sessionStore.saveWebDavCredentialsAndPersist("dav_$rowId", username.trim(), password)
             }
             toast("تمت إضافة المصدر «$cleanName»")
         }
@@ -2823,10 +3002,175 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     fun deleteCloudSource(id: Long) {
         viewModelScope.launch {
             cloudSourceDao.deleteById(id)
-            sessionStore.removeWebDavCredentials("dav_$id")
+            sessionStore.removeWebDavCredentialsAndPersist("dav_$id")
             if (_uiState.value.cloudBrowserSource?.id == id) {
                 closeCloudBrowser()
             }
+        }
+    }
+
+    private val googleDrivePkceAuth by lazy { GoogleDrivePkceAuth(cloudHttpTransport) }
+
+    @Volatile
+    private var pendingDrivePkceSession: GoogleDrivePkceSession? = null
+
+    private fun loadGoogleDriveTokens(): GoogleDriveTokenState? {
+        val raw = sessionStore.getGoogleDriveTokensJson()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            json.decodeFromString(GoogleDriveTokenState.serializer(), raw)
+        }.getOrNull()
+    }
+
+    private suspend fun saveGoogleDriveTokens(state: GoogleDriveTokenState?) {
+        if (state == null) {
+            sessionStore.clearGoogleDriveTokensAndPersist()
+        } else {
+            sessionStore.setGoogleDriveTokensJsonAndPersist(json.encodeToString(state))
+        }
+    }
+
+    private val googleDriveTokenProvider = object : GoogleDriveTokenProvider {
+        override suspend fun getAccessToken(clientId: String, scope: String, interactive: Boolean): String {
+            val current = loadGoogleDriveTokens()
+                ?: throw SyncException("auth", "اربط حساب Google Drive أولاً", 401)
+            if (current.clientId != clientId) {
+                throw SyncException("auth", "تغيّر Client ID — أعد ربط Google Drive", 401)
+            }
+            val now = System.currentTimeMillis()
+            if (!current.isAccessTokenExpired(now)) {
+                return current.accessToken
+            }
+            if (current.refreshToken.isBlank()) {
+                throw SyncException("auth", "انتهت جلسة Google Drive، أعد تسجيل الدخول", 401)
+            }
+            val refreshed = googleDrivePkceAuth.refreshAccessToken(current)
+            saveGoogleDriveTokens(refreshed)
+            return refreshed.accessToken
+        }
+
+        override suspend fun invalidateToken(clientId: String) {
+            val current = loadGoogleDriveTokens() ?: return
+            if (current.clientId == clientId) {
+                saveGoogleDriveTokens(current.copy(accessToken = "", expiresAtMs = 0L))
+            }
+        }
+    }
+
+    fun startGoogleDriveConnect(clientId: String): String? {
+        return try {
+            val session = googleDrivePkceAuth.createAuthorizationRequest(clientId = clientId)
+            pendingDrivePkceSession = session
+            _uiState.update { it.copy(googleDriveError = null, googleDriveClientId = session.clientId) }
+            session.authorizationUrl
+        } catch (e: SyncException) {
+            _uiState.update { it.copy(googleDriveError = e.message) }
+            toast(e.message)
+            null
+        }
+    }
+
+    fun handleGoogleDriveOAuthRedirect(callbackUri: String) {
+        val session = pendingDrivePkceSession ?: return
+        pendingDrivePkceSession = null
+        viewModelScope.launch {
+            _uiState.update { it.copy(googleDriveBusy = true, googleDriveError = null) }
+            try {
+                val authCode = googleDrivePkceAuth.extractAndValidateAuthCode(callbackUri, session)
+                val tokens = googleDrivePkceAuth.exchangeAuthCode(session, authCode)
+                saveGoogleDriveTokens(tokens)
+                val existing = cloudSourceDao.getAll().firstOrNull { it.kind == "gdrive" }
+                if (existing == null) {
+                    cloudSourceDao.upsert(
+                        CloudSourceEntity(
+                            name = "Google Drive",
+                            kind = "gdrive",
+                            url = GoogleDriveCloudProvider.DRIVE_API_BASE,
+                            note = "مربوط عبر OAuth 2.0 PKCE (drive.file)",
+                        ),
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        googleDriveConnected = true,
+                        googleDriveClientId = tokens.clientId,
+                        googleDriveBusy = false,
+                        googleDriveError = null,
+                    )
+                }
+                toast("تم ربط Google Drive بأمان")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: SyncException) {
+                _uiState.update { it.copy(googleDriveBusy = false, googleDriveError = e.message) }
+                toast(e.message)
+            } catch (_: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        googleDriveBusy = false,
+                        googleDriveError = "تعذّر إكمال ربط Google Drive",
+                    )
+                }
+            }
+        }
+    }
+
+    fun openGoogleDriveBrowser() {
+        viewModelScope.launch {
+            val tokens = loadGoogleDriveTokens()
+            if (tokens == null || !tokens.isConnected) {
+                toast("اربط حساب Google Drive أولاً")
+                return@launch
+            }
+            val existing = cloudSourceDao.getAll().firstOrNull { it.kind == "gdrive" }
+            val source = if (existing != null) {
+                existing
+            } else {
+                val id = cloudSourceDao.upsert(
+                    CloudSourceEntity(
+                        name = "Google Drive",
+                        kind = "gdrive",
+                        url = GoogleDriveCloudProvider.DRIVE_API_BASE,
+                        note = "مربوط عبر OAuth 2.0 PKCE (drive.file)",
+                    ),
+                )
+                CloudSourceEntity(
+                    id = id,
+                    name = "Google Drive",
+                    kind = "gdrive",
+                    url = GoogleDriveCloudProvider.DRIVE_API_BASE,
+                    note = "مربوط عبر OAuth 2.0 PKCE (drive.file)",
+                )
+            }
+            openCloudBrowser(source)
+        }
+    }
+
+    fun disconnectGoogleDrive() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(googleDriveBusy = true, googleDriveError = null) }
+            val current = loadGoogleDriveTokens()
+            withContext(Dispatchers.IO) {
+                if (!current?.refreshToken.isNullOrBlank()) {
+                    googleDrivePkceAuth.revokeToken(current!!.refreshToken)
+                } else if (!current?.accessToken.isNullOrBlank()) {
+                    googleDrivePkceAuth.revokeToken(current!!.accessToken)
+                }
+            }
+            saveGoogleDriveTokens(null)
+            pendingDrivePkceSession = null
+            val gdriveSources = cloudSourceDao.getAll().filter { it.kind == "gdrive" }
+            gdriveSources.forEach { cloudSourceDao.deleteById(it.id) }
+            if (_uiState.value.cloudBrowserSource?.kind == "gdrive") {
+                closeCloudBrowser()
+            }
+            _uiState.update {
+                it.copy(
+                    googleDriveConnected = false,
+                    googleDriveBusy = false,
+                    googleDriveError = null,
+                )
+            }
+            toast("تم فصل Google Drive وإلغاء الجلسة")
         }
     }
 
@@ -2854,6 +3198,17 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
                     transport = cloudHttpTransport,
                 )
             }
+            "gdrive" -> {
+                val tokens = loadGoogleDriveTokens()
+                    ?: throw SyncException("auth", "اربط حساب Google Drive أولاً", 401)
+                GoogleDriveCloudProvider(
+                    sourceId = "gd_${source.id}",
+                    sourceName = source.name.ifBlank { "Google Drive" },
+                    clientId = tokens.clientId,
+                    tokenProvider = googleDriveTokenProvider,
+                    transport = cloudHttpTransport,
+                )
+            }
             else -> throw SyncException("unsupported", "هذا المصدر لا يدعم تصفح الملفات")
         }
     }
@@ -2873,6 +3228,8 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     }
 
     fun closeCloudBrowser() {
+        savedStateHandle.remove<Long>(KEY_CLOUD_BROWSER_SOURCE_ID)
+        savedStateHandle.remove<String>(KEY_CLOUD_BROWSER_PATH)
         _uiState.update {
             it.copy(
                 cloudBrowserSource = null,
@@ -2898,6 +3255,8 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     ) {
         if (source == null) return
         viewModelScope.launch {
+            savedStateHandle[KEY_CLOUD_BROWSER_SOURCE_ID] = source.id
+            savedStateHandle[KEY_CLOUD_BROWSER_PATH] = subPath
             _uiState.update {
                 it.copy(
                     cloudBrowserSource = source,
@@ -2944,13 +3303,15 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             _uiState.update { it.copy(cloudBrowserError = "أدخل اسم المستخدم") }
             return
         }
-        sessionStore.saveWebDavCredentials("dav_$sourceId", cleanUser, password)
-        _uiState.update { it.copy(cloudBrowserNeedsAuth = false, cloudBrowserError = null) }
-        val active = _uiState.value.cloudBrowserSource
-        if (active != null && active.id == sourceId) {
-            refreshCloudBrowser(source = active, subPath = _uiState.value.cloudBrowserPath)
+        viewModelScope.launch {
+            sessionStore.saveWebDavCredentialsAndPersist("dav_$sourceId", cleanUser, password)
+            _uiState.update { it.copy(cloudBrowserNeedsAuth = false, cloudBrowserError = null) }
+            val active = _uiState.value.cloudBrowserSource
+            if (active != null && active.id == sourceId) {
+                refreshCloudBrowser(source = active, subPath = _uiState.value.cloudBrowserPath)
+            }
+            toast("تم حفظ بيانات WebDAV مشفّرةً")
         }
-        toast("تم حفظ بيانات WebDAV مشفّرةً")
     }
 
     fun createCloudBrowserFolder(folderName: String) {
@@ -3227,33 +3588,48 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
             toast("اسم الفرع غير صالح")
             return
         }
-        sessionStore.setSyncRepo(cleanRepo)
-        sessionStore.setSyncBranch(cleanBranch)
-        _uiState.update {
-            it.copy(
-                syncRepo = sessionStore.getSyncRepo(),
-                syncBranch = sessionStore.getSyncBranch(),
-                syncStatusText = if (cleanRepo.isEmpty()) "تم مسح المستودع" else "تم حفظ إعدادات المستودع",
-            )
+        viewModelScope.launch {
+            sessionStore.setSyncRepoAndPersist(cleanRepo)
+            sessionStore.setSyncBranchAndPersist(cleanBranch)
+            _uiState.update {
+                it.copy(
+                    syncRepo = sessionStore.getSyncRepo(),
+                    syncBranch = sessionStore.getSyncBranch(),
+                    syncStatusText = if (cleanRepo.isEmpty()) "تم مسح المستودع" else "تم حفظ إعدادات المستودع",
+                )
+            }
+            toast(if (cleanRepo.isEmpty()) "تم مسح إعدادات المستودع" else "تم حفظ إعدادات المزامنة")
         }
-        toast(if (cleanRepo.isEmpty()) "تم مسح إعدادات المستودع" else "تم حفظ إعدادات المزامنة")
     }
 
     fun saveGithubPat(rawPat: String) {
         val clean = rawPat.trim()
         if (clean.isEmpty()) {
-            sessionStore.setGithubPat(null)
-            _uiState.update { it.copy(hasGithubPat = false, syncStatusText = "تم مسح رمز GitHub") }
-            toast("تم مسح رمز GitHub")
+            viewModelScope.launch {
+                sessionStore.setGithubPatAndPersist(null)
+                _uiState.update { it.copy(hasGithubPat = false, syncStatusText = "تم مسح رمز GitHub") }
+                toast("تم مسح رمز GitHub")
+            }
             return
         }
         if (!EncryptedGitHubSyncEngine.TOKEN_RE.matches(clean)) {
             toast("صيغة رمز GitHub غير صحيحة")
             return
         }
-        sessionStore.setGithubPat(clean)
-        _uiState.update { it.copy(hasGithubPat = true, syncStatusText = "تم حفظ الرمز مشفّراً على الجهاز") }
-        toast("تم حفظ رمز GitHub بأمان")
+        viewModelScope.launch {
+            val persisted = sessionStore.setGithubPatAndPersist(clean)
+            _uiState.update {
+                it.copy(
+                    hasGithubPat = true,
+                    syncStatusText = if (persisted) {
+                        "تم حفظ الرمز مشفّراً على الجهاز"
+                    } else {
+                        "تم حفظ الرمز في الجلسة مؤقتاً — تعذّر التثبيت المشفّر حالياً"
+                    },
+                )
+            }
+            toast(if (persisted) "تم حفظ رمز GitHub بأمان" else "تعذّر حفظ رمز GitHub على القرص حالياً")
+        }
     }
 
     private fun buildSyncConfig(): GitHubSyncConfig? {
@@ -3616,7 +3992,11 @@ class AlaisaiWorkspaceViewModel @Inject constructor(
     fun getCloudKeyForSession(): String? = sessionStore.getCloudKey()
 
     fun saveCloudKeyForSession(key: String?) {
-        sessionStore.setCloudKey(key?.trim()?.takeIf { it.isNotBlank() })
+        val clean = key?.trim()?.takeIf { it.isNotBlank() }
+        viewModelScope.launch {
+            sessionStore.setCloudKeyAndPersist(clean)
+            _uiState.update { it.copy(hasCloudKey = !clean.isNullOrBlank()) }
+        }
     }
 
     /**

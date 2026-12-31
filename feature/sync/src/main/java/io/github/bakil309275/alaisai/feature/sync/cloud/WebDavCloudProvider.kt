@@ -30,8 +30,10 @@ data class WebDavConfig(
  * - Enforces [CloudSecurityPolicy.requireAllowedDavUrl] (`davOk`): HTTPS is required by default,
  *   and HTTP is permitted **ONLY** for local LAN/loopback addresses (`localhost`, `127.*`, `10.*`,
  *   `192.168.*`, `172.16-31.*`, `*.local`).
- * - Global `network_security_config.xml` remains locked at `cleartextTrafficPermitted="false"`;
- *   no broad cleartext exception is opened.
+ * - Android's `network_security_config.xml` remains locked at `cleartextTrafficPermitted="false"`
+ *   globally, with a strictly scoped loopback-only exception (`localhost`, `127.0.0.1`).
+ * - Enforces same-origin (`scheme + host + port`) verification before attaching Basic Auth, and
+ *   refuses cross-origin or HTTPS->HTTP downgrade redirects so credentials never leak.
  * - Rejects `<!DOCTYPE` / `<!ENTITY` XML payloads and disables external entities (XXE defense).
  * - Rejects path traversal (`..`, `%2e`, `%2f`, `%5c`, backslashes) in both requests and responses.
  * - Never logs Basic Auth headers or passwords.
@@ -278,10 +280,32 @@ class WebDavCloudProvider(
 
     private suspend fun execute(request: CloudHttpRequest): CloudHttpResponse {
         CloudSecurityPolicy.requireAllowedDavUrl(request.url)
+        if (!CloudSecurityPolicy.isSameOrigin(validatedRootUrl, request.url)) {
+            throw SyncException("insecure_origin", "تم منع إرسال بيانات الدخول إلى نطاق مختلف عن خادم WebDAV المعتمد.")
+        }
         val mergedHeaders = request.headers.toMutableMap().apply {
             put("Authorization", authHeaderValue)
         }
-        return transport.execute(request.copy(headers = mergedHeaders))
+        val response = transport.execute(request.copy(headers = mergedHeaders))
+        if (response.statusCode in REDIRECT_STATUS_CODES) {
+            val location = response.headers.entries
+                .firstOrNull { it.key.equals("Location", ignoreCase = true) }
+                ?.value
+                ?.trim()
+                .orEmpty()
+            // Allow MKCOL 301 only when Location is absent or stays on the exact same origin.
+            val isSafeMkcolRedirect = request.method.equals("MKCOL", ignoreCase = true) &&
+                response.statusCode == 301 &&
+                (location.isEmpty() || location.startsWith("/") || CloudSecurityPolicy.isSameOrigin(validatedRootUrl, location))
+            if (!isSafeMkcolRedirect) {
+                throw SyncException(
+                    "redirect_blocked",
+                    "رفض الخادم إعادة التوجيه لحماية بيانات الدخول — استخدم رابط WebDAV النهائي مباشرةً.",
+                    response.statusCode,
+                )
+            }
+        }
+        return response
     }
 
     private fun parsePropfindList(
@@ -375,6 +399,7 @@ class WebDavCloudProvider(
 
     companion object {
         private const val DAV_NS = "DAV:"
+        private val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
         private val DTD_OR_ENTITY_RE = Regex("<!DOCTYPE|<!ENTITY", RegexOption.IGNORE_CASE)
         private val ENCODED_TRAVERSAL_RE = Regex("%2e|%2f|%5c", RegexOption.IGNORE_CASE)
         private const val PROPFIND_LIST_XML =

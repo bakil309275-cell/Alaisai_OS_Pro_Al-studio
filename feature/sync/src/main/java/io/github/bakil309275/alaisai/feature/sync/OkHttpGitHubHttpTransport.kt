@@ -1,15 +1,22 @@
 package io.github.bakil309275.alaisai.feature.sync
 
+import io.github.bakil309275.alaisai.core.network.SharedOkHttpPool
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.URI
-import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Production OkHttp implementation of [GitHubHttpTransport] locked strictly to `https://api.github.com`.
@@ -53,17 +60,30 @@ class OkHttpGitHubHttpTransport(
             else -> throw SyncException("bad_method", "طريقة HTTP غير مدعومة")
         }
 
-        client.newCall(reqBuilder.build()).execute().use { response ->
+        val call = client.newCall(reqBuilder.build())
+        val response = suspendCancellableCoroutine<Response> { cont ->
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (cont.isActive) cont.resume(response) else response.close()
+                }
+            })
+        }
+        response.use { resp ->
             val headersMap = buildMap {
-                for (i in 0 until response.headers.size) {
-                    put(response.headers.name(i), response.headers.value(i))
+                for (i in 0 until resp.headers.size) {
+                    put(resp.headers.name(i), resp.headers.value(i))
                 }
             }
-            val text = response.body?.byteStream()?.use { stream ->
+            val text = resp.body?.byteStream()?.use { stream ->
                 readBounded(stream, MAX_RESPONSE_BYTES).toString(Charsets.UTF_8)
             }.orEmpty()
             GitHubHttpResponse(
-                statusCode = response.code,
+                statusCode = resp.code,
                 headers = headersMap,
                 body = text,
             )
@@ -123,12 +143,10 @@ class OkHttpGitHubHttpTransport(
             return out.toByteArray()
         }
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
+        private fun defaultClient(): OkHttpClient = SharedOkHttpPool.newCleanBuilder(
+            connectTimeoutSeconds = 20L,
+            readTimeoutSeconds = 30L,
+            writeTimeoutSeconds = 30L,
+        ).build()
     }
 }

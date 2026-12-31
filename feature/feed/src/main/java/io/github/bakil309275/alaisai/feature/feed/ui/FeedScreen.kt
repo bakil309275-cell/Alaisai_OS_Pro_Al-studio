@@ -102,6 +102,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -187,15 +189,15 @@ fun FeedScreen(
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
-    var showComposeDialog by remember { mutableStateOf(false) }
+    var showComposeDialog by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openComposeTrigger) {
         if (openComposeTrigger > 0) {
             showComposeDialog = true
             onConsumeOpenCompose?.invoke()
         }
     }
-    var composeText by remember { mutableStateOf("") }
-    var composeLink by remember { mutableStateOf("") }
+    var composeText by rememberSaveable { mutableStateOf("") }
+    var composeLink by rememberSaveable { mutableStateOf("") }
     val composerJson = remember { Json { ignoreUnknownKeys = true } }
     val extPagesPrefs = remember(context) {
         context.getSharedPreferences("alaisai_external_pages", Context.MODE_PRIVATE)
@@ -209,21 +211,27 @@ fun FeedScreen(
         }
         mutableStateOf(parsed)
     }
-    var selectedDestinations by remember(scope) {
+    val destSetSaver = remember {
+        listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        )
+    }
+    var selectedDestinations by rememberSaveable(scope, stateSaver = destSetSaver) {
         mutableStateOf(setOf(scope.ifBlank { PostComposerParityHelper.KEY_PLATFORM }))
     }
     var showDestDropdown by remember { mutableStateOf(false) }
-    var showExternalPagesPanel by remember { mutableStateOf(false) }
-    var newPageType by remember { mutableStateOf("facebook") }
-    var newPageName by remember { mutableStateOf("") }
-    var newPageUrl by remember { mutableStateOf("") }
+    var showExternalPagesPanel by rememberSaveable { mutableStateOf(false) }
+    var newPageType by rememberSaveable { mutableStateOf("facebook") }
+    var newPageName by rememberSaveable { mutableStateOf("") }
+    var newPageUrl by rememberSaveable { mutableStateOf("") }
     var composerNotice by remember { mutableStateOf<String?>(null) }
     var publishedSummary by remember {
         mutableStateOf<Triple<List<String>, List<ExternalPageEntry>, String>?>(null)
     }
-    var reportTargetPostId by remember { mutableStateOf<Int?>(null) }
-    var reportReason by remember { mutableStateOf("") }
-    var commentDraft by remember { mutableStateOf("") }
+    var reportTargetPostId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var reportReason by rememberSaveable { mutableStateOf("") }
+    var commentDraft by rememberSaveable { mutableStateOf("") }
 
     fun persistExternalPages(next: List<ExternalPageEntry>) {
         externalPages = next

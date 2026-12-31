@@ -286,18 +286,31 @@ fun ExplorerWindowHost(
                 } else {
                     scope.launch {
                         try {
-                            val bytes: ByteArray = withContext(Dispatchers.IO) {
-                                when (entry.sourceKind) {
+                            val isText = ExplorerPathGuard.isTextFile(entry.name, entry.mimeType)
+                            val maxPreviewBytes = ExplorerPathGuard.MAX_PREVIEW_BYTES.toInt()
+                            val previewResult: ExplorerPreviewContent = withContext(Dispatchers.IO) {
+                                if (!isText) {
+                                    return@withContext ExplorerPreviewContent.Binary(
+                                        name = entry.name,
+                                        mimeType = entry.mimeType,
+                                        sizeBytes = entry.sizeBytes,
+                                    )
+                                }
+                                val (slice, truncated) = when (entry.sourceKind) {
                                     ExplorerRootKind.SYSTEM_VAULT -> {
                                         val rootCanonical = vaultDir.canonicalFile
                                         val file = File(rootCanonical, entry.path).canonicalFile
                                         if (!file.path.startsWith(rootCanonical.path + File.separator)) {
                                             throw SecurityException("مسار غير مسموح")
                                         }
-                                        file.readBytes()
+                                        file.inputStream().use { stream ->
+                                            SafeImageDecoder.readPrefixBytes(stream, maxPreviewBytes)
+                                        }
                                     }
                                     ExplorerRootKind.SAF_FOLDER -> {
-                                        safFileSystem?.readFile(entry.path) ?: ByteArray(0)
+                                        val all = safFileSystem?.readFile(entry.path) ?: ByteArray(0)
+                                        val cut = all.size > maxPreviewBytes
+                                        (if (cut) all.copyOf(maxPreviewBytes) else all) to cut
                                     }
                                     ExplorerRootKind.ADDON_FILES -> {
                                         val pkgId = entry.path.substringBefore('/')
@@ -312,26 +325,18 @@ fun ExplorerWindowHost(
                                         if (addonFile.isBinary) {
                                             throw SecurityException("ملف ثنائي — المعاينة النصية غير متاحة")
                                         }
-                                        addonFile.content.toByteArray(Charsets.UTF_8)
+                                        val all = addonFile.content.toByteArray(Charsets.UTF_8)
+                                        val cut = all.size > maxPreviewBytes
+                                        (if (cut) all.copyOf(maxPreviewBytes) else all) to cut
                                     }
                                 }
-                            }
-                            previewTitle = entry.name
-                            previewContent = if (ExplorerPathGuard.isTextFile(entry.name, entry.mimeType)) {
-                                val maxPreviewBytes = ExplorerPathGuard.MAX_PREVIEW_BYTES.toInt()
-                                val truncated = bytes.size > maxPreviewBytes
-                                val slice = if (truncated) bytes.copyOf(maxPreviewBytes) else bytes
                                 ExplorerPreviewContent.Text(
                                     text = String(slice, Charsets.UTF_8),
                                     truncated = truncated,
                                 )
-                            } else {
-                                ExplorerPreviewContent.Binary(
-                                    name = entry.name,
-                                    mimeType = entry.mimeType,
-                                    sizeBytes = entry.sizeBytes,
-                                )
                             }
+                            previewTitle = entry.name
+                            previewContent = previewResult
                         } catch (t: Throwable) {
                             errorMessage = t.message ?: "تعذّر فتح الملف"
                         }
@@ -373,9 +378,18 @@ fun ExplorerWindowHost(
                         val vaultFiles = vaultDir.walkTopDown().filter { it.isFile }.toList()
                         var vaultOk = 0
                         var vaultErr = 0
+                        val buf = ByteArray(8 * 1024)
                         for (f in vaultFiles) {
                             val hashed = runCatching {
-                                f.inputStream().use { LocalAddonPackageStore.sha256Hex(it.readBytes()) }
+                                val md = java.security.MessageDigest.getInstance("SHA-256")
+                                f.inputStream().use { stream ->
+                                    while (true) {
+                                        val read = stream.read(buf)
+                                        if (read <= 0) break
+                                        md.update(buf, 0, read)
+                                    }
+                                }
+                                md.digest()
                             }.isSuccess
                             if (hashed) vaultOk++ else vaultErr++
                         }
@@ -534,6 +548,9 @@ fun ChatWindowHost(
 @Composable
 fun WhatsNewDialog(
     onDismiss: () -> Unit,
+    updateCheckBusy: Boolean = false,
+    updateCheckStatus: String? = null,
+    onCheckForUpdates: (() -> Unit)? = null,
 ) {
     val g = LocalAlaisaiGlass.current
     val latest = remember { AppVersionInfo.latestEntry() }
@@ -595,6 +612,22 @@ fun WhatsNewDialog(
                         text = AppVersionInfo.VERSION_CONFLICT_NOTE,
                         style = MaterialTheme.typography.labelSmall,
                         color = g.muted,
+                    )
+                    if (!updateCheckStatus.isNullOrBlank()) {
+                        Text(
+                            text = updateCheckStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = g.accent,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (onCheckForUpdates != null) {
+                    AlaisaiPillButton(
+                        text = if (updateCheckBusy) tr("جارٍ فحص التحديثات...") else tr("فحص التحديثات الرسمية"),
+                        enabled = !updateCheckBusy,
+                        onClick = onCheckForUpdates,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 AlaisaiPillButton(

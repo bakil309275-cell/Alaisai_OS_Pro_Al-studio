@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,41 +119,42 @@ fun WalletScreen(
     val clipboard = LocalClipboardManager.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Secrets/card PINs intentionally kept in plain remember (never saved in Bundle/SavedState).
     var pin by remember { mutableStateOf("") }
-    var selectedPayMethodId by remember { mutableStateOf("") }
+    var selectedPayMethodId by rememberSaveable { mutableStateOf("") }
     var localCopiedHint by remember { mutableStateOf<String?>(null) }
-    var showCardCheckSection by remember { mutableStateOf(false) }
-    var showTransferSection by remember { mutableStateOf(false) }
-    var showGiftSection by remember { mutableStateOf(false) }
-    var showPayoutSection by remember { mutableStateOf(false) }
-    var showBulkSection by remember { mutableStateOf(false) }
-    var showAgentsSection by remember { mutableStateOf(false) }
-    var showLedgerSection by remember { mutableStateOf(false) }
-    var showAdsSection by remember { mutableStateOf(false) }
-    var showStoreSection by remember { mutableStateOf(false) }
+    var showCardCheckSection by rememberSaveable { mutableStateOf(false) }
+    var showTransferSection by rememberSaveable { mutableStateOf(false) }
+    var showGiftSection by rememberSaveable { mutableStateOf(false) }
+    var showPayoutSection by rememberSaveable { mutableStateOf(false) }
+    var showBulkSection by rememberSaveable { mutableStateOf(false) }
+    var showAgentsSection by rememberSaveable { mutableStateOf(false) }
+    var showLedgerSection by rememberSaveable { mutableStateOf(false) }
+    var showAdsSection by rememberSaveable { mutableStateOf(false) }
+    var showStoreSection by rememberSaveable { mutableStateOf(false) }
     var checkPinsText by remember { mutableStateOf("") }
-    var transferTo by remember { mutableStateOf("") }
-    var transferAmount by remember { mutableStateOf("") }
-    var giftTo by remember { mutableStateOf("") }
-    var selectedGiftId by remember { mutableStateOf("") }
-    var useFreeGift by remember { mutableStateOf(false) }
-    var bulkQtyInput by remember { mutableStateOf("10") }
-    var payoutAmt by remember { mutableStateOf("") }
-    var payoutMethod by remember { mutableStateOf("") }
-    var payoutAcct by remember { mutableStateOf("") }
-    var showAgentForm by remember { mutableStateOf(false) }
-    var agName by remember { mutableStateOf("") }
-    var agPhone by remember { mutableStateOf("") }
-    var agNote by remember { mutableStateOf("") }
+    var transferTo by rememberSaveable { mutableStateOf("") }
+    var transferAmount by rememberSaveable { mutableStateOf("") }
+    var giftTo by rememberSaveable { mutableStateOf("") }
+    var selectedGiftId by rememberSaveable { mutableStateOf("") }
+    var useFreeGift by rememberSaveable { mutableStateOf(false) }
+    var bulkQtyInput by rememberSaveable { mutableStateOf("10") }
+    var payoutAmt by rememberSaveable { mutableStateOf("") }
+    var payoutMethod by rememberSaveable { mutableStateOf("") }
+    var payoutAcct by rememberSaveable { mutableStateOf("") }
+    var showAgentForm by rememberSaveable { mutableStateOf(false) }
+    var agName by rememberSaveable { mutableStateOf("") }
+    var agPhone by rememberSaveable { mutableStateOf("") }
+    var agNote by rememberSaveable { mutableStateOf("") }
     val agLevelValues = remember { mutableStateMapOf<Int, String>() }
     var pendingAdPkg by remember { mutableStateOf<EcoAdPackageDto?>(null) }
-    var adBusiness by remember { mutableStateOf("") }
-    var adBody by remember { mutableStateOf("") }
-    var adRegion by remember { mutableStateOf("") }
+    var adBusiness by rememberSaveable { mutableStateOf("") }
+    var adBody by rememberSaveable { mutableStateOf("") }
+    var adRegion by rememberSaveable { mutableStateOf("") }
     var confirmSpend by remember { mutableStateOf<Triple<String, String, Pair<String, Double>>?>(null) }
     var activeRewardedAd by remember { mutableStateOf<EcoRewardedAdDto?>(null) }
     var pendingGiftAfterAd by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
-    var showMyPurchases by remember { mutableStateOf(false) }
+    var showMyPurchases by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 

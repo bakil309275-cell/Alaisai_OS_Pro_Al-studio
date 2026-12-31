@@ -1489,6 +1489,50 @@ private fun AccountTab(
                             )
                         }
                         HorizontalDivider(color = g.border)
+                        if (state.authProviders.google) {
+                            var showGoogleTokenBox by rememberSaveable { mutableStateOf(false) }
+                            var googleIdTokenInput by remember { mutableStateOf("") }
+                            AlaisaiPillButton(
+                                text = tr("الدخول عبر Google"),
+                                enabled = !state.authBusy,
+                                onClick = { showGoogleTokenBox = !showGoogleTokenBox },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (showGoogleTokenBox) {
+                                Text(
+                                    text = tr("أدخل رمز Google ID Token للتحقق الآمن عبر الخادم (POST v1/auth/google)."),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.muted,
+                                )
+                                AlaisaiFieldInput(
+                                    value = googleIdTokenInput,
+                                    onValueChange = { googleIdTokenInput = it },
+                                    placeholder = tr("Google ID Token"),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+                                AlaisaiPillButton(
+                                    text = if (state.authBusy) tr("جارٍ التحقق...") else tr("تأكيد الدخول عبر Google"),
+                                    enabled = !state.authBusy && googleIdTokenInput.trim().length >= 20,
+                                    onClick = {
+                                        val tok = googleIdTokenInput
+                                        googleIdTokenInput = ""
+                                        showGoogleTokenBox = false
+                                        viewModel.signInWithGoogle(tok)
+                                    },
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = tr("الدخول عبر Google غير مفعّل حالياً في إعدادات الخادم."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = g.muted,
+                            )
+                        }
+                        HorizontalDivider(color = g.border)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2876,25 +2920,48 @@ private fun PublicProfileDialog(
 
 private fun encodeSquareAvatarDataUrl(context: android.content.Context, uri: Uri): Pair<String, Bitmap>? {
     return runCatching {
-        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-        val src = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
-        val side = min(src.width, src.height)
-        val x = (src.width - side) / 2
-        val y = (src.height - side) / 2
-        val cropped = Bitmap.createBitmap(src, x, y, side, side)
-        val target = min(ProfileParityHelper.TARGET_AVATAR_PX, side)
-        val scaled = Bitmap.createScaledBitmap(cropped, target, target, true)
-        val qualities = listOf(82, 70, 55, 40, 30)
-        for (q in qualities) {
-            val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, q, out)
-            val bytes = out.toByteArray()
-            val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-            if (dataUrl.length <= ProfileParityHelper.TARGET_AVATAR_LIMIT_BYTES) {
-                return Pair(dataUrl, scaled)
+        val src = SafeImageDecoder.decodeSampledBitmapFromUri(
+            context = context,
+            uri = uri,
+            maxTargetPx = ProfileParityHelper.TARGET_AVATAR_PX,
+        ) ?: return null
+        var cropped: Bitmap? = null
+        var scaled: Bitmap? = null
+        try {
+            val side = min(src.width, src.height)
+            val x = (src.width - side) / 2
+            val y = (src.height - side) / 2
+            cropped = Bitmap.createBitmap(src, x, y, side, side)
+            val target = min(ProfileParityHelper.TARGET_AVATAR_PX, side)
+            scaled = if (cropped.width == target && cropped.height == target) {
+                cropped
+            } else {
+                Bitmap.createScaledBitmap(cropped, target, target, true)
+            }
+            val qualities = listOf(82, 70, 55, 40, 30)
+            for (q in qualities) {
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, q, out)
+                val bytes = out.toByteArray()
+                val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                if (dataUrl.length <= ProfileParityHelper.TARGET_AVATAR_LIMIT_BYTES) {
+                    val resultBitmap = scaled
+                    scaled = null // ownership transfers to caller
+                    return Pair(dataUrl, resultBitmap)
+                }
+            }
+            null
+        } finally {
+            if (scaled != null && scaled !== cropped && scaled !== src && !scaled.isRecycled) {
+                scaled.recycle()
+            }
+            if (cropped != null && cropped !== src && !cropped.isRecycled) {
+                cropped.recycle()
+            }
+            if (!src.isRecycled) {
+                src.recycle()
             }
         }
-        null
     }.getOrNull()
 }
 

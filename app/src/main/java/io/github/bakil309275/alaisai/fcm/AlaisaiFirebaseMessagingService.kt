@@ -1,18 +1,25 @@
 package io.github.bakil309275.alaisai.fcm
 
+import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.bakil309275.alaisai.MainActivity
+import io.github.bakil309275.alaisai.R
 import io.github.bakil309275.alaisai.core.network.fcm.FcmTokenRegistrar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -78,76 +85,96 @@ class AlaisaiFirebaseMessagingService : FirebaseMessagingService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
     override fun onNewToken(token: String) {
         super.onNewToken(token)
+        if (token.isBlank()) return
         serviceScope.launch {
-            fcmTokenRegistrar.registerToken(token)
+            try {
+                fcmTokenRegistrar.registerToken(token)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Token registration retries safely on next app launch/login.
+            }
         }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val data = message.data
-        val tag = data["tag"].orEmpty()
-        val type = tag.ifBlank { data["type"].orEmpty() }
-        val title = message.notification?.title ?: data["title"] ?: "العيسائي برو"
-        val body = message.notification?.body ?: data["body"].orEmpty()
+        runCatching {
+            val resolved = FcmNotificationPolicy.resolve(
+                notificationTitle = message.notification?.title,
+                notificationBody = message.notification?.body,
+                data = message.data,
+            )
+            val type = resolved.safeExtras["tag"].orEmpty()
+                .ifBlank { resolved.safeExtras["type"].orEmpty() }
 
-        val channelId = when {
-            tag == "xfer" || type == "transfer" || type == "wallet_transfer" -> FcmChannels.TRANSFERS
-            tag.startsWith("sub-") || type == "request_status" || type == "order_status" -> FcmChannels.REQUESTS
-            tag == "subreq" || type == "purchase" || type == "subscription" -> FcmChannels.PURCHASES
-            tag == "payout" || type == "withdrawal" || type == "withdraw" -> FcmChannels.WITHDRAWALS
-            tag == "agent" || type == "agency" || type == "agent_request" -> FcmChannels.AGENCY
-            tag == "alert" || type == "owner_alert" || type == "rate_limit" || type == "audit" -> {
+            if (resolved.isOwnerAlert) {
                 OwnerAlertBus.emit(
-                    OwnerActivityAlert(title = title, body = body, eventType = type),
-                )
-                FcmChannels.OWNER_ALERT
-            }
-            tag == "owner-approved" || tag == "device-approved" ||
-                type == "owner_approved" || type == "device_approved" -> {
-                DeviceApprovalBus.emit(
-                    DeviceApprovalEvent(
-                        title = title,
-                        body = body.ifBlank { "تم اعتماد جهازك من المالك، يمكنك الدخول الآن" },
-                        ownerReq = tag == "owner-approved" || type == "owner_approved",
+                    OwnerActivityAlert(
+                        title = resolved.title,
+                        body = resolved.body,
+                        eventType = type,
                     ),
                 )
-                FcmChannels.GENERAL
             }
-            else -> FcmChannels.GENERAL
-        }
-
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_FCM_TYPE, type)
-            if (tag == "owner-approved" || tag == "device-approved" ||
-                type == "owner_approved" || type == "device_approved"
-            ) {
-                putExtra(EXTRA_DEVICE_ACTION, ACTION_ENTER_VERIFIED_DEVICE)
+            if (resolved.isDeviceApproved) {
+                DeviceApprovalBus.emit(
+                    DeviceApprovalEvent(
+                        title = resolved.title,
+                        body = resolved.body.ifBlank { "تم اعتماد جهازك من المالك، يمكنك الدخول الآن" },
+                        ownerReq = resolved.isOwnerDeviceApproved,
+                    ),
+                )
             }
-            data.forEach { (k, v) -> putExtra("fcm_$k", v) }
+
+            if (!canPostNotifications(this)) return
+
+            val intent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_FCM_TYPE, type)
+                if (resolved.isDeviceApproved) {
+                    putExtra(EXTRA_DEVICE_ACTION, ACTION_ENTER_VERIFIED_DEVICE)
+                }
+                resolved.safeExtras.forEach { (k, v) -> putExtra("fcm_$k", v) }
+            }
+            val requestCode = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            val builder = NotificationCompat.Builder(this, resolved.channelId)
+                .setSmallIcon(R.drawable.ic_stat_alaisai)
+                .setContentTitle(resolved.title)
+                .setContentText(resolved.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(resolved.body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            if (resolved.isSensitive) {
+                val publicVersion = NotificationCompat.Builder(this, resolved.channelId)
+                    .setSmallIcon(R.drawable.ic_stat_alaisai)
+                    .setContentTitle(FcmNotificationPolicy.DEFAULT_TITLE)
+                    .setContentText(resolved.publicPlaceholderBody)
+                    .build()
+                builder
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(publicVersion)
+            }
+
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            manager.notify(requestCode, builder.build())
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            System.currentTimeMillis().toInt(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val notification = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.notify((System.currentTimeMillis() and 0x7FFFFFFF).toInt(), notification)
     }
 
     companion object {
@@ -155,6 +182,17 @@ class AlaisaiFirebaseMessagingService : FirebaseMessagingService() {
         const val EXTRA_DEVICE_ACTION = "alaisai_device_action"
         const val ACTION_ENTER_VERIFIED_DEVICE = "enter_verified_device"
         private const val DEVICE_APPROVED_NOTIF_ID = 233201
+        private const val SYNC_STATUS_NOTIF_ID = 233202
+
+        fun canPostNotifications(context: Context): Boolean =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
 
         /**
          * Posts a high-priority local notification when polling confirms the owner/trusted device
@@ -165,6 +203,7 @@ class AlaisaiFirebaseMessagingService : FirebaseMessagingService() {
             title: String,
             body: String,
         ) {
+            if (!canPostNotifications(context)) return
             runCatching {
                 val intent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -176,17 +215,56 @@ class AlaisaiFirebaseMessagingService : FirebaseMessagingService() {
                     intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
+                val publicVersion = NotificationCompat.Builder(context, FcmChannels.GENERAL)
+                    .setSmallIcon(R.drawable.ic_stat_alaisai)
+                    .setContentTitle(FcmNotificationPolicy.DEFAULT_TITLE)
+                    .setContentText(FcmNotificationPolicy.SENSITIVE_PUBLIC_TEXT)
+                    .build()
                 val notification = NotificationCompat.Builder(context, FcmChannels.GENERAL)
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setSmallIcon(R.drawable.ic_stat_alaisai)
                     .setContentTitle(title)
                     .setContentText(body)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(publicVersion)
                     .setAutoCancel(true)
                     .setContentIntent(pendingIntent)
                     .build()
                 val manager = context.getSystemService(NotificationManager::class.java) ?: return
                 manager.notify(DEVICE_APPROVED_NOTIF_ID, notification)
+            }
+        }
+
+        /**
+         * Posts a non-sensitive background sync status notification (e.g., remote update or conflict).
+         */
+        fun showSyncNoticeNotification(
+            context: Context,
+            body: String,
+        ) {
+            if (!canPostNotifications(context) || body.isBlank()) return
+            runCatching {
+                val intent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingIntent = PendingIntent.getActivity(
+                    context,
+                    SYNC_STATUS_NOTIF_ID,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notification = NotificationCompat.Builder(context, FcmChannels.GENERAL)
+                    .setSmallIcon(R.drawable.ic_stat_alaisai)
+                    .setContentTitle("مزامنة العيسائي برو")
+                    .setContentText(body.take(240))
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(240)))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent)
+                    .build()
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                manager.notify(SYNC_STATUS_NOTIF_ID, notification)
             }
         }
     }

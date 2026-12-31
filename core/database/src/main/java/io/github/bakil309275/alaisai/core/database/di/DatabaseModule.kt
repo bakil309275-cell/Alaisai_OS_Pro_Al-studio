@@ -23,49 +23,64 @@ import io.github.bakil309275.alaisai.core.database.dao.PostReactionDao
 import io.github.bakil309275.alaisai.core.database.dao.VaultDao
 import javax.inject.Singleton
 
-private object Migration2To3 : Migration(2, 3) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `vault_entries` (
-                `id` TEXT NOT NULL,
-                `ns` TEXT NOT NULL,
-                `entryKey` TEXT NOT NULL,
-                `displayName` TEXT NOT NULL,
-                `mimeType` TEXT NOT NULL,
-                `sizeBytes` INTEGER NOT NULL,
-                `sha256` TEXT NOT NULL,
-                `storageRelPath` TEXT NOT NULL,
-                `encryptedAtRest` INTEGER NOT NULL,
-                `updatedAt` INTEGER NOT NULL,
-                PRIMARY KEY(`id`)
+/**
+ * Verified Room database migrations for `alaisai_pro.db`.
+ *
+ * Note on historical schema history:
+ * - Only `v2 -> v3` ([MIGRATION_2_3]) is verifiable from the current repository source and entities.
+ * - No historical v1 SQL schema exists in this repository, so no synthetic `MIGRATION_1_2` is
+ *   fabricated here.
+ * - Destructive fallback (`fallbackToDestructiveMigration`) is intentionally disabled in
+ *   production so Room never silently drops user tables if an unverified legacy database file
+ *   is encountered.
+ */
+object AlaisaiDatabaseMigrations {
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `vault_entries` (
+                    `id` TEXT NOT NULL,
+                    `ns` TEXT NOT NULL,
+                    `entryKey` TEXT NOT NULL,
+                    `displayName` TEXT NOT NULL,
+                    `mimeType` TEXT NOT NULL,
+                    `sizeBytes` INTEGER NOT NULL,
+                    `sha256` TEXT NOT NULL,
+                    `storageRelPath` TEXT NOT NULL,
+                    `encryptedAtRest` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent(),
             )
-            """.trimIndent(),
-        )
-        db.execSQL(
-            "CREATE INDEX IF NOT EXISTS `index_vault_entries_ns` ON `vault_entries` (`ns`)",
-        )
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `addon_packages` (
-                `addonId` TEXT NOT NULL,
-                `name` TEXT NOT NULL,
-                `icon` TEXT NOT NULL,
-                `version` TEXT NOT NULL,
-                `description` TEXT NOT NULL,
-                `author` TEXT NOT NULL,
-                `source` TEXT NOT NULL,
-                `fileCount` INTEGER NOT NULL,
-                `totalChars` INTEGER NOT NULL,
-                `sha256` TEXT NOT NULL,
-                `storageDirRelPath` TEXT NOT NULL,
-                `installedAt` INTEGER NOT NULL,
-                `updatedAt` INTEGER NOT NULL,
-                PRIMARY KEY(`addonId`)
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_vault_entries_ns` ON `vault_entries` (`ns`)",
             )
-            """.trimIndent(),
-        )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `addon_packages` (
+                    `addonId` TEXT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `icon` TEXT NOT NULL,
+                    `version` TEXT NOT NULL,
+                    `description` TEXT NOT NULL,
+                    `author` TEXT NOT NULL,
+                    `source` TEXT NOT NULL,
+                    `fileCount` INTEGER NOT NULL,
+                    `totalChars` INTEGER NOT NULL,
+                    `sha256` TEXT NOT NULL,
+                    `storageDirRelPath` TEXT NOT NULL,
+                    `installedAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`addonId`)
+                )
+                """.trimIndent(),
+            )
+        }
     }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_2_3)
 }
 
 @Module
@@ -80,8 +95,7 @@ object DatabaseModule {
             AlaisaiDatabase::class.java,
             "alaisai_pro.db",
         )
-            .addMigrations(Migration2To3)
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            .addMigrations(*AlaisaiDatabaseMigrations.ALL)
             .build()
     }
 

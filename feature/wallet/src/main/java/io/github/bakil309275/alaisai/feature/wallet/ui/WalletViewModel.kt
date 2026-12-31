@@ -1,6 +1,7 @@
 package io.github.bakil309275.alaisai.feature.wallet.ui
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,12 +18,15 @@ import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class WalletUiState(
@@ -56,57 +60,86 @@ class WalletViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: WalletRepository,
     private val sessionStore: SecureSessionStore,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private fun loadEncryptedVault(): Pair<List<WalletVaultCardDto>, Boolean> {
-        // One-time migration from legacy plaintext SharedPreferences to Tink-encrypted SecureSessionStore.
-        val legacy = context.getSharedPreferences(LEGACY_VAULT_PREFS, Context.MODE_PRIVATE)
-        val legacyCardsRaw = legacy.getString("cards_json", null)
-        val hasLegacyAuto = legacy.contains("auto_charge")
-        if (!legacyCardsRaw.isNullOrBlank() || hasLegacyAuto) {
-            val currentSecure = sessionStore.getWalletVaultCardsJson()
-            if (currentSecure.isBlank() && !legacyCardsRaw.isNullOrBlank()) {
-                sessionStore.setWalletVaultCardsJson(legacyCardsRaw)
+    private suspend fun loadEncryptedVault(): Pair<List<WalletVaultCardDto>, Boolean> {
+        sessionStore.awaitHydrated()
+        return withContext(Dispatchers.IO) {
+            // One-time migration from legacy plaintext SharedPreferences to Tink-encrypted SecureSessionStore.
+            val legacy = context.getSharedPreferences(LEGACY_VAULT_PREFS, Context.MODE_PRIVATE)
+            val legacyCardsRaw = legacy.getString("cards_json", null)
+            val hasLegacyAuto = legacy.contains("auto_charge")
+            if (!legacyCardsRaw.isNullOrBlank() || hasLegacyAuto) {
+                var migratedCardsOk = true
+                var migratedAutoOk = true
+                val currentSecure = sessionStore.getWalletVaultCardsJson()
+                if (currentSecure.isBlank() && !legacyCardsRaw.isNullOrBlank()) {
+                    migratedCardsOk = sessionStore.setWalletVaultCardsJsonAndPersist(legacyCardsRaw)
+                }
+                if (hasLegacyAuto) {
+                    migratedAutoOk = sessionStore.setWalletAutoChargeAndPersist(
+                        legacy.getBoolean("auto_charge", false),
+                    )
+                }
+                // Only wipe legacy plaintext prefs AFTER encrypted persistence is confirmed.
+                if (migratedCardsOk && migratedAutoOk) {
+                    legacy.edit().clear().commit()
+                    runCatching { context.deleteSharedPreferences(LEGACY_VAULT_PREFS) }
+                }
             }
-            if (hasLegacyAuto) {
-                sessionStore.setWalletAutoCharge(legacy.getBoolean("auto_charge", false))
-            }
-            // Immediately wipe legacy plaintext card PINs from disk.
-            legacy.edit().clear().commit()
-            runCatching { context.deleteSharedPreferences(LEGACY_VAULT_PREFS) }
+            val cards = ChannelSettingsHelper.decodeVaultCards(sessionStore.getWalletVaultCardsJson())
+            val autoCharge = sessionStore.getWalletAutoCharge()
+            cards to autoCharge
         }
-        val cards = ChannelSettingsHelper.decodeVaultCards(sessionStore.getWalletVaultCardsJson())
-        val autoCharge = sessionStore.getWalletAutoCharge()
-        return cards to autoCharge
     }
 
     private fun saveVault(cards: List<WalletVaultCardDto>, autoCharge: Boolean = _uiState.value.autoChargeVault) {
         val capped = cards.take(ChannelSettingsHelper.MAX_VAULT_CARDS)
-        sessionStore.setWalletVaultCardsJson(ChannelSettingsHelper.encodeVaultCards(capped))
-        sessionStore.setWalletAutoCharge(autoCharge)
         _uiState.update { it.copy(vaultCards = capped, autoChargeVault = autoCharge) }
+        viewModelScope.launch {
+            val cardsSaved = sessionStore.setWalletVaultCardsJsonAndPersist(
+                ChannelSettingsHelper.encodeVaultCards(capped),
+            )
+            val autoSaved = sessionStore.setWalletAutoChargeAndPersist(autoCharge)
+            if (!cardsSaved || !autoSaved) {
+                _uiState.update {
+                    it.copy(error = "تم تحديث الخزنة في الذاكرة مؤقتاً — تعذّر الحفظ المشفّر على الجهاز حالياً.")
+                }
+            }
+        }
     }
 
     private val _uiState = MutableStateFlow(
-        loadEncryptedVault().let { (cards, autoCharge) ->
-            WalletUiState(
-                vaultCards = cards,
-                autoChargeVault = autoCharge,
-            )
-        },
+        WalletUiState(
+            agentFilterPath = savedStateHandle.get<ArrayList<String>>(KEY_AGENT_FILTER_PATH)?.toList().orEmpty(),
+            agentSearchQuery = savedStateHandle.get<String>(KEY_AGENT_SEARCH_QUERY).orEmpty(),
+        ),
     )
     val uiState: StateFlow<WalletUiState> = _uiState.asStateFlow()
 
     companion object {
         private const val LEGACY_VAULT_PREFS = "alaisai_wallet_vault"
+        private const val KEY_AGENT_FILTER_PATH = "wallet_agent_filter_path"
+        private const val KEY_AGENT_SEARCH_QUERY = "wallet_agent_search_query"
     }
 
     init {
-        refresh()
+        viewModelScope.launch {
+            val (cards, autoCharge) = loadEncryptedVault()
+            _uiState.update { it.copy(vaultCards = cards, autoChargeVault = autoCharge) }
+            refresh()
+        }
     }
 
+    private var refreshJob: Job? = null
+    private var walletRefreshJob: Job? = null
+    private var myAgentRefreshJob: Job? = null
+
     fun refresh() {
-        viewModelScope.launch {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            sessionStore.awaitHydrated()
             _uiState.update { it.copy(loading = true, error = null) }
             val cfgDeferred = async { repository.loadConfig() }
             val agentsDeferred = async { repository.loadAgents() }
@@ -139,6 +172,28 @@ class WalletViewModel @Inject constructor(
         }
     }
 
+    /** Refreshes only the user's wallet balance/owned items after a balance-changing action (1 request). */
+    fun refreshWalletOnly() {
+        if (walletRefreshJob?.isActive == true) return
+        walletRefreshJob = viewModelScope.launch {
+            sessionStore.awaitHydrated()
+            repository.loadMyWallet().onSuccess { me ->
+                _uiState.update { it.copy(wallet = me) }
+            }
+        }
+    }
+
+    /** Refreshes only the user's agent application status (1 request). */
+    fun refreshMyAgentOnly() {
+        if (myAgentRefreshJob?.isActive == true) return
+        myAgentRefreshJob = viewModelScope.launch {
+            sessionStore.awaitHydrated()
+            repository.loadMyAgentStatus().onSuccess { res ->
+                _uiState.update { it.copy(myAgent = res.agent) }
+            }
+        }
+    }
+
     fun redeem(pin: String) {
         if (pin.isBlank()) return
         viewModelScope.launch {
@@ -151,7 +206,7 @@ class WalletViewModel @Inject constructor(
                             message = "تم شحن ${res.amount}$ (${(res.amount * 100).toInt()} نقطة) — ${res.label}",
                         )
                     }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -197,7 +252,7 @@ class WalletViewModel @Inject constructor(
                             message = "تم تحويل ${res.amount}$ إلى ${res.to}",
                         )
                     }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -219,7 +274,7 @@ class WalletViewModel @Inject constructor(
             repository.requestPayout(amt, method, account)
                 .onSuccess {
                     _uiState.update { it.copy(busy = false, message = "تم إرسال طلب السحب للمالك") }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -269,7 +324,7 @@ class WalletViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(busy = false, message = "تم إرسال الهدية ($label) إلى #$toId 🎁")
                     }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -291,7 +346,7 @@ class WalletViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(busy = false, message = "تم إرسال طلب الوكالة للمالك وهو قيد المراجعة")
                     }
-                    refresh()
+                    refreshMyAgentOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -302,16 +357,19 @@ class WalletViewModel @Inject constructor(
     }
 
     fun pickAgentLevel(value: String) {
-        _uiState.update { it.copy(agentFilterPath = it.agentFilterPath + value) }
+        val next = _uiState.value.agentFilterPath + value
+        savedStateHandle[KEY_AGENT_FILTER_PATH] = ArrayList(next)
+        _uiState.update { it.copy(agentFilterPath = next) }
     }
 
     fun truncateAgentPath(toIndex: Int) {
-        _uiState.update {
-            it.copy(agentFilterPath = it.agentFilterPath.take(toIndex.coerceAtLeast(0)))
-        }
+        val next = _uiState.value.agentFilterPath.take(toIndex.coerceAtLeast(0))
+        savedStateHandle[KEY_AGENT_FILTER_PATH] = ArrayList(next)
+        _uiState.update { it.copy(agentFilterPath = next) }
     }
 
     fun setAgentSearchQuery(query: String) {
+        savedStateHandle[KEY_AGENT_SEARCH_QUERY] = query
         _uiState.update { it.copy(agentSearchQuery = query) }
     }
 
@@ -327,7 +385,7 @@ class WalletViewModel @Inject constructor(
                             message = WalletRepository.formatRewardOutcome(res),
                         )
                     }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -346,7 +404,7 @@ class WalletViewModel @Inject constructor(
             result.onSuccess { res ->
                 val msg = WalletRepository.formatRewardOutcome(res)
                 _uiState.update { it.copy(claimingRewardedAdId = null, message = msg) }
-                refresh()
+                refreshWalletOnly()
                 onDone(Result.success(msg))
             }.onFailure { err ->
                 val msg = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر استلام مكافأة الإعلان")
@@ -386,7 +444,7 @@ class WalletViewModel @Inject constructor(
                         "تم شراء «$itemName» بنجاح! الرصيد الجديد: ${res.bal}$ ✅"
                     }
                     _uiState.update { it.copy(spendingKey = null, message = successMsg) }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -489,7 +547,7 @@ class WalletViewModel @Inject constructor(
                             message = "✅ أُضيف ${res.amount}$ إلى محفظتك",
                         )
                     }
-                    refresh()
+                    refreshWalletOnly()
                 }
                 .onFailure { err ->
                     val formatted = AlaisaiErrorFormatter.formatThrowable(err, "تعذّر شحن الكرت")

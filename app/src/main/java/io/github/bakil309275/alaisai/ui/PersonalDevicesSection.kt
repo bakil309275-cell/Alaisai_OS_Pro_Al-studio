@@ -46,16 +46,15 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiFieldInput
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
+import io.github.bakil309275.alaisai.core.network.SharedOkHttpPool
 import io.github.bakil309275.alaisai.core.network.model.PersonalServerEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import io.github.bakil309275.alaisai.core.design.util.tr
 
 private const val PREF_PERSONAL_SERVERS = "owner_personal_devices"
@@ -98,22 +97,28 @@ private fun saveServers(context: Context, list: List<PersonalServerEntry>) {
         .apply()
 }
 
+private val sharedProbeClient by lazy {
+    SharedOkHttpPool.newCleanBuilder(
+        connectTimeoutSeconds = 7L,
+        readTimeoutSeconds = 7L,
+        writeTimeoutSeconds = 7L,
+    ).build()
+}
+
 private suspend fun probeServer(entry: PersonalServerEntry): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
         if (!validServerUrl(entry.url)) return@withContext false to "رابط غير صالح"
         val base = entry.url.trim().trimEnd('/')
-        val client = OkHttpClient.Builder()
-            .connectTimeout(7, TimeUnit.SECONDS)
-            .readTimeout(7, TimeUnit.SECONDS)
-            .build()
         val target = if (entry.role == "api") "$base/v1/health" else base
         val t0 = System.currentTimeMillis()
         runCatching {
             val req = Request.Builder().url(target).get().build()
-            client.newCall(req).execute().use { resp ->
+            sharedProbeClient.newCall(req).execute().use { resp ->
                 val ms = System.currentTimeMillis() - t0
                 if (entry.role == "api") {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.body?.byteStream()?.use { stream ->
+                        SharedOkHttpPool.readBoundedBytes(stream, 64 * 1024).toString(Charsets.UTF_8)
+                    }.orEmpty()
                     if (!resp.isSuccessful || !body.contains("\"ok\":true")) {
                         false to "ليس خادم العيسائي برو"
                     } else {

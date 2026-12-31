@@ -42,6 +42,10 @@ data class CompatSandboxBundle(
     val sha256Seal: String,
     val validated: Boolean,
     val allowExternalNetwork: Boolean = false,
+    val allowedExternalHosts: Set<String> = emptySet(),
+    val allowPrint: Boolean = false,
+    val allowShare: Boolean = false,
+    val allowVault: Boolean = false,
 ) {
     val storageNamespace: String
         get() = "addon:$addonId"

@@ -7,6 +7,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.min
@@ -94,6 +95,9 @@ data class AddonLockRecord(
     val hash: PasswordHashRecord? = null,
     val failedAttempts: Int = 0,
     val lockedUntilMs: Long = 0L,
+    val lockDurationMs: Long = 0L,
+    val lockedAtWallMs: Long = 0L,
+    val lockedAtElapsedMs: Long? = null,
     val updatedAtMs: Long = 0L,
 )
 
@@ -114,10 +118,12 @@ sealed class AddonPinVerifyOutcome {
  * - Profile JSON (`addon_profiles/<key>.json`) NEVER contains PINs or hashes.
  * - Lock JSON (`addon_locks/<key>.json`) NEVER stores plaintext PINs/passwords.
  * - Avatar and splash data URLs are strictly restricted to safe raster image MIME types and size caps.
+ * - Lockouts survive restarts and resist wall-clock rollback/forward tampering via optional [elapsedMs].
  */
 class AddonProfileLockStore(
     private val rootDir: File,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val elapsedMs: (() -> Long)? = null,
 ) {
     private val profilesDir: File = File(rootDir, "addon_profiles")
     private val locksDir: File = File(rootDir, "addon_locks")
@@ -216,9 +222,29 @@ class AddonProfileLockStore(
             .toSet()
     }
 
+    private fun remainingLockMs(rec: AddonLockRecord): Long {
+        if (rec.lockedUntilMs <= 0L) return 0L
+        val duration = rec.lockDurationMs.coerceAtLeast(0L)
+        val wallNow = nowMs()
+        val elapsedNow = elapsedMs?.invoke()
+        val savedElapsed = rec.lockedAtElapsedMs
+
+        // Same-boot monotonic check (immune to wall-clock forward or backward jumps).
+        if (elapsedNow != null && savedElapsed != null && duration > 0L && elapsedNow >= savedElapsed) {
+            val spent = elapsedNow - savedElapsed
+            return (duration - spent).coerceAtLeast(0L)
+        }
+        // After reboot or without monotonic source: if wall clock rolled back before lock start,
+        // enforce the full remaining lock duration instead of clearing it.
+        if (rec.lockedAtWallMs > 0L && duration > 0L && wallNow < rec.lockedAtWallMs) {
+            return duration
+        }
+        val wallRemaining = (rec.lockedUntilMs - wallNow).coerceAtLeast(0L)
+        return if (duration > 0L) min(wallRemaining, duration) else wallRemaining
+    }
+
     fun remainingLockSeconds(addonId: String): Long {
-        val rec = loadLockRecord(addonId)
-        val diff = rec.lockedUntilMs - nowMs()
+        val diff = remainingLockMs(loadLockRecord(addonId))
         return if (diff > 0L) ceil(diff / 1000.0).toLong() else 0L
     }
 
@@ -236,6 +262,9 @@ class AddonProfileLockStore(
             hash = hashed,
             failedAttempts = 0,
             lockedUntilMs = 0L,
+            lockDurationMs = 0L,
+            lockedAtWallMs = 0L,
+            lockedAtElapsedMs = null,
             updatedAtMs = nowMs(),
         )
         return if (writeAtomically(lockFile(addonId), json.encodeToString(rec))) {
@@ -252,33 +281,45 @@ class AddonProfileLockStore(
             return AddonPinVerifyOutcome.NotLocked
         }
         val now = nowMs()
-        if (rec.lockedUntilMs > now) {
-            val sec = ceil((rec.lockedUntilMs - now) / 1000.0).toLong()
+        val remMs = remainingLockMs(rec)
+        if (remMs > 0L) {
+            val sec = ceil(remMs / 1000.0).toLong()
             return AddonPinVerifyOutcome.LockedOut(sec)
         }
         val check = AlaisaiCryptoEngine.verifyAndCheckUpgrade(pin, hash)
         return if (check.matched) {
-            val reset = rec.copy(failedAttempts = 0, lockedUntilMs = 0L, updatedAtMs = now)
+            val reset = rec.copy(
+                failedAttempts = 0,
+                lockedUntilMs = 0L,
+                lockDurationMs = 0L,
+                lockedAtWallMs = 0L,
+                lockedAtElapsedMs = null,
+                updatedAtMs = now,
+            )
             writeAtomically(lockFile(addonId), json.encodeToString(reset))
             AddonPinVerifyOutcome.Unlocked
         } else {
             val nextFails = rec.failedAttempts + 1
-            val nextUntil = if (nextFails >= LOCKOUT_THRESHOLD) {
+            val lockDuration = if (nextFails >= LOCKOUT_THRESHOLD) {
                 val backoffSec = min(
                     LOCKOUT_BASE_SECONDS * 2.0.pow((nextFails - LOCKOUT_THRESHOLD).toDouble()).toLong(),
                     LOCKOUT_MAX_SECONDS,
                 )
-                now + backoffSec * 1000L
+                backoffSec * 1000L
             } else {
                 0L
             }
+            val nextUntil = if (lockDuration > 0L) now + lockDuration else 0L
             val updated = rec.copy(
                 failedAttempts = nextFails,
                 lockedUntilMs = nextUntil,
+                lockDurationMs = lockDuration,
+                lockedAtWallMs = if (lockDuration > 0L) now else 0L,
+                lockedAtElapsedMs = if (lockDuration > 0L) elapsedMs?.invoke() else null,
                 updatedAtMs = now,
             )
             writeAtomically(lockFile(addonId), json.encodeToString(updated))
-            val remSec = if (nextUntil > now) ceil((nextUntil - now) / 1000.0).toLong() else 0L
+            val remSec = if (lockDuration > 0L) ceil(lockDuration / 1000.0).toLong() else 0L
             AddonPinVerifyOutcome.WrongPin(remainingLockSeconds = remSec, failedAttempts = nextFails)
         }
     }
@@ -328,20 +369,36 @@ class AddonProfileLockStore(
             "data:image/webp;base64,",
         )
 
+        private val PURE_SAFE_KEY_RE = Regex("^[a-zA-Z0-9_-]{2,64}$")
+
         fun sanitizeSafeKey(addonId: String): String {
             val trimmed = addonId.trim()
             if (trimmed.isEmpty()) return "addon_default"
-            val ascii = trimmed.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_')
-            return if (ascii.length >= 2 && !ascii.all { it == '_' }) {
-                ascii.take(64)
-            } else {
-                // Stable deterministic hash for Arabic/Unicode-only IDs so two distinct IDs never collide on "____".
-                var h = 1125899906842597L
-                for (ch in trimmed) {
-                    h = h * 31L + ch.code.toLong()
-                }
-                "addon_" + java.lang.Long.toHexString(h).lowercase(Locale.US)
+            // Preserve clean ASCII identifiers verbatim (keeps existing keys like "biz", "med", "lawyer").
+            if (PURE_SAFE_KEY_RE.matches(trimmed)) {
+                return trimmed
             }
+            // Any non-pure-ASCII, oversized, or punctuated ID receives a deterministic SHA-256 digest
+            // so distinct IDs like "my-app!", "my-app?", "a b", and "a_b" can never collide.
+            val digest = sha256Hex16(trimmed)
+            val prefix = trimmed.replace(Regex("[^a-zA-Z0-9_-]"), "_").trim('_').take(32)
+            return if (prefix.length >= 2 && !prefix.all { it == '_' }) {
+                "${prefix}_$digest"
+            } else {
+                "addon_$digest"
+            }
+        }
+
+        private fun sha256Hex16(input: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            val hex = CharArray(16)
+            val alphabet = "0123456789abcdef"
+            for (i in 0 until 8) {
+                val v = bytes[i].toInt() and 0xFF
+                hex[i * 2] = alphabet[v ushr 4]
+                hex[i * 2 + 1] = alphabet[v and 0x0F]
+            }
+            return String(hex)
         }
 
         fun validatePinInput(pin: String, confirmPin: String): String? {

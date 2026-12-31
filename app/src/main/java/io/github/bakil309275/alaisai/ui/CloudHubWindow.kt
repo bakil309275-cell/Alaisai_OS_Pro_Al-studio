@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,12 +103,21 @@ fun CloudHubWindow(
     onDownloadBrowserFile: (CloudStorageItem, Uri) -> Unit = { _, _ -> },
     onRenameBrowserEntry: (CloudStorageItem, String) -> Unit = { _, _ -> },
     onDeleteBrowserEntry: (CloudStorageItem) -> Unit = {},
+    googleDriveConnected: Boolean = false,
+    googleDriveClientId: String = "",
+    googleDriveBusy: Boolean = false,
+    googleDriveError: String? = null,
+    onConnectGoogleDrive: (String) -> String? = { null },
+    onOpenGoogleDriveBrowser: () -> Unit = {},
+    onDisconnectGoogleDrive: () -> Unit = {},
 ) {
     val g = LocalAlaisaiGlass.current
     val context = LocalContext.current
 
+    // Cloud key, encryption passphrase, and credentials strictly kept in plain remember.
     var keyInput by remember { mutableStateOf("") }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var gdriveClientIdInput by remember(googleDriveClientId) { mutableStateOf(googleDriveClientId) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var showCloudEncDialog by remember { mutableStateOf(false) }
     var cloudEncPassphrase by remember { mutableStateOf("") }
     val hubPrefs = remember(context) {
@@ -119,20 +129,20 @@ fun CloudHubWindow(
     var primaryStorageKey by remember {
         mutableStateOf(hubPrefs.getString("primary_storage_source", if (hasCloudKey) "alaisai_cloud" else "local") ?: "local")
     }
-    var showAllFilesDialog by remember { mutableStateOf(false) }
-    var allFilesQuery by remember { mutableStateOf("") }
-    var showDefaultWriteDialog by remember { mutableStateOf(false) }
-    var showPrimaryStorageDialog by remember { mutableStateOf(false) }
+    var showAllFilesDialog by rememberSaveable { mutableStateOf(false) }
+    var allFilesQuery by rememberSaveable { mutableStateOf("") }
+    var showDefaultWriteDialog by rememberSaveable { mutableStateOf(false) }
+    var showPrimaryStorageDialog by rememberSaveable { mutableStateOf(false) }
 
-    var srcName by remember { mutableStateOf("") }
-    var srcUrl by remember { mutableStateOf("") }
-    var srcNote by remember { mutableStateOf("") }
+    var srcName by rememberSaveable { mutableStateOf("") }
+    var srcUrl by rememberSaveable { mutableStateOf("") }
+    var srcNote by rememberSaveable { mutableStateOf("") }
     var srcUser by remember { mutableStateOf("") }
     var srcPass by remember { mutableStateOf("") }
-    var srcKindIdx by remember { mutableIntStateOf(0) } // 0 = link, 1 = webdav
+    var srcKindIdx by rememberSaveable { mutableIntStateOf(0) } // 0 = link, 1 = webdav
 
-    var showNewFolderDialog by remember { mutableStateOf(false) }
-    var newFolderName by remember { mutableStateOf("") }
+    var showNewFolderDialog by rememberSaveable { mutableStateOf(false) }
+    var newFolderName by rememberSaveable { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<CloudStorageItem?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<CloudStorageItem?>(null) }
@@ -487,6 +497,98 @@ fun CloudHubWindow(
                 }
 
                 item {
+                    AlaisaiPanel {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tr("🟢 Google Drive (OAuth 2.0 PKCE)"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = g.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (googleDriveConnected) {
+                                Text(
+                                    text = tr("متصل"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = g.success,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        if (!googleDriveError.isNullOrBlank()) {
+                            Text(
+                                text = googleDriveError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.danger,
+                            )
+                        }
+                        if (!googleDriveConnected) {
+                            Text(
+                                text = tr("يستخدم OAuth 2.0 + PKCE (S256) بصلاحية مجلد التطبيق فقط (drive.file) دون تخزين أي client_secret داخل التطبيق."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.muted,
+                            )
+                            AlaisaiFieldInput(
+                                value = gdriveClientIdInput,
+                                onValueChange = { gdriveClientIdInput = it },
+                                placeholder = tr("Google OAuth Client ID (*.apps.googleusercontent.com)"),
+                            )
+                            AlaisaiPillButton(
+                                text = if (googleDriveBusy) tr("جارٍ الربط...") else tr("تسجيل الدخول وربط Google Drive"),
+                                enabled = gdriveClientIdInput.isNotBlank() && !googleDriveBusy,
+                                onClick = {
+                                    val authUrl = onConnectGoogleDrive(gdriveClientIdInput)
+                                    if (!authUrl.isNullOrBlank() && SafeUrlHelper.isSafeHttpsUrl(authUrl)) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                                containerColor = g.accent,
+                                contentColor = g.accentInk,
+                                borderColor = g.accent,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                text = tr("تم حفظ الجلسة مشفّرةً محلياً مع تجديد تلقائي للرمز عند انتهائه."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = g.muted,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AlaisaiPillButton(
+                                    text = tr("تصفّح الملفات"),
+                                    enabled = !googleDriveBusy,
+                                    onClick = onOpenGoogleDriveBrowser,
+                                    containerColor = g.accent,
+                                    contentColor = g.accentInk,
+                                    borderColor = g.accent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                AlaisaiPillButton(
+                                    text = tr("فصل وإلغاء الربط"),
+                                    enabled = !googleDriveBusy,
+                                    onClick = onDisconnectGoogleDrive,
+                                    containerColor = g.dangerBtn.copy(alpha = 0.25f),
+                                    contentColor = g.danger,
+                                    borderColor = g.dangerBtn,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Text(
                         text = tr("مكتبة الروابط ومصادر WebDAV"),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -506,7 +608,7 @@ fun CloudHubWindow(
                     }
                 } else {
                     items(cloudSources, key = { it.id }) { src ->
-                        val isBrowsable = src.kind == "webdav" || src.kind == "saf_folder"
+                        val isBrowsable = src.kind == "webdav" || src.kind == "saf_folder" || src.kind == "gdrive"
                         AlaisaiPanel(
                             modifier = Modifier.clickable {
                                 if (isBrowsable) {
@@ -527,6 +629,7 @@ fun CloudHubWindow(
                                     when (src.kind) {
                                         "webdav" -> "☁️"
                                         "saf_folder" -> "📁"
+                                        "gdrive" -> "🟢"
                                         else -> "🔗"
                                     },
                                 )
@@ -682,8 +785,17 @@ fun CloudHubWindow(
                     AlaisaiFieldInput(
                         value = srcUrl,
                         onValueChange = { srcUrl = it },
-                        placeholder = if (srcKindIdx == 1) tr("https:// أو محلي http://192.168.x.x") else tr("الرابط (https://...)"),
+                        placeholder = if (srcKindIdx == 1) tr("https:// أو محلي http://127.0.0.1:8080") else tr("الرابط (https://...)"),
                     )
+                    if (srcKindIdx == 1 && srcUrl.trim().startsWith("http://", ignoreCase = true) &&
+                        !io.github.bakil309275.alaisai.feature.sync.cloud.CloudSecurityPolicy.isAndroidOsCleartextAllowed(srcUrl)
+                    ) {
+                        Text(
+                            text = tr("ملاحظة أمان: يسمح النظام بـ HTTP غير المشفّر لـ localhost و 127.0.0.1 فقط؛ لخوادم الشبكة المحلية استخدم HTTPS أو نفقاً محلياً."),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = g.warn,
+                        )
+                    }
                     if (srcKindIdx == 1) {
                         AlaisaiFieldInput(
                             value = srcUser,

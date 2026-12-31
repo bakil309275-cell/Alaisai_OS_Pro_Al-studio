@@ -6,15 +6,21 @@ import android.app.NotificationManager
 import android.os.Build
 import dagger.hilt.android.HiltAndroidApp
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
+import io.github.bakil309275.alaisai.fcm.AlaisaiFirebaseMessagingService
 import io.github.bakil309275.alaisai.fcm.FcmChannels
 import io.github.bakil309275.alaisai.feature.sync.EncryptedGitHubSyncEngine
 import io.github.bakil309275.alaisai.feature.sync.GitHubSyncConfig
 import io.github.bakil309275.alaisai.feature.sync.OkHttpGitHubHttpTransport
 import io.github.bakil309275.alaisai.feature.sync.SyncConfigHelper
-import io.github.bakil309275.alaisai.feature.sync.SyncException
+import io.github.bakil309275.alaisai.feature.sync.work.BackgroundSyncCoordinator
 import io.github.bakil309275.alaisai.feature.sync.work.SyncWorkExecutionResult
 import io.github.bakil309275.alaisai.feature.sync.work.SyncWorkExecutor
 import io.github.bakil309275.alaisai.feature.sync.work.SyncWorkerBridge
+import io.github.bakil309275.alaisai.update.NativeUpdateCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 
@@ -24,51 +30,66 @@ class AlaisaiApp : Application() {
     @Inject
     lateinit var sessionStore: SecureSessionStore
 
+    lateinit var updateCoordinator: NativeUpdateCoordinator
+        private set
+
+    @Volatile
+    var lastBootGuardRollbackNotice: String? = null
+        private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        updateCoordinator = NativeUpdateCoordinator(this)
+        val bootEvent = runCatching { updateCoordinator.onAppStart() }.getOrNull()
+        if (bootEvent != null) {
+            lastBootGuardRollbackNotice = "تم التراجع الآمن إلى النسخة الأساسية بعد تعثّر بدء تشغيل التحديث السابق."
+        }
+        appScope.launch {
+            sessionStore.preloadAsync()
+        }
         registerBackgroundSyncExecutor()
     }
 
     /**
      * Registers a zero-knowledge background check executor for [SyncBackgroundWorker].
-     * Never stores the encryption passphrase on disk; checks remote repo/branch availability
-     * and remote snapshot SHA cleanly using the hardware-encrypted GitHub PAT.
+     * Never stores the encryption passphrase on disk and never overwrites local data;
+     * detects remote SHA changes and conflicts via [BackgroundSyncCoordinator].
      */
     private fun registerBackgroundSyncExecutor() {
         val syncMetaFile = File(filesDir, "sync_state.json")
         SyncWorkerBridge.executor = object : SyncWorkExecutor {
             override suspend fun runSync(): SyncWorkExecutionResult {
-                val meta = SyncConfigHelper.loadSyncMeta(syncMetaFile)
-                if (!meta.autoSyncEnabled) {
-                    return SyncWorkExecutionResult.PermanentFailure("disabled")
-                }
+                sessionStore.awaitHydrated()
                 val pat = sessionStore.getGithubPat()?.takeIf { it.isNotBlank() }
-                    ?: return SyncWorkExecutionResult.PermanentFailure("locked")
                 val ownerRepo = SyncConfigHelper.parseOwnerRepo(sessionStore.getSyncRepo())
-                    ?: return SyncWorkExecutionResult.PermanentFailure("repo")
-                val config = GitHubSyncConfig(
-                    owner = ownerRepo.first,
-                    repo = ownerRepo.second,
-                    branch = sessionStore.getSyncBranch(),
-                    path = SyncConfigHelper.DEFAULT_SYNC_FILE_PATH,
-                    autoSync = true,
-                    lastSha = meta.lastSha,
-                    lastSyncMs = meta.lastSyncMs,
-                    lastFingerprint = meta.lastFingerprint,
+                val decision = BackgroundSyncCoordinator.runCheckAndPersist(
+                    syncMetaFile = syncMetaFile,
+                    hasCredentialsAndRepo = pat != null && ownerRepo != null,
+                    fetchRemoteSha = {
+                        val safePat = pat ?: return@runCheckAndPersist null
+                        val safeRepo = ownerRepo ?: return@runCheckAndPersist null
+                        val meta = SyncConfigHelper.loadSyncMeta(syncMetaFile)
+                        val config = GitHubSyncConfig(
+                            owner = safeRepo.first,
+                            repo = safeRepo.second,
+                            branch = sessionStore.getSyncBranch(),
+                            path = SyncConfigHelper.DEFAULT_SYNC_FILE_PATH,
+                            autoSync = true,
+                            lastSha = meta.lastSha,
+                            lastSyncMs = meta.lastSyncMs,
+                            lastFingerprint = meta.lastFingerprint,
+                        )
+                        val engine = EncryptedGitHubSyncEngine(OkHttpGitHubHttpTransport())
+                        engine.fetchRemoteFile(config, safePat)?.sha
+                    },
                 )
-                return try {
-                    val engine = EncryptedGitHubSyncEngine(OkHttpGitHubHttpTransport())
-                    engine.fetchRemoteFile(config, pat)
-                    SyncWorkExecutionResult.Success
-                } catch (e: SyncException) {
-                    when (e.code) {
-                        "offline", "rate", "http" -> SyncWorkExecutionResult.TransientFailure(e.code)
-                        else -> SyncWorkExecutionResult.PermanentFailure(e.code)
-                    }
-                } catch (_: Throwable) {
-                    SyncWorkExecutionResult.TransientFailure("offline")
+                decision.userNotice?.let { notice ->
+                    AlaisaiFirebaseMessagingService.showSyncNoticeNotification(this@AlaisaiApp, notice)
                 }
+                return decision.workResult
             }
         }
     }

@@ -3,6 +3,7 @@ package io.github.bakil309275.alaisai.feature.owner.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -65,6 +66,7 @@ import io.github.bakil309275.alaisai.core.network.model.OwnerAccessHelper
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -129,6 +131,7 @@ class OwnerViewModel @Inject constructor(
     private val remoteJsonClient: RemoteJsonClient,
     private val fcmTokenRegistrar: FcmTokenRegistrar,
     private val sessionStore: SecureSessionStore,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val draftPrefs by lazy {
@@ -195,28 +198,45 @@ class OwnerViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         OwnerUiState(
-            hasOwnerKey = !sessionStore.getOwnerKey().isNullOrBlank(),
+            hasOwnerKey = false,
+            guardView = savedStateHandle.get<String>(KEY_GUARD_VIEW) ?: "new",
+            guardCat = savedStateHandle.get<String>(KEY_GUARD_CAT).orEmpty(),
+            ledgerUidFilter = savedStateHandle.get<String>(KEY_LEDGER_UID_FILTER).orEmpty(),
             channelDraft = loadPersistedDraft(),
             dismissedAlertIds = loadDismissedAlertIds(),
         ),
     )
     val uiState: StateFlow<OwnerUiState> = _uiState.asStateFlow()
 
+    companion object {
+        private const val KEY_GUARD_VIEW = "owner_guard_view"
+        private const val KEY_GUARD_CAT = "owner_guard_cat"
+        private const val KEY_LEDGER_UID_FILTER = "owner_ledger_uid_filter"
+    }
+
     init {
-        if (_uiState.value.hasOwnerKey) {
-            refresh()
+        viewModelScope.launch {
+            sessionStore.awaitHydrated()
+            val hasKey = !sessionStore.getOwnerKey().isNullOrBlank()
+            _uiState.update { it.copy(hasOwnerKey = hasKey) }
+            if (hasKey) {
+                refresh()
+            }
         }
     }
 
     fun syncOwnerKeyFromStore() {
-        val hasKey = !sessionStore.getOwnerKey().isNullOrBlank()
-        val prev = _uiState.value.hasOwnerKey
-        if (hasKey != prev) {
-            if (hasKey) {
-                _uiState.update { it.copy(hasOwnerKey = true, error = null) }
-                refresh()
-            } else {
-                _uiState.update { OwnerUiState(hasOwnerKey = false) }
+        viewModelScope.launch {
+            sessionStore.awaitHydrated()
+            val hasKey = !sessionStore.getOwnerKey().isNullOrBlank()
+            val prev = _uiState.value.hasOwnerKey
+            if (hasKey != prev) {
+                if (hasKey) {
+                    _uiState.update { it.copy(hasOwnerKey = true, error = null) }
+                    refresh()
+                } else {
+                    _uiState.update { OwnerUiState(hasOwnerKey = false) }
+                }
             }
         }
     }
@@ -231,14 +251,14 @@ class OwnerViewModel @Inject constructor(
             _uiState.update { it.copy(loading = true, error = null, notice = null) }
             val verifyRes = runCatching { api.getAdminStats("Bearer $clean") }
             verifyRes.onSuccess { stats ->
-                sessionStore.setOwnerKey(clean)
+                val persisted = sessionStore.setOwnerKeyAndPersist(clean)
                 _uiState.update {
                     it.copy(
                         hasOwnerKey = true,
                         loading = false,
                         stats = stats,
-                        error = null,
-                        notice = "تم التحقق من صلاحيات المالك بنجاح ✅",
+                        error = if (persisted) null else "تم التحقق مؤقتاً لكن تعذّر الحفظ المشفّر لمفتاح المالك على الجهاز.",
+                        notice = if (persisted) "تم التحقق من صلاحيات المالك بنجاح ✅" else null,
                     )
                 }
                 launch {
@@ -264,8 +284,10 @@ class OwnerViewModel @Inject constructor(
     }
 
     fun clearOwnerKey() {
-        sessionStore.setOwnerKey(null)
-        _uiState.update { OwnerUiState(hasOwnerKey = false) }
+        viewModelScope.launch {
+            sessionStore.setOwnerKeyAndPersist(null)
+            _uiState.update { OwnerUiState(hasOwnerKey = false) }
+        }
     }
 
     fun clearNotice() {
@@ -294,10 +316,19 @@ class OwnerViewModel @Inject constructor(
         }
     }
 
+    private var refreshJob: Job? = null
+    private var guardRefreshJob: Job? = null
+    private var subReqRefreshJob: Job? = null
+    private var cardsRefreshJob: Job? = null
+    private var ledgerRefreshJob: Job? = null
+    private var payoutsRefreshJob: Job? = null
+    private var agentsRefreshJob: Job? = null
+
     fun refresh() {
         val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (refreshJob?.isActive == true) return
         val bearer = "Bearer $ownerKey"
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(loading = true, error = null) }
 
             val statsDef = async { runCatching { api.getAdminStats(bearer) } }
@@ -334,7 +365,7 @@ class OwnerViewModel @Inject constructor(
             val statsUnauthorized = statsErr is retrofit2.HttpException &&
                 OwnerAccessHelper.isOwnerUnauthorizedHttp(statsErr.code())
             if (statsUnauthorized) {
-                sessionStore.setOwnerKey(null)
+                sessionStore.setOwnerKeyAndPersist(null)
                 _uiState.update {
                     OwnerUiState(
                         hasOwnerKey = false,
@@ -394,9 +425,107 @@ class OwnerViewModel @Inject constructor(
         }
     }
 
+    /** Refreshes only the Guard moderation list matching current filter (1 request). */
+    fun refreshGuardOnly() {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (guardRefreshJob?.isActive == true) return
+        val bearer = "Bearer $ownerKey"
+        guardRefreshJob = viewModelScope.launch {
+            runCatching {
+                api.getAdminGuard(bearer, cat = _uiState.value.guardCat, view = _uiState.value.guardView)
+            }.onSuccess { res ->
+                _uiState.update { it.copy(guardItems = res.items) }
+            }
+        }
+    }
+
+    /** Refreshes only subscription requests (1 request). */
+    fun refreshSubRequestsOnly() {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (subReqRefreshJob?.isActive == true) return
+        val bearer = "Bearer $ownerKey"
+        subReqRefreshJob = viewModelScope.launch {
+            runCatching { api.getAdminSubRequests(bearer) }.onSuccess { res ->
+                _uiState.update { it.copy(subRequests = res.items) }
+            }
+        }
+    }
+
+    /** Refreshes only cards list and financial summary (2 requests). */
+    fun refreshCardsAndSummary() {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (cardsRefreshJob?.isActive == true) return
+        val bearer = "Bearer $ownerKey"
+        cardsRefreshJob = viewModelScope.launch {
+            val cardsDef = async { runCatching { ecoApi.getOwnerCards(bearer) } }
+            val summaryDef = async { runCatching { ecoApi.getOwnerSummary(bearer) } }
+            val cards = cardsDef.await().getOrNull()
+            val summary = summaryDef.await().getOrNull()
+            _uiState.update { state ->
+                state.copy(
+                    ownerCards = cards?.items ?: state.ownerCards,
+                    ecoSummary = summary ?: state.ecoSummary,
+                )
+            }
+        }
+    }
+
+    /** Refreshes only ledger entries and financial summary (2 requests). */
+    fun refreshLedgerAndSummary() {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (ledgerRefreshJob?.isActive == true) return
+        val bearer = "Bearer $ownerKey"
+        val ledgerUid = _uiState.value.ledgerUidFilter.trim().toIntOrNull()
+        ledgerRefreshJob = viewModelScope.launch {
+            val ledgerDef = async { runCatching { ecoApi.getOwnerLedger(bearer, uid = ledgerUid) } }
+            val summaryDef = async { runCatching { ecoApi.getOwnerSummary(bearer) } }
+            val ledger = ledgerDef.await().getOrNull()
+            val summary = summaryDef.await().getOrNull()
+            _uiState.update { state ->
+                state.copy(
+                    ownerLedger = ledger?.items ?: state.ownerLedger,
+                    ecoSummary = summary ?: state.ecoSummary,
+                )
+            }
+        }
+    }
+
+    /** Refreshes only pending payouts and financial summary (2 requests). */
+    fun refreshPayoutsAndSummary() {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (payoutsRefreshJob?.isActive == true) return
+        val bearer = "Bearer $ownerKey"
+        payoutsRefreshJob = viewModelScope.launch {
+            val payoutsDef = async { runCatching { ecoApi.getOwnerPayouts(bearer, status = "pending") } }
+            val summaryDef = async { runCatching { ecoApi.getOwnerSummary(bearer) } }
+            val payouts = payoutsDef.await().getOrNull()
+            val summary = summaryDef.await().getOrNull()
+            _uiState.update { state ->
+                state.copy(
+                    ownerPayouts = payouts?.items ?: state.ownerPayouts,
+                    ecoSummary = summary ?: state.ecoSummary,
+                )
+            }
+        }
+    }
+
+    /** Refreshes only the owner agents list (1 request). */
+    fun refreshAgentsOnly() {
+        val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
+        if (agentsRefreshJob?.isActive == true) return
+        val bearer = "Bearer $ownerKey"
+        agentsRefreshJob = viewModelScope.launch {
+            runCatching { ecoApi.getOwnerAgents(bearer) }.onSuccess { res ->
+                _uiState.update { it.copy(ownerAgents = res.items) }
+            }
+        }
+    }
+
     fun setGuardFilter(cat: String = _uiState.value.guardCat, view: String = _uiState.value.guardView) {
+        savedStateHandle[KEY_GUARD_CAT] = cat
+        savedStateHandle[KEY_GUARD_VIEW] = view
         _uiState.update { it.copy(guardCat = cat, guardView = view) }
-        refresh()
+        refreshGuardOnly()
     }
 
     fun actOnGuard(id: Int, action: String, days: Int = 7) {
@@ -406,7 +535,7 @@ class OwnerViewModel @Inject constructor(
                 api.actOnGuardItem("Bearer $ownerKey", id, GuardActionRequest(act = action, days = days))
             }.onSuccess {
                 _uiState.update { it.copy(notice = "تم تنفيذ الإجراء ($action) ✅") }
-                refresh()
+                refreshGuardOnly()
             }.onFailure {
                 _uiState.update { it.copy(error = "تعذّر تنفيذ إجراء الحارس") }
             }
@@ -441,7 +570,7 @@ class OwnerViewModel @Inject constructor(
                     error = if (ok == 0) msg else null,
                 )
             }
-            refresh()
+            refreshGuardOnly()
         }
     }
 
@@ -452,7 +581,7 @@ class OwnerViewModel @Inject constructor(
                 api.clearArchivedGuard("Bearer $ownerKey", GuardClearRequest(cat = _uiState.value.guardCat))
             }.onSuccess {
                 _uiState.update { it.copy(notice = "تم تفريغ المؤرشف ✅") }
-                refresh()
+                refreshGuardOnly()
             }.onFailure {
                 _uiState.update { it.copy(error = "تعذّر تفريغ المؤرشف") }
             }
@@ -504,7 +633,7 @@ class OwnerViewModel @Inject constructor(
                 )
             }.onSuccess {
                 _uiState.update { it.copy(notice = "تم تحديث الطلب #$id ✅") }
-                refresh()
+                refreshSubRequestsOnly()
             }.onFailure {
                 _uiState.update { it.copy(error = "تعذّر تحديث طلب الاشتراك #$id") }
             }
@@ -539,7 +668,7 @@ class OwnerViewModel @Inject constructor(
                     error = if (ok == 0) msg else null,
                 )
             }
-            refresh()
+            refreshSubRequestsOnly()
         }
     }
 
@@ -641,7 +770,7 @@ class OwnerViewModel @Inject constructor(
                         notice = "تم إنتاج ${res.cards.size} كرت — أرقامها تظهر الآن فقط، انسخها أو شاركها فوراً.",
                     )
                 }
-                refresh()
+                refreshCardsAndSummary()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر إنتاج دفعة الكروت") }
             }
@@ -667,7 +796,7 @@ class OwnerViewModel @Inject constructor(
                         notice = "تم إلغاء الكرت ($ref) نهائياً",
                     )
                 }
-                refresh()
+                refreshCardsAndSummary()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر إلغاء الكرت") }
             }
@@ -695,7 +824,7 @@ class OwnerViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(financeBusy = false, notice = "تمت تسوية المحفظة #$uid بمبلغ $amt$ ✅")
                 }
-                refresh()
+                refreshLedgerAndSummary()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر تنفيذ التسوية المالية") }
             }
@@ -720,7 +849,7 @@ class OwnerViewModel @Inject constructor(
                     "تم رفض طلب السحب #$payoutId وإعادة المبلغ لمستحقات المستخدم"
                 }
                 _uiState.update { it.copy(financeBusy = false, notice = msg) }
-                refresh()
+                refreshPayoutsAndSummary()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر تحديث طلب السحب #$payoutId") }
             }
@@ -1132,7 +1261,7 @@ class OwnerViewModel @Inject constructor(
             }.onSuccess {
                 _uiState.update { it.copy(financeBusy = false, notice = "تم حفظ بيانات الوكيل ✅") }
                 onDone()
-                refresh()
+                refreshAgentsOnly()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر حفظ بيانات الوكيل") }
             }
@@ -1159,7 +1288,7 @@ class OwnerViewModel @Inject constructor(
                     else -> "تم تحديث حالة الوكيل #$id"
                 }
                 _uiState.update { it.copy(financeBusy = false, notice = msg) }
-                refresh()
+                refreshAgentsOnly()
             }.onFailure {
                 _uiState.update { it.copy(financeBusy = false, error = "تعذّر تحديث حالة الوكيل #$id") }
             }
@@ -1170,6 +1299,7 @@ class OwnerViewModel @Inject constructor(
         val ownerKey = sessionStore.getOwnerKey()?.takeIf { it.isNotBlank() } ?: return
         val clean = rawUid.trim()
         val uid = clean.toIntOrNull()
+        savedStateHandle[KEY_LEDGER_UID_FILTER] = clean
         _uiState.update { it.copy(ledgerUidFilter = clean) }
         viewModelScope.launch {
             runCatching {
@@ -1212,7 +1342,7 @@ class OwnerViewModel @Inject constructor(
                 api.clearProcessedSubRequests("Bearer $ownerKey")
             }.onSuccess {
                 _uiState.update { it.copy(notice = "تم تنظيف طلبات الاشتراك المعالجة ✅") }
-                refresh()
+                refreshSubRequestsOnly()
             }.onFailure {
                 _uiState.update { it.copy(error = "تعذّر تنظيف الطلبات المعالجة") }
             }

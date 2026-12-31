@@ -30,7 +30,7 @@ class CompatAddonAssetHandler(
         bundle.files.associateBy { it.name }
 
     private val defaultHeaders: Map<String, String> =
-        CompatSecurityPolicy.responseHeaders(bundle.allowExternalNetwork)
+        CompatSecurityPolicy.responseHeaders(bundle.allowExternalNetwork, bundle.allowedExternalHosts)
 
     init {
         bundle.requireVerified()
@@ -89,13 +89,19 @@ class CompatAddonAssetHandler(
     }
 
     private fun injectSecurityBootstrap(rawHtml: String): String {
-        val cspMeta = if (CSP_MARKER in rawHtml) {
+        val uncommented = HTML_COMMENT_RE.replace(rawHtml, "")
+        val expectedCsp = CompatSecurityPolicy.buildCspHeader(
+            bundle.allowExternalNetwork,
+            bundle.allowedExternalHosts,
+        )
+        val hasExactCspMeta = hasExactSandboxCspMeta(uncommented, expectedCsp)
+        val cspMeta = if (hasExactCspMeta) {
             ""
         } else {
-            val cspValue = CompatSecurityPolicy.buildCspHeader(bundle.allowExternalNetwork)
-            """<meta data-alaisai-csp="$CSP_MARKER" http-equiv="Content-Security-Policy" content="$cspValue">"""
+            """<meta data-alaisai-csp="$CSP_MARKER" http-equiv="Content-Security-Policy" content="$expectedCsp">"""
         }
-        val bridgeShim = if (SHIM_MARKER in rawHtml) {
+        val hasShimScript = SHIM_TAG_RE.containsMatchIn(uncommented)
+        val bridgeShim = if (hasShimScript) {
             ""
         } else {
             CompatBridgeProtocol.buildClientShimJs()
@@ -183,9 +189,33 @@ class CompatAddonAssetHandler(
             bytes = body.toByteArray(Charsets.UTF_8),
         )
 
+    private fun hasExactSandboxCspMeta(uncommentedHtml: String, expectedCsp: String): Boolean {
+        for (match in META_TAG_RE.findAll(uncommentedHtml)) {
+            val tag = match.value
+            val marker = extractAttr(tag, "data-alaisai-csp") ?: continue
+            if (marker != CSP_MARKER) continue
+            val httpEquiv = extractAttr(tag, "http-equiv") ?: continue
+            if (!httpEquiv.equals("Content-Security-Policy", ignoreCase = true)) continue
+            val content = extractAttr(tag, "content") ?: continue
+            if (content == expectedCsp) return true
+        }
+        return false
+    }
+
+    private fun extractAttr(tag: String, attrName: String): String? {
+        val re = Regex("""\b${Regex.escape(attrName)}\s*=\s*(?:"([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
+        val m = re.find(tag) ?: return null
+        return m.groupValues[1].ifEmpty { m.groupValues[2] }
+    }
+
     companion object {
         private const val CSP_MARKER = "alaisai-sandbox-csp-v1"
-        private const val SHIM_MARKER = "window.Alaisai.__nativeSandbox"
+        private val HTML_COMMENT_RE = Regex("<!--.*?-->", setOf(RegexOption.DOT_MATCHES_ALL))
+        private val META_TAG_RE = Regex("<meta\\b[^>]*>", RegexOption.IGNORE_CASE)
+        private val SHIM_TAG_RE = Regex(
+            """<script\b[^>]*\bdata-alaisai-shim\s*=\s*(?:"${CompatBridgeProtocol.SHIM_ATTR_VALUE}"|'${CompatBridgeProtocol.SHIM_ATTR_VALUE}')[^>]*>""",
+            RegexOption.IGNORE_CASE,
+        )
         private val HEAD_OPEN_RE = Regex("<head\\b[^>]*>", RegexOption.IGNORE_CASE)
         private val HEAD_CLOSE_RE = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
         private val BODY_CLOSE_RE = Regex("</body\\s*>", RegexOption.IGNORE_CASE)

@@ -32,6 +32,10 @@ data class LocalSyncMeta(
     val lastFingerprint: String = "",
     val autoSyncEnabled: Boolean = false,
     val addonShas: Map<String, Map<String, String>> = emptyMap(),
+    val lastKnownRemoteSha: String = "",
+    val lastConflictAtMs: Long = 0L,
+    val lastBackgroundStatus: String = "",
+    val lastBackgroundCheckMs: Long = 0L,
 )
 
 /**

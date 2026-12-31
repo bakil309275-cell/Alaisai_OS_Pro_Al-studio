@@ -71,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -139,35 +140,36 @@ fun OwnerDashboardScreen(
     val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Owner key is strictly kept in plain remember (never persisted in SavedState/Bundle).
     var keyInput by remember { mutableStateOf("") }
-    var postText by remember { mutableStateOf("") }
-    var postLink by remember { mutableStateOf("") }
-    var postPin by remember { mutableStateOf(true) }
-    var showSearch by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedPkgId by remember { mutableStateOf("") }
-    var batchQty by remember { mutableStateOf("5") }
-    var showCardsList by remember { mutableStateOf(false) }
-    var adjUid by remember { mutableStateOf("") }
-    var adjAmt by remember { mutableStateOf("") }
-    var adjTarget by remember { mutableStateOf("bal") }
-    var adjNote by remember { mutableStateOf("") }
-    var rejectPayoutId by remember { mutableStateOf<Int?>(null) }
-    var rejectNote by remember { mutableStateOf("") }
-    var showAddAgentDialog by remember { mutableStateOf(false) }
-    var agentName by remember { mutableStateOf("") }
-    var agentPhone by remember { mutableStateOf("") }
-    var agentUid by remember { mutableStateOf("") }
-    var agentNote by remember { mutableStateOf("") }
-    var showEcoSearch by remember { mutableStateOf(false) }
-    var ecoSearchQuery by remember { mutableStateOf("") }
-    var ledgerUidInput by remember { mutableStateOf("") }
-    var showAdminUsers by remember { mutableStateOf(false) }
-    var showEcoLedger by remember { mutableStateOf(false) }
-    var showAllInbox by remember { mutableStateOf(false) }
-    var showPayoutsList by remember { mutableStateOf(false) }
-    var showAgentsList by remember { mutableStateOf(false) }
-    var testDevDid by remember { mutableStateOf("") }
+    var postText by rememberSaveable { mutableStateOf("") }
+    var postLink by rememberSaveable { mutableStateOf("") }
+    var postPin by rememberSaveable { mutableStateOf(true) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedPkgId by rememberSaveable { mutableStateOf("") }
+    var batchQty by rememberSaveable { mutableStateOf("5") }
+    var showCardsList by rememberSaveable { mutableStateOf(false) }
+    var adjUid by rememberSaveable { mutableStateOf("") }
+    var adjAmt by rememberSaveable { mutableStateOf("") }
+    var adjTarget by rememberSaveable { mutableStateOf("bal") }
+    var adjNote by rememberSaveable { mutableStateOf("") }
+    var rejectPayoutId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var rejectNote by rememberSaveable { mutableStateOf("") }
+    var showAddAgentDialog by rememberSaveable { mutableStateOf(false) }
+    var agentName by rememberSaveable { mutableStateOf("") }
+    var agentPhone by rememberSaveable { mutableStateOf("") }
+    var agentUid by rememberSaveable { mutableStateOf("") }
+    var agentNote by rememberSaveable { mutableStateOf("") }
+    var showEcoSearch by rememberSaveable { mutableStateOf(false) }
+    var ecoSearchQuery by rememberSaveable { mutableStateOf("") }
+    var ledgerUidInput by rememberSaveable { mutableStateOf("") }
+    var showAdminUsers by rememberSaveable { mutableStateOf(false) }
+    var showEcoLedger by rememberSaveable { mutableStateOf(false) }
+    var showAllInbox by rememberSaveable { mutableStateOf(false) }
+    var showPayoutsList by rememberSaveable { mutableStateOf(false) }
+    var showAgentsList by rememberSaveable { mutableStateOf(false) }
+    var testDevDid by rememberSaveable { mutableStateOf("") }
     var cfgCommission by remember(state.ecoConfig.commissionPct) { mutableStateOf(state.ecoConfig.commissionPct.toString()) }
     var cfgAddonCommission by remember(state.ecoConfig.addonCommissionPct) { mutableStateOf(state.ecoConfig.addonCommissionPct.toString()) }
     var cfgMinPayout by remember(state.ecoConfig.minPayout) { mutableStateOf(state.ecoConfig.minPayout.toInt().toString()) }
@@ -177,22 +179,23 @@ fun OwnerDashboardScreen(
     var showRewardedAdDialog by remember { mutableStateOf(false) }
     var editingGeoTarget by remember { mutableStateOf<EcoGeoTargetDto?>(null) }
     var showGeoTargetDialog by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableStateOf(OwnerSectionTab.OVERVIEW) }
-    var showPrintPreview by remember { mutableStateOf(false) }
-    var previewCols by remember { mutableIntStateOf(3) }
-    var showChannelAdvanced by remember { mutableStateOf(false) }
-    var editingPolicyId by remember { mutableStateOf<String?>(null) }
-    var showPlansDialog by remember { mutableStateOf(false) }
-    var showContactDialog by remember { mutableStateOf(false) }
-    var showRetainDialog by remember { mutableStateOf(false) }
-    var showPayMethodsDialog by remember { mutableStateOf(false) }
-    var showExtChannelsDialog by remember { mutableStateOf(false) }
-    var showAddChannelItemDialog by remember { mutableStateOf(false) }
-    var showSubRequestsList by remember { mutableStateOf(false) }
-    var showGuardList by remember { mutableStateOf(false) }
-    var showAlertsList by remember { mutableStateOf(false) }
-    var showReportsList by remember { mutableStateOf(false) }
-    var showBackupsList by remember { mutableStateOf(false) }
+    var selectedTabName by rememberSaveable { mutableStateOf(OwnerSectionTab.OVERVIEW.name) }
+    val selectedTab = runCatching { OwnerSectionTab.valueOf(selectedTabName) }.getOrDefault(OwnerSectionTab.OVERVIEW)
+    var showPrintPreview by rememberSaveable { mutableStateOf(false) }
+    var previewCols by rememberSaveable { mutableIntStateOf(3) }
+    var showChannelAdvanced by rememberSaveable { mutableStateOf(false) }
+    var editingPolicyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showPlansDialog by rememberSaveable { mutableStateOf(false) }
+    var showContactDialog by rememberSaveable { mutableStateOf(false) }
+    var showRetainDialog by rememberSaveable { mutableStateOf(false) }
+    var showPayMethodsDialog by rememberSaveable { mutableStateOf(false) }
+    var showExtChannelsDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddChannelItemDialog by rememberSaveable { mutableStateOf(false) }
+    var showSubRequestsList by rememberSaveable { mutableStateOf(false) }
+    var showGuardList by rememberSaveable { mutableStateOf(false) }
+    var showAlertsList by rememberSaveable { mutableStateOf(false) }
+    var showReportsList by rememberSaveable { mutableStateOf(false) }
+    var showBackupsList by rememberSaveable { mutableStateOf(false) }
     var selectedSubIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selectedGuardIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selectedAlertIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -438,7 +441,7 @@ fun OwnerDashboardScreen(
                         color = if (active) g.accent else g.panel2,
                         border = BorderStroke(1.dp, if (active) g.accent else g.border),
                         modifier = Modifier.clickable {
-                            selectedTab = tab
+                            selectedTabName = tab.name
                             if (tab == OwnerSectionTab.USERS && state.adminUsers.isEmpty()) {
                                 viewModel.loadAdminUsers()
                             } else if (tab == OwnerSectionTab.SECURITY_AUDIT && state.ownerBackups.isEmpty()) {
@@ -2638,53 +2641,53 @@ fun OwnerDashboardScreen(
                                         viewModel.clearSearch()
                                         when (sec.id) {
                                             OwnerSearchHelper.SEC_GUARD -> {
-                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                selectedTabName = OwnerSectionTab.INBOX_GUARD.name
                                                 showGuardList = true
                                             }
                                             OwnerSearchHelper.SEC_SUBS -> {
-                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                selectedTabName = OwnerSectionTab.INBOX_GUARD.name
                                                 showSubRequestsList = true
                                             }
                                             OwnerSearchHelper.SEC_CHANNEL -> {
-                                                selectedTab = OwnerSectionTab.AGENTS_CHANNEL
+                                                selectedTabName = OwnerSectionTab.AGENTS_CHANNEL.name
                                                 showChannelAdvanced = true
                                             }
                                             OwnerSearchHelper.SEC_USERS -> {
-                                                selectedTab = OwnerSectionTab.USERS
+                                                selectedTabName = OwnerSectionTab.USERS.name
                                                 showAdminUsers = true
                                                 viewModel.loadAdminUsers()
                                             }
                                             OwnerSearchHelper.SEC_REPORTS -> {
-                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                selectedTabName = OwnerSectionTab.INBOX_GUARD.name
                                                 showReportsList = true
                                             }
                                             OwnerSearchHelper.SEC_INBOX -> {
-                                                selectedTab = OwnerSectionTab.INBOX_GUARD
+                                                selectedTabName = OwnerSectionTab.INBOX_GUARD.name
                                                 showAllInbox = true
                                             }
                                             OwnerSearchHelper.SEC_ADS -> {
-                                                selectedTab = OwnerSectionTab.ADS_GEO
+                                                selectedTabName = OwnerSectionTab.ADS_GEO.name
                                                 editingRewardedAd = null
                                                 showRewardedAdDialog = true
                                             }
                                             OwnerSearchHelper.SEC_CARDS -> {
-                                                selectedTab = OwnerSectionTab.CARDS_FINANCE
+                                                selectedTabName = OwnerSectionTab.CARDS_FINANCE.name
                                                 showCardsList = true
                                             }
                                             OwnerSearchHelper.SEC_PAYOUTS -> {
-                                                selectedTab = OwnerSectionTab.CARDS_FINANCE
+                                                selectedTabName = OwnerSectionTab.CARDS_FINANCE.name
                                                 showPayoutsList = true
                                             }
                                             OwnerSearchHelper.SEC_AGENTS -> {
-                                                selectedTab = OwnerSectionTab.AGENTS_CHANNEL
+                                                selectedTabName = OwnerSectionTab.AGENTS_CHANNEL.name
                                                 showAgentsList = true
                                             }
                                             OwnerSearchHelper.SEC_ALERTS -> {
-                                                selectedTab = OwnerSectionTab.SECURITY_AUDIT
+                                                selectedTabName = OwnerSectionTab.SECURITY_AUDIT.name
                                                 showAlertsList = true
                                             }
                                             OwnerSearchHelper.SEC_BACKUPS -> {
-                                                selectedTab = OwnerSectionTab.SECURITY_AUDIT
+                                                selectedTabName = OwnerSectionTab.SECURITY_AUDIT.name
                                                 showBackupsList = true
                                                 viewModel.loadOwnerBackups()
                                             }

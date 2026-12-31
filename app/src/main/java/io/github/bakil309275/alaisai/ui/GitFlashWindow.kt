@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,9 +142,10 @@ fun GitFlashWindow(
     val cancelFlag = remember { AtomicBoolean(false) }
 
     val initialParsed = remember(state.syncRepo) { SyncConfigHelper.parseOwnerRepo(state.syncRepo) }
-    var ownerInput by remember(state.syncRepo) { mutableStateOf(initialParsed?.first.orEmpty()) }
-    var repoInput by remember(state.syncRepo) { mutableStateOf(initialParsed?.second.orEmpty()) }
-    var branchInput by remember(state.syncBranch) { mutableStateOf(state.syncBranch.ifBlank { "main" }) }
+    var ownerInput by rememberSaveable(state.syncRepo) { mutableStateOf(initialParsed?.first.orEmpty()) }
+    var repoInput by rememberSaveable(state.syncRepo) { mutableStateOf(initialParsed?.second.orEmpty()) }
+    var branchInput by rememberSaveable(state.syncBranch) { mutableStateOf(state.syncBranch.ifBlank { "main" }) }
+    // PAT intentionally kept in plain remember (never persisted in SavedState/Bundle).
     var tokenInput by remember { mutableStateOf("") }
     var connectedRef by remember { mutableStateOf<GitFlashRepoRef?>(null) }
 
@@ -153,15 +155,16 @@ fun GitFlashWindow(
         }
     }
 
-    var activeDest by remember { mutableStateOf(GitFlashDest.GITHUB) }
+    var activeDestName by rememberSaveable { mutableStateOf(GitFlashDest.GITHUB.name) }
+    val activeDest = runCatching { GitFlashDest.valueOf(activeDestName) }.getOrDefault(GitFlashDest.GITHUB)
     var destMenuExpanded by remember { mutableStateOf(false) }
-    var showAddonsSection by remember { mutableStateOf(false) }
+    var showAddonsSection by rememberSaveable { mutableStateOf(false) }
 
-    var rootPath by remember { mutableStateOf("") }
-    var chunkSize by remember { mutableIntStateOf(GitFlashEngine.DEFAULT_CONCURRENCY) }
-    var chunkInput by remember { mutableStateOf(GitFlashEngine.DEFAULT_CONCURRENCY.toString()) }
-    var stripRoot by remember { mutableStateOf(true) }
-    var uploadCommitMsg by remember { mutableStateOf("رفع عبر GitFlash") }
+    var rootPath by rememberSaveable { mutableStateOf("") }
+    var chunkSize by rememberSaveable { mutableIntStateOf(GitFlashEngine.DEFAULT_CONCURRENCY) }
+    var chunkInput by rememberSaveable { mutableStateOf(GitFlashEngine.DEFAULT_CONCURRENCY.toString()) }
+    var stripRoot by rememberSaveable { mutableStateOf(true) }
+    var uploadCommitMsg by rememberSaveable { mutableStateOf("رفع عبر GitFlash") }
 
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -175,9 +178,9 @@ fun GitFlashWindow(
 
     var blobs by remember { mutableStateOf<List<GitTreeBlobEntry>>(emptyList()) }
     var truncated by remember { mutableStateOf(false) }
-    var currentDir by remember { mutableStateOf("") }
-    var searchQuery by remember { mutableStateOf("") }
-    var showFlatTree by remember { mutableStateOf(false) }
+    var currentDir by rememberSaveable { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showFlatTree by rememberSaveable { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     // File editor / preview & CRUD dialog states
@@ -718,7 +721,7 @@ fun GitFlashWindow(
         when {
             searchQuery.isNotEmpty() -> searchQuery = ""
             currentDir.isNotEmpty() -> currentDir = GitFlashTreeHelper.parentDirectory(currentDir)
-            activeDest != GitFlashDest.GITHUB -> activeDest = GitFlashDest.GITHUB
+            activeDest != GitFlashDest.GITHUB -> activeDestName = GitFlashDest.GITHUB.name
         }
     }
 
@@ -785,7 +788,7 @@ fun GitFlashWindow(
                                 )
                             },
                             onClick = {
-                                activeDest = dest
+                                activeDestName = dest.name
                                 destMenuExpanded = false
                             },
                         )

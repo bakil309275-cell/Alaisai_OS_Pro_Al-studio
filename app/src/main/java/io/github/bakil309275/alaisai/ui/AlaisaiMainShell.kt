@@ -50,7 +50,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,15 +141,29 @@ fun AlaisaiMainShell(
     val context = LocalContext.current
     val glass = LocalAlaisaiGlass.current
 
-    val windowStack = remember { mutableStateListOf<ActiveWindow>() }
+    val windowStackSaver = remember {
+        listSaver<SnapshotStateList<ActiveWindow>, String>(
+            save = { stack -> stack.map { it.name } },
+            restore = { names ->
+                mutableStateListOf<ActiveWindow>().apply {
+                    names.forEach { raw ->
+                        runCatching { ActiveWindow.valueOf(raw) }.getOrNull()?.let(::add)
+                    }
+                }
+            },
+        )
+    }
+    val windowStack = rememberSaveable(saver = windowStackSaver) { mutableStateListOf<ActiveWindow>() }
     val currentWindow = windowStack.lastOrNull()
-    var communityTab by remember { mutableStateOf(CommunityTab.FEED) }
-    var searchQuery by remember { mutableStateOf("") }
+    var communityTabName by rememberSaveable { mutableStateOf(CommunityTab.FEED.name) }
+    val communityTab = runCatching { CommunityTab.valueOf(communityTabName) }.getOrDefault(CommunityTab.FEED)
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var clockText by remember { mutableStateOf(formatAlaisaiClock()) }
-    var showExitConfirm by remember { mutableStateOf(false) }
-    var showWhatsNew by remember { mutableStateOf(false) }
+    var showExitConfirm by rememberSaveable { mutableStateOf(false) }
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
     var inspectedAddon by remember { mutableStateOf<DesktopShortcutEntity?>(null) }
-    var activeAddon by remember { mutableStateOf<DesktopShortcutEntity?>(null) }
+    var activeAddonId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeAddon = activeAddonId?.let { id -> state.shortcuts.firstOrNull { it.id == id } }
     var activeOwnerAlert by remember { mutableStateOf<OwnerActivityAlert?>(null) }
     var activeDeviceApproval by remember { mutableStateOf<DeviceApprovalEvent?>(null) }
 
@@ -161,21 +178,21 @@ fun AlaisaiMainShell(
     }
 
     fun openAddonWindow(addon: DesktopShortcutEntity) {
-        activeAddon = addon
+        activeAddonId = addon.id
         openWindow(ActiveWindow.ADDON)
     }
 
     fun closeTopWindow() {
         if (windowStack.isNotEmpty()) {
             val popped = windowStack.removeAt(windowStack.lastIndex)
-            if (popped == ActiveWindow.ADDON) activeAddon = null
+            if (popped == ActiveWindow.ADDON) activeAddonId = null
         }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val isCompactPhone = LocalConfiguration.current.screenWidthDp <= 600
-    var communitySheetFraction by remember { mutableFloatStateOf(0.70f) }
-    var welcomeDismissedThisSession by remember { mutableStateOf(false) }
+    var communitySheetFraction by rememberSaveable { mutableFloatStateOf(0.70f) }
+    var welcomeDismissedThisSession by rememberSaveable { mutableStateOf(false) }
     val showWelcomeAddonsPopup = !prefs.welcomeAddonsDismissed &&
         !welcomeDismissedThisSession &&
         state.shortcuts.isEmpty() &&
@@ -214,7 +231,7 @@ fun AlaisaiMainShell(
     LaunchedEffect(enterVerifiedTrigger) {
         if (enterVerifiedTrigger > 0) {
             activeDeviceApproval = null
-            communityTab = CommunityTab.ME
+            communityTabName = CommunityTab.ME
             openWindow(ActiveWindow.COMMUNITY)
             viewModel.enterVerifiedChallenge()
             onConsumeEnterVerified()
@@ -272,7 +289,7 @@ fun AlaisaiMainShell(
             currentWindow == ActiveWindow.CHAT && state.activeDmFriend != null -> viewModel.closeDm()
             currentWindow == ActiveWindow.COMMUNITY && state.activeDmFriend != null -> viewModel.closeDm()
             currentWindow == ActiveWindow.COMMUNITY && communityTab != CommunityTab.FEED -> {
-                communityTab = CommunityTab.FEED
+                communityTabName = CommunityTab.FEED
             }
             windowStack.isNotEmpty() -> closeTopWindow()
             else -> showExitConfirm = true
@@ -387,7 +404,7 @@ fun AlaisaiMainShell(
                                 CommunityWindow(
                                     state = state,
                                     selectedTab = communityTab,
-                                    onSelectTab = { communityTab = it },
+                                    onSelectTab = { communityTabName = it.name },
                                     onOpenClaude = { openWindow(ActiveWindow.CLAUDE) },
                                     onOpenGitFlash = { openWindow(ActiveWindow.GITFLASH) },
                                     onRefresh = { viewModel.refreshAllOnline() },
@@ -488,6 +505,13 @@ fun AlaisaiMainShell(
                                     onDownloadBrowserFile = viewModel::downloadCloudBrowserFileToUri,
                                     onRenameBrowserEntry = viewModel::renameCloudBrowserEntry,
                                     onDeleteBrowserEntry = viewModel::deleteCloudBrowserEntry,
+                                    googleDriveConnected = state.googleDriveConnected,
+                                    googleDriveClientId = state.googleDriveClientId,
+                                    googleDriveBusy = state.googleDriveBusy,
+                                    googleDriveError = state.googleDriveError,
+                                    onConnectGoogleDrive = viewModel::startGoogleDriveConnect,
+                                    onOpenGoogleDriveBrowser = viewModel::openGoogleDriveBrowser,
+                                    onDisconnectGoogleDrive = viewModel::disconnectGoogleDrive,
                                 )
 
                                 ActiveWindow.EXPLORER -> ExplorerWindowHost(
@@ -558,7 +582,7 @@ fun AlaisaiMainShell(
                                         OfficialAddonHostWindow(
                                             addon = addon,
                                             onOpenCommunity = {
-                                                communityTab = CommunityTab.FEED
+                                                communityTabName = CommunityTab.FEED
                                                 openWindow(ActiveWindow.COMMUNITY)
                                             },
                                             onClose = { closeTopWindow() },
@@ -567,7 +591,7 @@ fun AlaisaiMainShell(
                                             onInspectAddon = { inspectedAddon = addon },
                                             onToast = viewModel::showMessage,
                                         )
-                                    } else {
+                                    } else if (activeAddonId == null) {
                                         LaunchedEffect(Unit) { closeTopWindow() }
                                     }
                                 }
@@ -686,7 +710,7 @@ fun AlaisaiMainShell(
                                 text = tr("مراجعة"),
                                 onClick = {
                                     activeOwnerAlert = null
-                                    communityTab = CommunityTab.OWNER
+                                    communityTabName = CommunityTab.OWNER
                                     viewModel.refreshOwnerStatus()
                                     openWindow(ActiveWindow.COMMUNITY)
                                 },
@@ -747,7 +771,7 @@ fun AlaisaiMainShell(
                                 text = tr("🚀 الدخول الآن"),
                                 onClick = {
                                     activeDeviceApproval = null
-                                    communityTab = CommunityTab.ME
+                                    communityTabName = CommunityTab.ME
                                     openWindow(ActiveWindow.COMMUNITY)
                                     viewModel.enterVerifiedChallenge()
                                 },
@@ -775,7 +799,42 @@ fun AlaisaiMainShell(
         }
 
         if (showWhatsNew) {
-            WhatsNewDialog(onDismiss = { showWhatsNew = false })
+            WhatsNewDialog(
+                onDismiss = { showWhatsNew = false },
+                updateCheckBusy = state.updateCheckBusy,
+                updateCheckStatus = state.updateCheckStatus,
+                onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) },
+            )
+        }
+
+        state.pendingUpdateOutcome?.let { updateOutcome ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = viewModel::dismissPendingUpdateConsent,
+                containerColor = glass.panel,
+                titleContentColor = glass.text,
+                textContentColor = glass.muted,
+                title = { Text(tr("يتوفر تحديث رسمي"), fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "${tr("الإصدار الجديد:")} ${updateOutcome.result.version}\n" +
+                            tr("لن يتم تنزيل أو تثبيت أي حزمة دون موافقتك. هل تريد فتح صفحة الإصدار الرسمي الموثّق للتحقق والتثبيت عبر نظام Android؟"),
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = viewModel::openVerifiedUpdateWithConsent,
+                    ) {
+                        Text(tr("فتح الإصدار"), color = glass.accent, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = viewModel::dismissPendingUpdateConsent,
+                    ) {
+                        Text(tr("لاحقاً"), color = glass.muted)
+                    }
+                },
+            )
         }
 
         if (showWelcomeAddonsPopup) {

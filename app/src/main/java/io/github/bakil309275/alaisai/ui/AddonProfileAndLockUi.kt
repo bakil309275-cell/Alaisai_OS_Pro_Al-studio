@@ -88,42 +88,66 @@ internal fun encodeAddonImageDataUrl(
     maxPx: Int,
     maxChars: Int,
 ): String? = runCatching {
-    val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-    val src = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
-    val prepared = if (squareCrop) {
-        val side = min(src.width, src.height)
-        val x = (src.width - side) / 2
-        val y = (src.height - side) / 2
-        val cropped = Bitmap.createBitmap(src, x, y, side, side)
-        val target = min(maxPx, side)
-        Bitmap.createScaledBitmap(cropped, target, target, true)
-    } else {
-        val largest = maxOf(src.width, src.height)
-        if (largest <= maxPx) src
-        else {
-            val scale = maxPx.toFloat() / largest.toFloat()
-            val w = (src.width * scale).roundToInt().coerceAtLeast(1)
-            val h = (src.height * scale).roundToInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(src, w, h, true)
+    val src = SafeImageDecoder.decodeSampledBitmapFromUri(
+        context = context,
+        uri = uri,
+        maxTargetPx = maxPx,
+    ) ?: return null
+    var cropped: Bitmap? = null
+    var prepared: Bitmap? = null
+    try {
+        prepared = if (squareCrop) {
+            val side = min(src.width, src.height)
+            val x = (src.width - side) / 2
+            val y = (src.height - side) / 2
+            cropped = Bitmap.createBitmap(src, x, y, side, side)
+            val target = min(maxPx, side)
+            if (cropped.width == target && cropped.height == target) cropped
+            else Bitmap.createScaledBitmap(cropped, target, target, true)
+        } else {
+            val largest = maxOf(src.width, src.height)
+            if (largest <= maxPx) src
+            else {
+                val scale = maxPx.toFloat() / largest.toFloat()
+                val w = (src.width * scale).roundToInt().coerceAtLeast(1)
+                val h = (src.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(src, w, h, true)
+            }
+        }
+        val qualities = listOf(84, 72, 60, 48, 36, 26)
+        for (q in qualities) {
+            val out = ByteArrayOutputStream()
+            prepared.compress(Bitmap.CompressFormat.JPEG, q, out)
+            val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            if (dataUrl.length <= maxChars) return dataUrl
+        }
+        null
+    } finally {
+        if (prepared != null && prepared !== cropped && prepared !== src && !prepared.isRecycled) {
+            prepared.recycle()
+        }
+        if (cropped != null && cropped !== src && !cropped.isRecycled) {
+            cropped.recycle()
+        }
+        if (!src.isRecycled) {
+            src.recycle()
         }
     }
-    val qualities = listOf(84, 72, 60, 48, 36, 26)
-    for (q in qualities) {
-        val out = ByteArrayOutputStream()
-        prepared.compress(Bitmap.CompressFormat.JPEG, q, out)
-        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-        if (dataUrl.length <= maxChars) return dataUrl
-    }
-    null
 }.getOrNull()
 
-internal fun decodeAddonDataUrlBitmap(dataUrl: String): Bitmap? {
+internal fun decodeAddonDataUrlBitmap(dataUrl: String, maxTargetPx: Int = 900): Bitmap? {
     if (dataUrl.isBlank() || !AddonProfileLockStore.isValidSplashDataUrl(dataUrl)) return null
     val comma = dataUrl.indexOf(',')
     if (comma <= 0 || comma >= dataUrl.length - 1) return null
     return runCatching {
         val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = SafeImageDecoder.computeInSampleSize(bounds.outWidth, bounds.outHeight, maxTargetPx)
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }.getOrNull()
 }
 

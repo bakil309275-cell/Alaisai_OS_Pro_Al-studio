@@ -42,7 +42,7 @@ import io.github.bakil309275.alaisai.core.database.entity.VaultEntryEntity
         AddonPackageMetaEntity::class,
     ],
     version = 3,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AlaisaiDatabase : RoomDatabase() {
     abstract fun postDao(): PostDao

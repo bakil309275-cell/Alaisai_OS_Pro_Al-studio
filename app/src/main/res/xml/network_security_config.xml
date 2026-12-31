@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Enforces HTTPS everywhere (cleartextTrafficPermitted="false") without fragile leaf-cert pinning
-    on auto-rotated Cloudflare Workers (`*.workers.dev`) or Vercel relay certificates.
-    Uses Android system trust anchors; add CA-level backup pins here if a dedicated custom domain
-    with controlled certificate rotation is adopted later.
+    Enforces HTTPS everywhere by default (cleartextTrafficPermitted="false") without fragile
+    leaf-cert pinning on auto-rotated Cloudflare Workers (`*.workers.dev`) or Vercel relays.
+
+    Strictly scoped loopback-only exception (`localhost`, `127.0.0.1`) allows local on-device
+    or tunneled (adb reverse / local proxy) WebDAV/server checks without opening cleartext HTTP
+    to the public internet or arbitrary hosts. Android's Network Security Config does not support
+    RFC-1918 CIDR ranges (`192.168.0.0/16`, `10.0.0.0/8`, `172.16.0.0/12`), so LAN WebDAV IPs
+    require HTTPS (reverse proxy / TLS / private VPN tunnel) on Android 9+.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
@@ -11,4 +15,8 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

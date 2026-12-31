@@ -84,6 +84,8 @@ object CompatSandboxWebViewFactory {
         onToast: (String) -> Unit,
         onBlockedNavigation: (String) -> Unit = {},
         onRendererCrashed: () -> Unit = {},
+        hostActionHandler: CompatHostActionHandler? = null,
+        vaultPort: CompatVaultPort? = null,
     ): CompatSandboxSession {
         // Refuse to construct a WebView for unvalidated, empty, unsafe, or tampered bundles.
         bundle.requireVerified()
@@ -92,6 +94,8 @@ object CompatSandboxWebViewFactory {
         val dispatcher = CompatBridgeDispatcher(
             bundle = bundle,
             kvStore = kvStore,
+            hostActionHandler = hostActionHandler,
+            vaultPort = vaultPort,
             onToast = onToast,
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -124,16 +128,17 @@ object CompatSandboxWebViewFactory {
                 view: WebView?,
                 request: WebResourceRequest?,
             ): WebResourceResponse? {
-                val uri: Uri = request?.url ?: return blockedResponse(bundle.allowExternalNetwork)
+                val uri: Uri = request?.url ?: return blockedResponse(bundle.allowExternalNetwork, bundle.allowedExternalHosts)
                 val rawUrl = uri.toString()
 
                 if (!CompatSecurityPolicy.isAllowedRequestUrl(
                         rawUrl = rawUrl,
                         expectedVirtualHost = bundle.virtualHost,
                         allowExternalNetwork = bundle.allowExternalNetwork,
+                        allowedExternalHosts = bundle.allowedExternalHosts,
                     )
                 ) {
-                    return blockedResponse(bundle.allowExternalNetwork)
+                    return blockedResponse(bundle.allowExternalNetwork, bundle.allowedExternalHosts)
                 }
 
                 val isVirtualOrigin = uri.scheme.equals("https", ignoreCase = true) &&
@@ -141,9 +146,10 @@ object CompatSandboxWebViewFactory {
                     uri.userInfo.isNullOrEmpty()
 
                 return if (isVirtualOrigin) {
-                    assetLoader.shouldInterceptRequest(uri) ?: blockedResponse(bundle.allowExternalNetwork)
+                    assetLoader.shouldInterceptRequest(uri)
+                        ?: blockedResponse(bundle.allowExternalNetwork, bundle.allowedExternalHosts)
                 } else {
-                    // Only reachable when bundle.allowExternalNetwork == true for HTTPS hosts.
+                    // Only reachable when bundle.allowExternalNetwork == true for allowlisted HTTPS hosts.
                     null
                 }
             }
@@ -285,13 +291,16 @@ object CompatSandboxWebViewFactory {
             ByteArrayInputStream(bytes),
         )
 
-    private fun blockedResponse(allowExternalNetwork: Boolean): WebResourceResponse =
+    private fun blockedResponse(
+        allowExternalNetwork: Boolean,
+        allowedExternalHosts: Set<String> = emptySet(),
+    ): WebResourceResponse =
         WebResourceResponse(
             "text/plain",
             "UTF-8",
             403,
             "Forbidden",
-            CompatSecurityPolicy.responseHeaders(allowExternalNetwork),
+            CompatSecurityPolicy.responseHeaders(allowExternalNetwork, allowedExternalHosts),
             ByteArrayInputStream(ByteArray(0)),
         )
 }

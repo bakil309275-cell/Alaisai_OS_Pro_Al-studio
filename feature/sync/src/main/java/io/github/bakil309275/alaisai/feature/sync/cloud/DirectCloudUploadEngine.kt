@@ -4,8 +4,9 @@ import io.github.bakil309275.alaisai.feature.sync.SyncException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
-import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -383,10 +384,19 @@ class DirectGoogleDriveClient(
                         }
                     }
                     val fileName = CloudSecurityPolicy.safeFileName(parts.last())
+                    if (entry.bytes.size.toLong() > MAX_SINGLE_FILE_BYTES) {
+                        throw SyncException("file_too_large", "الملف '$fileName' يتجاوز الحد الأقصى المسموح (${MAX_SINGLE_FILE_BYTES / (1024 * 1024)} م.ب).")
+                    }
                     uploadSingleFileWithRetry(token, currentParent, fileName, entry.bytes, entry.contentType)
                     batchSaved.add(cleanRel)
                     doneCount++
                     onProgress(doneCount, files.size, chunkNo, chunks.size)
+                } catch (e: CancellationException) {
+                    if (batchSaved.isNotEmpty()) {
+                        savedPaths.addAll(batchSaved)
+                        onBatchSaved(chunkNo, chunks.size, batchSaved)
+                    }
+                    throw e
                 } catch (e: Exception) {
                     if (batchSaved.isNotEmpty()) {
                         savedPaths.addAll(batchSaved)
@@ -445,12 +455,16 @@ class DirectGoogleDriveClient(
         val parents = parentFolderId?.takeIf { it.isNotBlank() }?.let { listOf(it) }
         val metaJson = json.encodeToString(DriveFileMeta(name = fileName, parents = parents))
 
-        val bodyStream = ByteArrayOutputStream()
-        bodyStream.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metaJson\r\n".toByteArray(Charsets.UTF_8))
-        bodyStream.write("--$boundary\r\nContent-Type: $contentType\r\n\r\n".toByteArray(Charsets.UTF_8))
-        bodyStream.write(bytes)
-        bodyStream.write("\r\n--$boundary--".toByteArray(Charsets.UTF_8))
-        val payload = bodyStream.toByteArray()
+        val part1 = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metaJson\r\n".toByteArray(Charsets.UTF_8)
+        val part2 = "--$boundary\r\nContent-Type: $contentType\r\n\r\n".toByteArray(Charsets.UTF_8)
+        val partEnd = "\r\n--$boundary--".toByteArray(Charsets.UTF_8)
+        val totalLen = part1.size.toLong() + part2.size.toLong() + bytes.size.toLong() + partEnd.size.toLong()
+        val writer: (OutputStream) -> Unit = { out ->
+            out.write(part1)
+            out.write(part2)
+            out.write(bytes)
+            out.write(partEnd)
+        }
 
         var lastErr: Exception? = null
         for (attempt in 1..maxRetries) {
@@ -458,7 +472,8 @@ class DirectGoogleDriveClient(
                 token = token,
                 url = "$DRIVE_UPLOAD_BASE/files?uploadType=multipart&fields=id,name,size",
                 method = "POST",
-                body = payload,
+                bodyWriter = writer,
+                bodyLength = totalLen,
                 contentType = "multipart/related; boundary=$boundary",
             )
             if (res.isSuccessful) return
@@ -483,6 +498,8 @@ class DirectGoogleDriveClient(
         url: String,
         method: String = "GET",
         body: ByteArray? = null,
+        bodyWriter: ((OutputStream) -> Unit)? = null,
+        bodyLength: Long? = null,
         contentType: String? = null,
     ): CloudHttpResponse {
         CloudSecurityPolicy.requireHttpsUrl(url)
@@ -492,6 +509,8 @@ class DirectGoogleDriveClient(
                 url = url,
                 headers = mapOf("Authorization" to "Bearer $token"),
                 body = body,
+                bodyWriter = bodyWriter,
+                bodyLength = bodyLength,
                 contentType = contentType,
             ),
         )
@@ -507,6 +526,7 @@ class DirectGoogleDriveClient(
     }
 
     companion object {
+        const val MAX_SINGLE_FILE_BYTES = 25L * 1024L * 1024L
         const val DRIVE_API_BASE = "https://www.googleapis.com/drive/v3"
         const val DRIVE_UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
         const val OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"

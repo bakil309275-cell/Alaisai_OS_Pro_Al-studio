@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import io.github.bakil309275.alaisai.fcm.AlaisaiFirebaseMessagingService
 import io.github.bakil309275.alaisai.ui.AlaisaiMainShell
 import io.github.bakil309275.alaisai.ui.AlaisaiSplashOverlay
 import io.github.bakil309275.alaisai.ui.GlobalPipOverlay
+import io.github.bakil309275.alaisai.ui.OAuthRedirectBus
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -62,18 +64,21 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* Handled gracefully */ }
 
+    private val launchStartedAtMs = System.currentTimeMillis()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
         syncFcmTokenSafely()
         consumeDeviceActionIntent(intent)
+        consumeOAuthRedirectIntent(intent)
 
         setContent {
             val prefs by preferencesDataStore.preferencesFlow
                 .collectAsStateWithLifecycle(initialValue = UserPreferences())
             val pipState by globalPipController.state.collectAsStateWithLifecycle()
-            var showSplash by remember { mutableStateOf(true) }
+            var showSplash by rememberSaveable { mutableStateOf(true) }
 
             LaunchedEffect(pipState.session, pipState.systemPipCandidate) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsSystemPip()) {
@@ -124,7 +129,17 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     if (showSplash && !isInSystemPip) {
-                        AlaisaiSplashOverlay(onFinished = { showSplash = false })
+                        AlaisaiSplashOverlay(
+                            onFinished = {
+                                showSplash = false
+                                runCatching {
+                                    (application as? AlaisaiApp)?.updateCoordinator?.markUiRenderedSafe(
+                                        elapsedSinceStartMs = System.currentTimeMillis() - launchStartedAtMs,
+                                        uiAnchorVisible = true,
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -135,6 +150,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeDeviceActionIntent(intent)
+        consumeOAuthRedirectIntent(intent)
+    }
+
+    private fun consumeOAuthRedirectIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme.equals("io.github.bakil309275.alaisai", ignoreCase = true) &&
+            data.path == "/oauth2redirect"
+        ) {
+            OAuthRedirectBus.emit(data.toString())
+            intent.data = null
+        }
     }
 
     private fun consumeDeviceActionIntent(intent: Intent?) {

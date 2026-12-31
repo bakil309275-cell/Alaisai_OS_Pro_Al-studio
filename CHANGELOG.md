@@ -3,6 +3,63 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
+## [2.33.2-native] — 2026-12-31 (الدفعة ج: ربط المحركات والوظائف وإصلاح خطأ CI)
+- **محرك التحديث الأصلي (`UpdateGuardStore.kt`, `NativeUpdateLifecycleService.kt`, `NativeUpdateCoordinator.kt`, `AlaisaiApp.kt`, `MainActivity.kt`, `AlaisaiWorkspaceViewModel.kt`, `ModuleHubWindows.kt`, `AlaisaiMainShell.kt`):**
+  - ربط فحص التحديث وحارس الإقلاع (`onAppStart` / `markUiRenderedSafe`) بدورة حياة التطبيق عبر `SharedOkHttpPool` مع قائمة نطاقات HTTPS موثوقة، ومنع الرجوع إلى إصدار أقدم، ومعالجة انقطاع الشبكة، وحوار موافقة صريحة قبل فتح متصفح النظام/مُثبِّت Android.
+- **Google Drive OAuth 2.0 PKCE والمتصفح (`GoogleDrivePkceAuth.kt`, `GoogleDriveCloudProvider.kt`, `SecureSessionStore.kt`, `OAuthRedirectBus.kt`, `AndroidManifest.xml`, `CloudHubWindow.kt`):**
+  - تنفيذ PKCE (`S256`) بدون أي `client_secret` داخل التطبيق، مع التحقق الزمني الثابت من `state` وحفظ الرموز مشفّرة وإلغاء الربط، وترقية `GoogleDriveCloudProvider` لدعم `BrowsableCloudProvider` ورفع الملفات الكبيرة بالتدفق (`>256 KB` وسقف `25 MB`).
+- **عقد `POST v1/auth/google` (`GoogleAuthContractHelper.kt`, `AlaisaiWorkspaceViewModel.kt`, `CommunityWindow.kt`):**
+  - تدقيق العقد مقابل `reference/Alaisai_OS_Pro_v2.33.2/tools/worker/worker.js` وربطه بواجهة الدخول مع عكس حالة `unavailable: true` بصدق. (ملاحظة موثّقة: `verifyGoogleToken` في الخادم المرجعي لا يتحقق صراحةً من `iss` أو JWKS محلياً.)
+- **مزامنة الخلفية (`SyncConfigHelper.kt`, `BackgroundSyncCoordinator.kt`, `AlaisaiApp.kt`):**
+  - فحص SHA البعيد واكتشاف التعارضات دون الكتابة فوق البيانات المحلية أو تخزين عبارة التشفير، مع حفظ الحالة غير السرية وإشعار تنبيه آمن.
+- **قدرات `CompatBridge` المحكومة بالصلاحيات (`CompatSandboxModels.kt`, `CompatBridge.kt`, `CompatSandboxWebViewFactory.kt`, `CompatAddonHost.kt`, `file_paths.xml`):**
+  - إضافة `allowPrint`/`allowShare`/`allowVault` مغلقة افتراضياً (`false`) مع التحقق من MIME/اسم الملف/الحجم وعزل الخزنة `addon:<id>` وحوارات تأكيد صريحة قبل الطباعة أو المشاركة عبر `FileProvider` (`compat_share/`).
+- **تحصين إشعارات `AlaisaiFirebaseMessagingService` (`FcmNotificationPolicy.kt`, `AlaisaiFirebaseMessagingService.kt`, `ic_stat_alaisai.xml`):**
+  - إلغاء `serviceScope` في `onDestroy()`، أيقونة أحادية اللون 24dp، فحص `POST_NOTIFICATIONS`، إخفاء المحتوى الحساس على شاشة القفل (`VISIBILITY_PRIVATE`)، قائمة سماح صارمة لبيانات `Intent`، وإعادة رمي `CancellationException`.
+- **الاختبارات وإصلاح CI (`UploadProgressStoreTest.kt`, `GoogleAuthContractHelperTest.kt`, `NativeUpdateLifecycleServiceTest.kt`, `GoogleDrivePkceAndProviderTest.kt`, `BackgroundSyncCoordinatorTest.kt`, `FcmNotificationPolicyTest.kt`, `CompatRuntimeSecurityTest.kt`, `android-ci.yml`):**
+  - إصلاح خطأ CI الظاهر في `UploadProgressStoreTest.kt:94,96` بتمرير `headers = emptyMap()` صراحةً.
+  - مواءمة `package` في `GoogleAuthContractHelperTest.kt` مع المسار وتقرير CI الدقيق.
+  - رفع حزم اختبار JVM المطابَقة 1:1 في `android-ci.yml` من `50` إلى **`55/55`** (**`318`** حالة `@Test`؛ `148` ملف رئيسي + `55` اختبار = **`203`** ملفات Kotlin).
+  - *ملاحظة صدق:* `BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK في بيئة التحليل؛ التحقق الفعلي مطلوب عبر GitHub Actions.
+
+## [2.33.2-native] — 2026-12-31 (الدفعة ب: الأمان والذاكرة والشبكة وتحسين الاستقرار)
+- **WebDAV والشبكة المحلية ومنع تسريب المصادقة (`network_security_config.xml`, `CloudHubModels.kt`, `WebDavCloudProvider.kt`, `CloudHubWindow.kt`):**
+  - إبقاء الحظر العام على HTTP غير المشفّر، وإضافة استثناء ضيق جداً لـ `localhost` و`127.0.0.1` فقط (`includeSubdomains="false"`) مع توضيح صريح في `CloudHubWindow` بأن عناوين الشبكة المحلية (`192.168.x.x`) تحتاج HTTPS على Android 9+.
+  - إضافة `CloudSecurityPolicy.isSameOrigin` و`isAndroidOsCleartextAllowed` ومنع إعادة التوجيه (`301/302/303/307/308`) وتسريب ترويسة `Authorization` إلى نطاق آخر أو بروتوكول غير مشفّر.
+- **منع استهلاك الذاكرة الزائد والتدفق (`SafeImageDecoder.kt`, `CommunityWindow.kt`, `AddonProfileAndLockUi.kt`, `GitFlashDocumentHelper.kt`, `ModuleHubWindows.kt`, `DirectCloudUploadEngine.kt`, `SafeZipExtractor.kt`):**
+  - تصغير الصور بمرحلتين (`inJustDecodeBounds` + `inSampleSize` + `try/finally recycle`) لمنع `OOM` عند اختيار صور كبيرة.
+  - استبدال قراءات `readBytes()` الكاملة بقراءات تدفقية محدودة في منتقي ملفات GitFlash، معاينة المستكشف وفحص `SHA-256`، وتدفق `bodyWriter`/`bodyLength` مع سقف `25 MB` في رفع Google Drive المباشر.
+  - تحصين `SafeZipExtractor` بحدود ذاكرة محمولة (`16 MB`/`48 MB`) وفحص نسبة الضغط (`>100x` فوق `1 MB`) وحذف الملفات الجزئية عند الإلغاء أو الخطأ.
+- **إعادة استخدام اتصالات الشبكة والتحديثات الجزئية (`SharedOkHttpPool.kt`, `NetworkModule.kt`, `RemoteJsonClient.kt`, `OkHttpCloudHttpTransport.kt`, `OkHttpGitHubHttpTransport.kt`, `PersonalDevicesSection.kt`, `WalletViewModel.kt`, `OwnerViewModel.kt`):**
+  - توحيد جميع مواقع `OkHttpClient.Builder()` الستة في `SharedOkHttpPool` مشترك مع تعطيل إعادة التوجيه التلقائي وحدود استجابة متدفقة (`16 MB`/`4 MB`) وإلغاء `call.cancel()` عند إلغاء الكوروتين.
+  - إضافة حراسة `Job?.isActive` واستبدال `refresh()` الشاملة بمساعدات جزئية موجّهة في `WalletViewModel` و`OwnerViewModel`.
+- **تشديد أمان الإضافات وصندوق العزل (`AddonProfileLockStore.kt`, `CompatBridge.kt`, `CompatAddonAssetHandler.kt`, `CompatSandboxModels.kt`, `CompatSecurityPolicy.kt`, `CompatSandboxWebViewFactory.kt`):**
+  - منع تصادم مفاتيح الإضافات بإضافة لاحقة `SHA-256` حتمية لأي معرّف يحتوي رموزاً أو أحرف غير ASCII أو يتجاوز 64 حرفاً، مع إبقاء المعرّفات النقية كما هي.
+  - تقوية القفل المؤقت ضد تقديم أو إرجاع ساعة النظام باستخدام مصدر وقت رتيب `elapsedMs` وحفظ مدة القفل بعد إعادة التشغيل.
+  - إزالة تعليقات HTML والتحقق الدقيق من وسوم CSP و`data-alaisai-shim`، وإضافة قائمة نطاقات `allowedExternalHosts` اختيارية دقيقة (افتراضياً فارغة) لكل من `connect-src` وطلبات الشبكة.
+- **الاختبارات وCI (`SafeImageDecoderTest.kt`, `CloudTransportHardeningTest.kt`, `ExplorerAndToolsTest.kt`, `AddonProfileLockStoreTest.kt`, `CompatRuntimeSecurityTest.kt`, `android-ci.yml`):**
+  - رفع حزم اختبار JVM المطابَقة 1:1 في `android-ci.yml` من `48` إلى **`50/50`** مع اختبارات للصور الكبيرة، حدود الملفات، تدفق الطلبات، انقطاع الشبكة، أخطاء المصادقة، إلغاء النقل، الأرشيفات غير الآمنة، تصادم المفاتيح، التلاعب بالساعة، وتزوير علامات CSP.
+  - *ملاحظة صدق:* `BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK في بيئة التحليل؛ التحقق الفعلي مطلوب عبر GitHub Actions.
+
+## [2.33.2-native] — 2026-12-31 (الدفعة أ: الاستقرار وحماية البيانات وجاهزية الإصدار)
+- **تأمين `SecureSessionStore` (`SessionStoreEngine.kt`, `SecureSessionStore.kt`, `SessionStoreEngineTest.kt`):**
+  - استبدال الكتابات غير المنتظرة بطابور كتابة متسلسل بـ `Mutex` مع الاحتفاظ بالكتابة المعلّقة وإعادة المحاولة عند فشل القرص.
+  - إزالة `runBlocking` عن الخيط الرئيسي مع تحميل مسبق غير حاجب (`preloadAsync()` / `awaitHydrated()`) واستدعاءات `*AndPersist` الحتمية للبيانات الحساسة (التوكن، مفتاح المالك، مفاتيح السحابة، WebDAV، PAT).
+  - عزل تلف Keystore أو فشل فك التشفير لمفتاح واحد بحالة قفل غير تدميرية **دون مسح أي بيانات مشفرة أو توكنات تلقائياً**، والحفاظ الكامل على معرّفات Tink/DataStore القديمة وAAD، وعدم مسح `alaisai_wallet_vault` القديم إلا بعد نجاح الترحيل المشفّر.
+  - إضافة **`SessionStoreEngineTest.kt`** (9 اختبارات JVM).
+- **تأمين قاعدة بيانات Room (`AlaisaiDatabase.kt`, `DatabaseModule.kt`, `core/database/build.gradle.kts`, `AlaisaiDatabaseMigrationTest.kt`):**
+  - تفعيل `exportSchema = true` وإعداد `ksp { arg("room.schemaLocation", "$projectDir/schemas") }`.
+  - إزالة `.fallbackToDestructiveMigration(dropAllTables = true)` من الإنتاج، واستخراج `AlaisaiDatabaseMigrations.MIGRATION_2_3` الموثّق فقط (دون اصطناع `MIGRATION_1_2` وهمي لغياب مخطط v1 التاريخي).
+  - إضافة **`AlaisaiDatabaseMigrationTest.kt`** (Robolectric SDK 35) لإثبات حفظ صفوف الجداول العشرة والفهرس ومطابقة مخطط Room وعمليات DAO الجديدة.
+- **حفظ حالة التطبيق (`rememberSaveable` = 133 / `SavedStateHandle` = 21):**
+  - استعادة شاشة البداية، مكدّس النوافذ، التبويبات، البحث، وحقول النماذج غير الحساسة عبر `MainActivity`, `AlaisaiMainShell`, `AlaisaiWorkspaceViewModel`, `WalletViewModel`, `WalletScreen`, `OwnerViewModel`, `OwnerDashboardScreen`, `AdminControlWindow`, `GitFlashWindow`, `CloudHubWindow`, و`FeedScreen` — مع **استبعاد جميع الأسرار** (كلمات المرور، التوكنات، PAT، مفتاح المالك/السحابة، عبارات التشفير، رموز PIN، وبيانات WebDAV) وإبقائها خارج الحالة المحفوظة.
+  - إصلاح `AlaisaiMainShell.kt` لتحديث `communityTabName = it.name` عند تبديل تبويب المجتمع.
+- **جاهزية الإصدار وCI (`app/proguard-rules.pro`, `android-ci.yml`, `native-apk.yml`):**
+  - تقوية قواعد R8/ProGuard لتغطية `kotlinx.serialization` عبر جميع وحدات `io.github.bakil309275.alaisai.**` + Room + Retrofit + Tink/protobuf-lite + `AlaisaiFirebaseMessagingService` + `@JavascriptInterface`.
+  - ضم `:core:database:testDebugUnitTest` و`:app:testDebugUnitTest` إلى `android-ci.yml` (`43 → 48` حزمة، مطابقة 1:1).
+  - تعديل `native-apk.yml` ليبني `assembleDebug assembleRelease` (غير موقّع للتحقق من R8) عند كل `push`، ويفشل صراحةً (`exit 1`) إذا طُلب `build_type == release` دون أسرار توقيع.
+  - *ملاحظة صدق:* `BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK في بيئة التحليل؛ التحقق الفعلي مطلوب عبر GitHub Actions.
+
 ## [2.33.2-native] — 2026-12-30 (الدفعات #4–#36)
 - **الدفعة #36 (نقل الملف الشخصي والقفل برمز والصورة الشخصية والترحيبية وباقي نواقص الإضافات وتعميمها على سائر الإضافات + إزالة واجهات «التوافق» ← 1,577 مفتاح ترجمة و127 دالة Retrofit و40 حزمة اختبار):**
   - **مخزن الملف الشخصي وقفل الإضافات الموحّد (`AddonProfileLockStore.kt`):** تخزين ذرّي معزول في `addon_profiles/` و`addon_locks/` دون أي أسرار داخل ملفات التعريف أو كلمات مرور نصية، مع تجزئة `PBKDF2-SHA256` (`150,000` دورة) وحظر مؤقت تصاعدي بعد 5 محاولات خاطئة (`30ث * 2^(n-5)` بحد أقصى ساعة مطابقة لـ `admin.js`)، والتحقق الصارم من صور الشعار والترحيب (`data:image/*;base64,` بحدود الحجم الآمنة)، وتجنب تصادم أسماء الملفات العربية.

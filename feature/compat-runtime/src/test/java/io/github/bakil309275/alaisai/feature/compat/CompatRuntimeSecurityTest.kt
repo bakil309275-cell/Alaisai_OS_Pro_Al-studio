@@ -349,4 +349,162 @@ class CompatRuntimeSecurityTest {
         )
         assertEquals("kv-quota-exceeded", overflowBytes["error"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `forged CSP and shim markers inside comments or weakened meta still get real sandbox bootstrap`() {
+        val evilHtml = """
+            <!doctype html>
+            <html>
+              <head>
+                <!-- alaisai-sandbox-csp-v1 window.Alaisai.__nativeSandbox data-alaisai-shim="alaisai-sandbox-shim-v1" -->
+                <meta data-alaisai-csp="alaisai-sandbox-csp-v1" http-equiv="Content-Security-Policy" content="default-src *">
+              </head>
+              <body><p>untrusted</p></body>
+            </html>
+        """.trimIndent()
+        val files = listOf(
+            CompatSandboxFile("manifest.json", """{"id":"spoof","name":"Spoof"}""", false),
+            CompatSandboxFile("index.html", evilHtml, false),
+        )
+        val bundle = CompatSandboxBundle(
+            addonId = "spoof",
+            manifest = CompatSandboxManifest("spoof", "Spoof", "?", "1.0", emptyList(), emptyList()),
+            files = files,
+            sha256Seal = CompatSecurityPolicy.computeBundleSha256("spoof", files),
+            validated = true,
+        )
+        val served = String(CompatAddonAssetHandler(bundle).resolve("index.html").bytes, Charsets.UTF_8)
+        val expectedCsp = CompatSecurityPolicy.buildCspHeader(allowExternalNetwork = false)
+        assertTrue(
+            "Expected genuine sandbox CSP meta tag to be injected despite spoofed comment/weak meta",
+            served.contains("content=\"$expectedCsp\""),
+        )
+        assertTrue(
+            "Expected genuine tagged shim script to be injected despite spoofed comment",
+            served.contains("<script data-alaisai-shim=\"${CompatBridgeProtocol.SHIM_ATTR_VALUE}\">"),
+        )
+    }
+
+    @Test
+    fun `allowedExternalHosts restricts both CSP connect-src and request URL policy to exact HTTPS hosts`() {
+        val allowlist = setOf("API.EXAMPLE.COM", "*.wildcard.com", "https://bad-scheme.com", "cdn.example.org")
+        val normalized = CompatSecurityPolicy.normalizeAllowedHosts(allowlist)
+        assertEquals(listOf("api.example.com", "cdn.example.org"), normalized)
+
+        val csp = CompatSecurityPolicy.buildCspHeader(
+            allowExternalNetwork = true,
+            allowedExternalHosts = allowlist,
+        )
+        assertTrue(csp.contains("connect-src 'self' https://api.example.com https://cdn.example.org"))
+        assertFalse(csp.contains("https://wildcard.com"))
+        assertFalse(csp.contains("bad-scheme"))
+
+        val virtualHost = CompatSecurityPolicy.virtualHostForAddon("scoped-addon")
+        assertTrue(
+            CompatSecurityPolicy.isAllowedRequestUrl(
+                "https://api.example.com/v1/data",
+                virtualHost,
+                allowExternalNetwork = true,
+                allowedExternalHosts = allowlist,
+            ),
+        )
+        assertFalse(
+            CompatSecurityPolicy.isAllowedRequestUrl(
+                "https://other.example.com/v1/data",
+                virtualHost,
+                allowExternalNetwork = true,
+                allowedExternalHosts = allowlist,
+            ),
+        )
+        assertFalse(
+            CompatSecurityPolicy.isAllowedRequestUrl(
+                "http://api.example.com/v1/data",
+                virtualHost,
+                allowExternalNetwork = true,
+                allowedExternalHosts = allowlist,
+            ),
+        )
+        assertFalse(
+            CompatSecurityPolicy.isAllowedRequestUrl(
+                "https://api.example.com@evil.com/steal",
+                virtualHost,
+                allowExternalNetwork = true,
+                allowedExternalHosts = allowlist,
+            ),
+        )
+    }
+
+    @Test
+    fun `bridge enforces default-deny permissions validation and isolation for print share and vault`() = runTest {
+        val printed = mutableListOf<CompatPrintRequest>()
+        val shared = mutableListOf<CompatShareRequest>()
+        val vaultData = mutableMapOf<String, MutableMap<String, String>>()
+        val hostHandler = object : CompatHostActionHandler {
+            override fun requestPrint(request: CompatPrintRequest) {
+                printed.add(request)
+            }
+
+            override fun requestShare(request: CompatShareRequest) {
+                shared.add(request)
+            }
+        }
+        val vaultPort = object : CompatVaultPort {
+            override suspend fun listKeys(namespace: String): List<String> =
+                vaultData[namespace]?.keys?.sorted().orEmpty()
+
+            override suspend fun getText(namespace: String, key: String): String? =
+                vaultData[namespace]?.get(key)
+
+            override suspend fun putText(namespace: String, key: String, name: String, value: String): Boolean {
+                vaultData.getOrPut(namespace) { mutableMapOf() }[key] = value
+                return true
+            }
+
+            override suspend fun delete(namespace: String, key: String): Boolean =
+                vaultData[namespace]?.remove(key) != null
+        }
+
+        // Default bundle denies all three extended capabilities
+        val deniedBundle = buildValidBundle(addonId = "locked-addon")
+        val deniedBridge = CompatBridgeDispatcher(deniedBundle, FakeKvStore(), hostHandler, vaultPort) {}
+        assertEquals(
+            "permission-denied",
+            parseResponse(deniedBridge.handleMessage("""{"id":"p1","method":"print","content":"hi"}""", deniedBundle.virtualOrigin, true))["error"]!!.jsonPrimitive.content,
+        )
+        assertEquals(
+            "permission-denied",
+            parseResponse(deniedBridge.handleMessage("""{"id":"s1","method":"share","content":"hi"}""", deniedBundle.virtualOrigin, true))["error"]!!.jsonPrimitive.content,
+        )
+        assertEquals(
+            "permission-denied",
+            parseResponse(deniedBridge.handleMessage("""{"id":"v1","method":"vault","op":"list"}""", deniedBundle.virtualOrigin, true))["error"]!!.jsonPrimitive.content,
+        )
+
+        // Granted bundle validates inputs and isolates vault namespaces
+        val grantedA = buildValidBundle(addonId = "cap-alpha").copy(allowPrint = true, allowShare = true, allowVault = true)
+        val grantedB = buildValidBundle(addonId = "cap-beta").copy(allowVault = true)
+        val bridgeA = CompatBridgeDispatcher(grantedA, FakeKvStore(), hostHandler, vaultPort) {}
+        val bridgeB = CompatBridgeDispatcher(grantedB, FakeKvStore(), hostHandler, vaultPort) {}
+
+        assertTrue(parseResponse(bridgeA.handleMessage("""{"id":"p2","method":"print","title":"Invoice","content":"Total: 10"}""", grantedA.virtualOrigin, true))["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(1, printed.size)
+        assertEquals("Invoice", printed.first().title)
+
+        // Share rejects unsafe MIME type & oversized base64
+        assertEquals(
+            "unsupported-mime-type",
+            parseResponse(bridgeA.handleMessage("""{"id":"s2","method":"share","fileName":"x.apk","mimeType":"application/vnd.android.package-archive","base64":"AAAA"}""", grantedA.virtualOrigin, true))["error"]!!.jsonPrimitive.content,
+        )
+        assertTrue(parseResponse(bridgeA.handleMessage("""{"id":"s3","method":"share","title":"Note","content":"hello share"}""", grantedA.virtualOrigin, true))["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(1, shared.size)
+
+        // Vault writes strictly under addon:cap-alpha and stays invisible to addon:cap-beta
+        assertTrue(parseResponse(bridgeA.handleMessage("""{"id":"v2","method":"vault","op":"put","key":"note1","value":"secret-alpha"}""", grantedA.virtualOrigin, true))["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(
+            "secret-alpha",
+            parseResponse(bridgeA.handleMessage("""{"id":"v3","method":"vault","op":"get","key":"note1"}""", grantedA.virtualOrigin, true))["result"]!!.jsonPrimitive.content,
+        )
+        assertTrue(parseResponse(bridgeB.handleMessage("""{"id":"v4","method":"vault","op":"get","key":"note1"}""", grantedB.virtualOrigin, true))["result"] is JsonNull)
+        assertTrue(parseResponse(bridgeA.handleMessage("""{"id":"v5","method":"vault","op":"delete","key":"note1"}""", grantedA.virtualOrigin, true))["result"]!!.jsonPrimitive.boolean)
+    }
 }

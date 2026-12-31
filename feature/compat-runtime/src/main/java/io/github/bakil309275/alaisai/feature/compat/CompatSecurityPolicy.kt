@@ -61,11 +61,32 @@ object CompatSecurityPolicy {
         return "a-$digest.${CompatRuntimeContract.VIRTUAL_ORIGIN_HOST}"
     }
 
+    private val SAFE_HOST_RE = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$")
+
+    /**
+     * Normalizes an exact HTTPS host allowlist (rejects wildcards, schemes, paths, ports, and blanks).
+     */
+    fun normalizeAllowedHosts(rawHosts: Set<String>): List<String> =
+        rawHosts
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() && SAFE_HOST_RE.matches(it) }
+            .distinct()
+            .sorted()
+
     /**
      * Builds the strict Content Security Policy enforced on every HTML document served in the sandbox.
      */
-    fun buildCspHeader(allowExternalNetwork: Boolean = false): String {
-        val connectSrc = if (allowExternalNetwork) "'self' https:" else "'none'"
+    fun buildCspHeader(
+        allowExternalNetwork: Boolean = false,
+        allowedExternalHosts: Set<String> = emptySet(),
+    ): String {
+        val connectSrc = if (!allowExternalNetwork) {
+            "'none'"
+        } else {
+            val exactHosts = normalizeAllowedHosts(allowedExternalHosts)
+            if (exactHosts.isEmpty()) "'self' https:"
+            else "'self' " + exactHosts.joinToString(" ") { "https://$it" }
+        }
         return listOf(
             "default-src 'none'",
             "script-src 'self' 'unsafe-inline'",
@@ -84,8 +105,11 @@ object CompatSecurityPolicy {
     /**
      * Default HTTP hardening headers attached to every asset response.
      */
-    fun responseHeaders(allowExternalNetwork: Boolean = false): Map<String, String> = mapOf(
-        "Content-Security-Policy" to buildCspHeader(allowExternalNetwork),
+    fun responseHeaders(
+        allowExternalNetwork: Boolean = false,
+        allowedExternalHosts: Set<String> = emptySet(),
+    ): Map<String, String> = mapOf(
+        "Content-Security-Policy" to buildCspHeader(allowExternalNetwork, allowedExternalHosts),
         "X-Content-Type-Options" to "nosniff",
         "Referrer-Policy" to "no-referrer",
         "Cache-Control" to "no-store",
@@ -131,6 +155,7 @@ object CompatSecurityPolicy {
         rawUrl: String,
         expectedVirtualHost: String,
         allowExternalNetwork: Boolean = false,
+        allowedExternalHosts: Set<String> = emptySet(),
     ): Boolean {
         val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
@@ -143,7 +168,8 @@ object CompatSecurityPolicy {
             return true
         }
         if (allowExternalNetwork && scheme == "https") {
-            return true
+            val exactHosts = normalizeAllowedHosts(allowedExternalHosts)
+            return if (exactHosts.isEmpty()) true else host in exactHosts
         }
         return false
     }

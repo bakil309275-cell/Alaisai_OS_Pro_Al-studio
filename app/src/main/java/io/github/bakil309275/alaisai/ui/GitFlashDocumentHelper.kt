@@ -27,6 +27,7 @@ data class GitFlashPickedFile(
 object GitFlashDocumentHelper {
     private const val MAX_FILE_COUNT = 2_000
     private const val MAX_SINGLE_FILE_BYTES = 25 * 1024 * 1024
+    private const val MAX_TOTAL_PICK_BYTES = 64L * 1024L * 1024L
 
     fun readMultipleDocuments(
         context: Context,
@@ -34,17 +35,21 @@ object GitFlashDocumentHelper {
     ): List<GitFlashPickedFile> {
         val out = ArrayList<GitFlashPickedFile>(uris.size)
         val resolver = context.contentResolver
+        var totalBytes = 0L
         for (uri in uris.take(MAX_FILE_COUNT)) {
+            if (totalBytes >= MAX_TOTAL_PICK_BYTES) break
             val name = queryDisplayName(context, uri)
                 ?.takeIf { it.isNotBlank() }
                 ?: uri.lastPathSegment.orEmpty().substringAfterLast('/').ifBlank { "file" }
             val clean = sanitizeRelativePath(name) ?: continue
+            val remaining = (MAX_TOTAL_PICK_BYTES - totalBytes).coerceAtMost(MAX_SINGLE_FILE_BYTES.toLong()).toInt()
+            if (remaining <= 0) break
             val bytes = runCatching {
                 resolver.openInputStream(uri)?.use { stream ->
-                    val data = stream.readBytes()
-                    if (data.size <= MAX_SINGLE_FILE_BYTES) data else null
+                    SafeImageDecoder.readBoundedBytes(stream, remaining)
                 }
             }.getOrNull() ?: continue
+            totalBytes += bytes.size.toLong()
             out.add(GitFlashPickedFile(relativePath = clean, bytes = bytes))
         }
         return out
@@ -67,6 +72,7 @@ object GitFlashDocumentHelper {
             parentDocId = rootDocId,
             prefix = rootName,
             out = out,
+            totalBytesRef = LongArray(1),
         )
         return out
     }
@@ -77,8 +83,9 @@ object GitFlashDocumentHelper {
         parentDocId: String,
         prefix: String,
         out: MutableList<GitFlashPickedFile>,
+        totalBytesRef: LongArray,
     ) {
-        if (out.size >= MAX_FILE_COUNT) return
+        if (out.size >= MAX_FILE_COUNT || totalBytesRef[0] >= MAX_TOTAL_PICK_BYTES) return
         val resolver = context.contentResolver
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         val projection = arrayOf(
@@ -93,25 +100,28 @@ object GitFlashDocumentHelper {
                 val nameIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val mimeIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                while (cursor.moveToNext() && out.size < MAX_FILE_COUNT) {
+                while (cursor.moveToNext() && out.size < MAX_FILE_COUNT && totalBytesRef[0] < MAX_TOTAL_PICK_BYTES) {
                     val docId = cursor.getString(idIdx) ?: continue
                     val name = cursor.getString(nameIdx)?.trim().orEmpty()
                     if (name.isEmpty() || name == ".git" || name == "node_modules") continue
                     val mime = cursor.getString(mimeIdx).orEmpty()
                     val relPath = if (prefix.isEmpty()) name else "$prefix/$name"
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        walkDirectory(context, treeUri, docId, relPath, out)
+                        walkDirectory(context, treeUri, docId, relPath, out, totalBytesRef)
                     } else {
                         val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
-                        if (size > MAX_SINGLE_FILE_BYTES) continue
+                        val remaining = (MAX_TOTAL_PICK_BYTES - totalBytesRef[0])
+                            .coerceAtMost(MAX_SINGLE_FILE_BYTES.toLong())
+                            .toInt()
+                        if (size > remaining || remaining <= 0) continue
                         val clean = sanitizeRelativePath(relPath) ?: continue
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
                         val bytes = runCatching {
                             resolver.openInputStream(docUri)?.use { stream ->
-                                val data = stream.readBytes()
-                                if (data.size <= MAX_SINGLE_FILE_BYTES) data else null
+                                SafeImageDecoder.readBoundedBytes(stream, remaining)
                             }
                         }.getOrNull() ?: continue
+                        totalBytesRef[0] += bytes.size.toLong()
                         out.add(GitFlashPickedFile(relativePath = clean, bytes = bytes))
                     }
                 }

@@ -41,7 +41,7 @@
 ### حالة ملفات المرجع في اللقطة الحالية (`v2.33.2`)
 - **ملف `tools/worker/push.js` (`71` سطراً) متوفر ومطابق حرفياً:** يعرّف المسارات الأربعة `/v1/push/register` و`/v1/push/owner` و`/v1/push/off` و`/v1/push/status`، وتطابقه واجهة `PushApi.kt` بالكامل. (يتطلب التسليم الحي على الهاتف فقط تزويد `FIREBASE_GOOGLE_SERVICES_B64` و`FCM_SERVICE_ACCOUNT` في أسرار GitHub/Cloudflare.)
 - **مواءمة الإصدار:** `src/version.js` في النسخة المرجعية الحالية `v2.33.2` يطابق `BASELINE_VERSION = 2.33.2` بالكامل.
-- **مؤشرات النسخة الحالية (الدفعة #22):** `157` ملف Kotlin (`121` رئيسي + `36` اختبار)، `126` دالة Retrofit (`AlaisaiApi = 83`، `EcoApi = 34`، `AlaisaiCloudApi = 5`، `PushApi = 4`)، `33` حزمة اختبار JVM مفعّلة في CI + اختبار Compose UI التفاعلي `AlaisaiComposeUiInteractionTest` في Robolectric، `19` لقطة Roborazzi، و`1,175` مفتاح ترجمة فريداً (`RTL`/`LTR`). *(آخر تشغيل CI موثّق بالأخضر الكامل للمسارات الـ 3: Commit `c12d2eb`.)*
+- **مؤشرات النسخة الحالية (الدفعة ج — ربط المحركات والوظائف وإصلاح خطأ CI):** **`203`** ملف Kotlin (**148** رئيسي + **55** اختبار)، **`55/55`** حزمة اختبار JVM مفعّلة ومطابَقة 1:1 في `android-ci.yml` (**`318`** حالة `@Test`)، `0` `androidTest`، `SharedOkHttpPool` موحّد (موضع `OkHttpClient.Builder()` واحد فقط في `src/main`)، `SafeImageDecoder`، `NativeUpdateCoordinator` + `UpdateGuardStore`، `GoogleDrivePkceAuth` (`S256` بلا `client_secret`)، `GoogleAuthContractHelper`، `BackgroundSyncCoordinator`، جسر `CompatBridge` بقدرات `print`/`share`/`vault` مغلقة افتراضياً، `FcmNotificationPolicy` + `ic_stat_alaisai.xml`، وإصلاح `UploadProgressStoreTest.kt:94,96`. *(حالة البناء المحلي: `BUILD VERIFIED: NO` لعدم توفّر JDK/Android SDK؛ بانتظار التحقق عبر GitHub Actions.)*
 
 ---
 

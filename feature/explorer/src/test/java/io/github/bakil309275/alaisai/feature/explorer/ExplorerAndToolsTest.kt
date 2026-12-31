@@ -268,6 +268,46 @@ class ExplorerAndToolsTest {
         }
     }
 
+    @Test
+    fun safeZipExtractor_enforcesCompressionRatioAndCleansPartialFilesOnCancel() {
+        // Highly compressible 1.2 MB zero buffer triggers compression-ratio zip bomb check.
+        val zeros = ByteArray(1_200_000)
+        val bombZip = buildZip("bomb.bin" to zeros)
+        try {
+            SafeZipExtractor.readEntries(ByteArrayInputStream(bombZip))
+            fail("Expected compression-ratio zip_bomb rejection")
+        } catch (e: ExplorerException) {
+            assertEquals("zip_bomb", e.code)
+        }
+
+        // Verify mobile in-memory caps are strictly tighter than streaming disk caps.
+        assertTrue(SafeZipExtractor.MAX_IN_MEMORY_ENTRY_BYTES < SafeZipExtractor.MAX_ENTRY_BYTES)
+        assertTrue(SafeZipExtractor.MAX_IN_MEMORY_TOTAL_BYTES < SafeZipExtractor.MAX_TOTAL_BYTES)
+
+        // Cancellation mid-archive MUST remove previously extracted partial files.
+        val destDir = tempFolder.newFolder("zip_cancel_dest")
+        val multiZip = buildZip(
+            "first.txt" to "hello".toByteArray(),
+            "second.txt" to "world".toByteArray(),
+        )
+        var calls = 0
+        try {
+            SafeZipExtractor.extractToDirectory(
+                inputStream = ByteArrayInputStream(multiZip),
+                destDir = destDir,
+                isCancelled = {
+                    calls++
+                    calls >= 4
+                },
+            )
+            fail("Expected zip_cancelled exception")
+        } catch (e: ExplorerException) {
+            assertEquals("zip_cancelled", e.code)
+        }
+        val leftovers = destDir.walkTopDown().filter { it.isFile }.toList()
+        assertTrue("Expected zero partial files after cancel, found $leftovers", leftovers.isEmpty())
+    }
+
     private fun buildZip(vararg items: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->

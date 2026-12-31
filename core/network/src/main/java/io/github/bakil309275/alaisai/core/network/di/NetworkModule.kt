@@ -7,6 +7,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.bakil309275.alaisai.core.network.ServerEndpoints
+import io.github.bakil309275.alaisai.core.network.SharedOkHttpPool
 import io.github.bakil309275.alaisai.core.network.api.AlaisaiApi
 import io.github.bakil309275.alaisai.core.network.api.AlaisaiCloudApi
 import io.github.bakil309275.alaisai.core.network.api.EcoApi
@@ -20,7 +21,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
-import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
@@ -51,13 +51,14 @@ object NetworkModule {
             // Keep NONE by default to prevent leaking tokens, keys, or query credentials into logs.
             level = HttpLoggingInterceptor.Level.NONE
         }
-        return OkHttpClient.Builder()
+        return SharedOkHttpPool.newCleanBuilder(
+            connectTimeoutSeconds = 15L,
+            readTimeoutSeconds = 25L,
+            writeTimeoutSeconds = 30L,
+        )
             .addInterceptor(authHeaderInterceptor)
             .addInterceptor(relayFailoverInterceptor)
             .addInterceptor(logging)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
@@ -94,10 +95,11 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideAlaisaiCloudApi(json: Json): AlaisaiCloudApi {
-        val cleanClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .build()
+        val cleanClient = SharedOkHttpPool.newCleanBuilder(
+            connectTimeoutSeconds = 15L,
+            readTimeoutSeconds = 25L,
+            writeTimeoutSeconds = 30L,
+        ).build()
         return Retrofit.Builder()
             .baseUrl(ServerEndpoints.ALAISAI_CLOUD_API)
             .client(cleanClient)

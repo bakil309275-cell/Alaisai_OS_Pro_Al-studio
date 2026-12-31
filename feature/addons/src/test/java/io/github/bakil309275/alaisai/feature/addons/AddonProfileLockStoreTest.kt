@@ -160,4 +160,63 @@ class AddonProfileLockStoreTest {
         val keys = store.listLockedAddonKeys()
         assertEquals(setOf(AddonProfileLockStore.sanitizeSafeKey("biz")), keys)
     }
+
+    @Test
+    fun sanitizeSafeKey_preventsPunctuationWhitespaceAndLengthCollisions() {
+        // Pure safe ASCII keys remain clean and unchanged for backwards compatibility.
+        assertEquals("biz", AddonProfileLockStore.sanitizeSafeKey("biz"))
+        assertEquals("med_v2-beta", AddonProfileLockStore.sanitizeSafeKey("med_v2-beta"))
+
+        val distinctPairs = listOf(
+            "my-app!" to "my-app?",
+            "a b" to "a_b",
+            "shop/1" to "shop:1",
+            ("x".repeat(64) + "A") to ("x".repeat(64) + "B"),
+            "متجر-1" to "متجر-2",
+        )
+        for ((a, b) in distinctPairs) {
+            assertNotEquals(
+                "Expected unique storage keys for '$a' vs '$b'",
+                AddonProfileLockStore.sanitizeSafeKey(a),
+                AddonProfileLockStore.sanitizeSafeKey(b),
+            )
+        }
+    }
+
+    @Test
+    fun lockout_resistsWallClockTamperingAndPersistsAcrossRestart() = runTest {
+        val dir = tempFolder.newFolder()
+        var wall = 1_000_000_000L
+        var elapsed = 50_000L
+        val store = AddonProfileLockStore(
+            rootDir = dir,
+            nowMs = { wall },
+            elapsedMs = { elapsed },
+        )
+        assertNull(store.setPin("biz", "2468", "2468", iterations = 1_000))
+        repeat(AddonProfileLockStore.LOCKOUT_THRESHOLD) {
+            val out = store.verifyPin("biz", "0000")
+            assertTrue(out is AddonPinVerifyOutcome.WrongPin)
+        }
+        assertTrue(store.remainingLockSeconds("biz") >= AddonProfileLockStore.LOCKOUT_BASE_SECONDS)
+
+        // Attempt to bypass lockout by jumping wall clock far into the future.
+        wall += 86_400_000L
+        val afterForwardJump = store.verifyPin("biz", "2468")
+        assertTrue("Forward wall-clock jump must NOT bypass active monotonic lockout", afterForwardJump is AddonPinVerifyOutcome.LockedOut)
+
+        // Re-open store (simulates process restart without monotonic elapsed clock) and roll wall clock back.
+        val restartedStore = AddonProfileLockStore(
+            rootDir = dir,
+            nowMs = { 900_000_000L }, // earlier than lockedAtWallMs
+            elapsedMs = null,
+        )
+        val afterRollback = restartedStore.verifyPin("biz", "2468")
+        assertTrue("Wall-clock rollback after restart must keep lockout active", afterRollback is AddonPinVerifyOutcome.LockedOut)
+
+        // Once monotonic time genuinely passes lockout window, unlock succeeds.
+        elapsed += (AddonProfileLockStore.LOCKOUT_BASE_SECONDS + 1L) * 1000L
+        val unlocked = store.verifyPin("biz", "2468")
+        assertEquals(AddonPinVerifyOutcome.Unlocked, unlocked)
+    }
 }
