@@ -6,9 +6,10 @@
 - **نتائج CI الخارجية التي أفاد بها المستخدم (قبل الدفعة أ):** `SonarCloud Code Analysis` ناجح، `Native Android APK / build` ناجح، `Android Native CI / verify` ناجح (43 حزمة JVM + `lintDebug`).
 - **حالة الدفعة (أ) — الاستقرار وحماية البيانات وجاهزية الإصدار:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions**.
 - **حالة الدفعة (ب) — الأمان والذاكرة والشبكة وتحسين الاستقرار:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions** (`50/50` حزمة اختبار JVM).
-- **حالة الدفعة (ج) — ربط المحركات والوظائف بخدمات Android والخوادم وإصلاح خطأ CI:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions** (`55/55` حزمة اختبار JVM، `318` حالة `@Test`، **`203`** ملف Kotlin = **`148`** رئيسي + **`55`** اختبار، مع إصلاح `UploadProgressStoreTest.kt:94,96` الذي أظهره سجل CI).
+- **حالة الدفعة (ج) — ربط المحركات والوظائف بخدمات Android والخوادم وإصلاح خطأ CI:** **مُنفَّذة ومُتحقَّق منها عبر GitHub Actions بعد إصلاحات المستودع `b8896359`** (9 ملفات مُزامَنة حرفياً: `native-screenshots.yml`, `AndroidManifest.xml`, `AlaisaiMainShell.kt`, `AlaisaiWorkspaceViewModel.kt`, `CommunityWindow.kt`, `SessionStoreEngineTest.kt`, `SafeZipExtractor.kt`, `CloudTransportHardeningTest.kt`, `GoogleDrivePkceAndProviderTest.kt`).
+- **حالة الدفعة (د) — تشفير الخزنة على القرص، توضيح صلاحية الإشعارات، `PushApi.status()`، اختبارات التغطية وأول `androidTest`:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions** (`59/59` حزمة اختبار JVM، `328` حالة `@Test`، **`1`** حزمة `androidTest` تحتوي **`3`** اختبارات دخان، **`212`** ملف Kotlin = **`152`** رئيسي + **`59`** اختبار + **`1`** `androidTest`).
 - **ملاحظة تدقيق `tools/worker/worker.js` (للقراءة فقط):** يفوّض `verifyGoogleToken` التحقق إلى Google `tokeninfo` ويفحص `sub`/`email`/`email_verified`/`aud`، لكنه لا يتحقق صراحةً من `iss` أو توقيع JWKS محلياً — يُوصى بتحصين هذا لاحقاً على جهة الخادم دون تعديل `reference/` الآن.
-- **ملاحظة حاسمة:** لا يُعدّ أي إصلاح مؤكداً تشغيلياً قبل نجاح CI على GitHub Actions واختبار الترحيل/Keystore/الإشعارات/الأداء/WebDAV/Google Drive PKCE على أجهزة حقيقية.
+- **ملاحظة حاسمة:** لا يُعدّ أي تعديل من الدفعة (د) مؤكداً تشغيلياً قبل نجاح CI على GitHub Actions واختبار الأجهزة الحقيقية.
 
 ---
 

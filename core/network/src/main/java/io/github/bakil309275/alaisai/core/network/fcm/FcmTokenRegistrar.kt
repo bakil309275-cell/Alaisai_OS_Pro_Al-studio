@@ -1,6 +1,7 @@
 package io.github.bakil309275.alaisai.core.network.fcm
 
 import io.github.bakil309275.alaisai.core.network.api.PushApi
+import io.github.bakil309275.alaisai.core.network.model.EcoPushStatusResponse
 import io.github.bakil309275.alaisai.core.network.model.PushTokenRequest
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import javax.inject.Inject
@@ -11,12 +12,14 @@ import javax.inject.Singleton
  * - `POST /v1/push/register`
  * - `POST /v1/push/owner`
  * - `POST /v1/push/off`
+ * - `GET  /v1/push/status`
  */
 interface FcmTokenRegistrar {
     suspend fun registerToken(token: String): Result<Unit>
     suspend fun registerOwnerToken(ownerKey: String, token: String? = null): Result<Unit>
     suspend fun unregisterCurrentToken(): Result<Unit>
     suspend fun syncPendingTokenIfAny(): Result<Unit>
+    suspend fun fetchStatus(ownerKey: String): Result<EcoPushStatusResponse>
 }
 
 @Singleton
@@ -66,6 +69,12 @@ class WorkerFcmTokenRegistrar @Inject constructor(
         val tok = sessionStore.getPendingFcmToken()?.takeIf { TOKEN_REGEX.matches(it) }
             ?: return Result.success(Unit)
         return registerToken(tok)
+    }
+
+    override suspend fun fetchStatus(ownerKey: String): Result<EcoPushStatusResponse> = runCatching {
+        val cleanKey = ownerKey.trim()
+        require(cleanKey.length >= 16) { "Invalid owner key" }
+        pushApi.status(ownerBearer = "Bearer $cleanKey")
     }
 
     companion object {

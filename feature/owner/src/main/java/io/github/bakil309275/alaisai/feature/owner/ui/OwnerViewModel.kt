@@ -334,7 +334,13 @@ class OwnerViewModel @Inject constructor(
             val statsDef = async { runCatching { api.getAdminStats(bearer) } }
             val summaryDef = async { runCatching { ecoApi.getOwnerSummary(bearer) } }
             val auditDef = async { runCatching { ecoApi.getOwnerAudit(bearer, kind = "alert", limit = 40) } }
-            val pushDef = async { runCatching { ecoApi.getOwnerPushStatus(bearer) } }
+            val pushDef = async {
+                runCatching {
+                    fcmTokenRegistrar.fetchStatus(ownerKey).getOrElse {
+                        ecoApi.getOwnerPushStatus(bearer)
+                    }
+                }
+            }
             val inboxDef = async { runCatching { api.getAdminInboxSummary(bearer) } }
             val inboxListDef = async { runCatching { api.getInboxMessages(bearer) } }
             val testDevDef = async { runCatching { ecoApi.getOwnerTestDev(bearer) } }

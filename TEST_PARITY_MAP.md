@@ -1,14 +1,14 @@
 # خريطة تطابق الاختبارات الفعلية — Alaisai OS Pro Native (`2.33.2-native`)
 
 > **تحديث صدق هندسي:** النسخة السابقة من هذه الوثيقة توقفت عند `e2e42.py` وذكرت `28` ملف اختبار فقط.  
-> يفحص هذا الملف جميع اختبارات المرجع الفعلية (**53** ملفاً: `e2e.py`–`e2e54.py`، علماً أن `e2e6.py` غير موجود في المرجع) مقابل **55** ملف اختبار Kotlin فعلي في `android-native/` (**`318`** حالة `@Test`).
+> يفحص هذا الملف جميع اختبارات المرجع الفعلية (**53** ملفاً: `e2e.py`–`e2e54.py`، علماً أن `e2e6.py` غير موجود في المرجع) مقابل **59** ملف اختبار JVM فعلي (**`328`** حالة `@Test`) + **1** ملف `androidTest` (**`3`** اختبارات دخان) في `android-native/`.
 
 ## توزيع حزم الاختبار الفعلية في `android-native/`
 
-- **مشغَّلة في `android-ci.yml` (`testDebugUnitTest` + `lintDebug`):** **55/55** حزمة JVM موزّعة على `:core:security` (4 — تشمل `NativeUpdateLifecycleServiceTest`)، `:core:database` (1)، `:core:network` (13 — تشمل `GoogleAuthContractHelperTest`)، `:core:media` (3)، `:feature:addons` (8)، `:feature:compat-runtime` (1 — موسَّعة إلى 19 اختباراً)، `:feature:explorer` (1)، `:feature:feed` (2)، `:feature:wallet` (1)، `:feature:owner` (1)، `:feature:sync` (15 — تشمل `GoogleDrivePkceAndProviderTest` و`BackgroundSyncCoordinatorTest` وإصلاح `UploadProgressStoreTest.kt`)، `:app` (5 — تشمل `FcmNotificationPolicyTest`).
-- **فحص Release / R8 في `native-apk.yml`:** يبني الآن `assembleDebug assembleRelease` (غير موقّع للتحقق من R8/ProGuard) عند كل `push`، ويفشل صراحةً (`exit 1`) إذا طُلب `build_type == release` دون أسرار توقيع.
+- **مشغَّلة في `android-ci.yml` (`testDebugUnitTest` + `lintDebug`):** **59/59** حزمة JVM موزّعة على `:core:security` (5 — تشمل `VaultFileCipherTest`)، `:core:database` (1)، `:core:network` (14 — تشمل `BatchDParityHelpersTest`)، `:core:media` (3)، `:feature:addons` (8 — `VaultStorageEngineTest` موسَّعة لتشفير القرص)، `:feature:compat-runtime` (1 — 19 اختباراً)، `:feature:explorer` (1)، `:feature:feed` (2)، `:feature:wallet` (1)، `:feature:owner` (1)، `:feature:sync` (15)، `:app` (7 — تشمل `NotificationPermissionPolicyTest` و`BackNavigationPolicyTest`).
+- **اختبارات الأجهزة الحقيقية (`app/src/androidTest/`):** **1** ملف (`AlaisaiDeviceSmokeTest.kt`: التحقق من اسم الحزمة، `FileProvider`، `NetworkSecurityConfig`، وفتح Room دون مسح تدميري).
+- **فحص Release / R8 في `native-apk.yml`:** يبني `assembleDebug assembleRelease` (غير موقّع للتحقق من R8/ProGuard) عند كل `push`، ويفشل صراحةً (`exit 1`) إذا طُلب `build_type == release` دون أسرار توقيع.
 - **غير موجودة إطلاقاً (لا تزال فجوة مفتوحة):**
-  - `app/src/androidTest/` (**0** اختبارات Instrumentation / أجهزة حقيقية).
   - `:core:design` اختبارات ترجمة وتصميم (**0**).
   - مخطط تاريخي `v1 → v2` لـ Room (غير موجود في المستودع؛ أُضيفت اختبارات `MIGRATION_2_3` فقط دون اختراع SQL وهمي).
 
@@ -25,11 +25,11 @@
 | `e2e5.py` | مركز التحكم | `AlaisaiComposeUiInteractionTest` | جزئي |
 | `e2e7.py` | الواجهة الخلفية والتفاعل | `ApiMockWebServerTest`, `GoogleAuthContractHelperTest` | مغطّى بـ MockWebServer ووحدات JVM |
 | `e2e8.py` | مركز التخزين الموحّد | `MultiCloudHubTest`, `AlaisaiCloudMockWebServerTest`, `GoogleDrivePkceAndProviderTest` | مغطّى بوحدات JVM (يشمل PKCE `S256` وCRUD والتدفق لـ Google Drive) |
-| `e2e9.py` | المشاركة وQR | — | **غير مغطّى باختبار آلي** |
+| `e2e9.py` | المشاركة وQR | `BatchDParityHelpersTest` (`ShareAndQrPolicy`) | مغطّى بوحدة JVM (تطهير الروابط وحظر المخططات الخطرة في QR) |
 | `e2e10.py` | البداية الفارغة ومكتب المحامي ونافذة الرفع | `UploadAndMediaStateTest`, `AddonHostPoliciesAndBrowserTest` | جزئي |
 | `e2e11.py` | GitFlash (GitHub) | `GitFlashTreeHelperTest`, `UploadProgressStoreTest`, `GitHubSyncMockWebServerTest` | مغطّى بوحدات + MockWebServer |
 | `e2e12.py` | المنصة والاشتراكات | `ApiMockWebServerTest`, `ChannelSettingsHelperTest` | مغطّى بوحدات + MockWebServer |
-| `e2e13.py` | زر الرجوع تدريجياً وسؤال الخروج | — | **غير مغطّى باختبار آلي** |
+| `e2e13.py` | زر الرجوع تدريجياً وسؤال الخروج | `BackNavigationPolicyTest` | مغطّى بوحدة JVM ومربوط بـ `BackHandler` |
 | `e2e14.py` | شريط الموجز، الملف الشخصي، وجهات النشر | `ProfileParityHelperTest`, `PostComposerParityHelperTest`, `FeedFilterHelperTest` | مغطّى لمنطق المساعدات فقط |
 | `e2e15.py` | تجاوز الروابط المحجوبة وتشخيص الاتصال | `RelayFailoverMockWebServerTest`, `MirrorPolicyEngineTest` | مغطّى بوحدات + MockWebServer |
 | `e2e16.py` | رفع D1/R2، حذف الحساب، صلاحيات المالك | `FileUploadCheckpointStoreTest`, `OwnerAccessHelper` | جزئي (لا يوجد اختبار Instrumentation) |
@@ -37,7 +37,7 @@
 | `e2e18.py` | الفيديو بغلاف والتشغيل الصامت وتفعيل R2 | — | **غير مغطّى باختبار وسائط فعلي** |
 | `e2e19.py` | كلود والحارس وتحقق الجهاز الجديد | `DeviceVerificationLogicTest`, `Batch10SecurityAndParityTest` | جزئي |
 | `e2e20.py` | المدد والأسعار ووضع التطبيق الأصلي | `ChannelSettingsHelperTest`, `Batch20ParityHelperTest` | مغطّى لمنطق المساعدات |
-| `e2e21.py` | المساعد دون إنترنت ورجوع الهاتف | — | **غير مغطّى باختبار آلي** |
+| `e2e21.py` | المساعد دون إنترنت ورجوع الهاتف | `BatchDParityHelpersTest` (`OfflineAssistantFallback`) | مغطّى بوحدة JVM |
 | `e2e22.py` | مشغل الفيديو الذكي | `GlobalPipGeometryAndControllerTest` | جزئي (يحتاج اختبار جهاز) |
 | `e2e23.py` | الأصدقاء المباشر ومزامنة المجموعات | `ChatLayerTest` | مغطّى للمنطق فقط |
 | `e2e24.py` | بحث المالك الشامل | `OwnerSearchHelperTest` | مغطّى للمنطق فقط |
@@ -47,7 +47,7 @@
 | `e2e28.py` | شريط الحالة وتوافق أندرويد في الحفظ | — | **غير مغطّى باختبار جهاز** |
 | `e2e29.py` | النافذة العائمة PiP وإعادة المحاولة | `GlobalPipGeometryAndControllerTest` | جزئي |
 | `e2e30.py` | المرايا وتحويل الرابط البديل | `RelayFailoverMockWebServerTest`, `MirrorPolicyEngineTest` | مغطّى |
-| `e2e31.py` | تحديث صف الحذف/الحظر في مكانه | — | **غير مغطّى باختبار UI** |
+| `e2e31.py` | تحديث صف الحذف/الحظر في مكانه | `BatchDParityHelpersTest` (`InPlaceRowUpdater`) | مغطّى بوحدة JVM |
 | `e2e32.py` | تنزيل الفيديو المتزامن وحد 100% | `UploadAndMediaStateTest` | جزئي |
 | `e2e33.py` | تبديل اللغة عربي ↔ إنجليزي والاتجاه | `AlaisaiPhase1ScreenshotTest` (غير مشغّل في `android-ci.yml`) | جزئي |
 | `e2e34.py` | إتاحة الوصول (Content Descriptions) | — | **غير مغطّى باختبار آلي** |

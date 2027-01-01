@@ -475,6 +475,22 @@ class SecureSessionStore @Inject constructor(
             getUserToken()?.takeIf { it.isNotBlank() } ?: getOwnerKey()
         }
 
+    /**
+     * Returns a stable 256-bit AES key (64 hex chars) stored encrypted under Android Keystore/Tink.
+     * Never returns or logs the key outside the Vault encryption bridge, and never wipes an
+     * existing locked key if Keystore is temporarily unavailable.
+     */
+    suspend fun getOrCreateVaultFileKeyHex(): String? {
+        engine.awaitHydrated()
+        val existing = readString(KEY_VAULT_FILE_KEY)?.trim().orEmpty()
+        if (VAULT_KEY_HEX_REGEX.matches(existing)) return existing
+        if (KEY_VAULT_FILE_KEY in engine.getLockedKeys()) return null
+        val bytes = ByteArray(32).also { secureRandom.nextBytes(it) }
+        val hex = AlaisaiCryptoEngine.toHex(bytes)
+        val persisted = writeStringAndPersist(KEY_VAULT_FILE_KEY, hex)
+        return if (persisted) hex else null
+    }
+
     fun clearUserSession() {
         writeString(KEY_USER_TOKEN, null)
         writeString(KEY_CACHED_USER, null)
@@ -504,6 +520,7 @@ class SecureSessionStore @Inject constructor(
         private const val KEY_CACHED_USER = "cached_user_json"
         private const val KEY_PENDING_CHALLENGE = "pending_challenge_json"
         private const val KEY_WALLET_VAULT_CARDS = "wallet_vault_cards_json"
+        private const val KEY_VAULT_FILE_KEY = "vault_file_key_hex"
         private const val KEY_WALLET_AUTO_CHARGE = "wallet_auto_charge"
         private const val KEY_SYNC_REPO = "sync_repo"
         private const val KEY_SYNC_BRANCH = "sync_branch"
@@ -526,6 +543,7 @@ class SecureSessionStore @Inject constructor(
             KEY_CACHED_USER,
             KEY_PENDING_CHALLENGE,
             KEY_WALLET_VAULT_CARDS,
+            KEY_VAULT_FILE_KEY,
             KEY_WALLET_AUTO_CHARGE,
             KEY_SYNC_REPO,
             KEY_SYNC_BRANCH,
@@ -538,5 +556,6 @@ class SecureSessionStore @Inject constructor(
         )
 
         private val DEVICE_ID_REGEX = Regex("^[A-Za-z0-9_-]{16,64}$")
+        private val VAULT_KEY_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
     }
 }

@@ -7,6 +7,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.github.bakil309275.alaisai.core.security.AesGcmVaultFileCipher
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
 import io.github.bakil309275.alaisai.core.security.SecureSessionStore
 import java.io.File
@@ -41,10 +42,16 @@ object AddonsVaultProvidesModule {
         @ApplicationContext context: Context,
         indexStore: VaultIndexStore,
         securityBridge: VaultSecurityBridge,
+        sessionStore: SecureSessionStore,
     ): VaultStorageEngine = VaultStorageEngine(
         vaultRootDir = File(context.filesDir, "vault"),
         indexStore = indexStore,
         securityBridge = securityBridge,
+        fileCipherProvider = {
+            sessionStore.getOrCreateVaultFileKeyHex()?.let { keyHex ->
+                AesGcmVaultFileCipher.fromHex(keyHex)
+            }
+        },
     )
 }
 

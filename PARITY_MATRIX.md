@@ -9,13 +9,13 @@
 | --- | ---: | --- |
 | ملفات المرجع `reference/.../src/*.js` | **33** | تشمل `commerce.js`, `community.js`, `cloud.js`, `gitflash.js`, وغيرها |
 | ملفات الاختبار المرجعية `tests/e2e*.py` | **53** | من `e2e.py` حتى `e2e54.py` (`e2e6.py` غير موجود في المرجع) |
-| ملفات Kotlin الرئيسية (`src/main`) | **148** | موزّعة على `:app`, `:core:*`, `:feature:*` (+8 ملفات في الدفعة ج: `UpdateGuardStore`, `NativeUpdateLifecycleService`, `NativeUpdateCoordinator`, `GoogleDrivePkceAuth`, `GoogleAuthContractHelper`, `BackgroundSyncCoordinator`, `FcmNotificationPolicy`, `OAuthRedirectBus`) |
-| ملفات اختبار Kotlin (`src/test`) | **55** | **55/55** حزمة JVM مدرجة ومطابَقة 1:1 في `android-ci.yml` (`318` حالة `@Test`، تشمل 5 حزم جديدة في الدفعة ج + إصلاح `UploadProgressStoreTest.kt`) |
-| اختبارات `src/androidTest` (Instrumentation) | **0** | غير موجودة حالياً |
+| ملفات Kotlin الرئيسية (`src/main`) | **152** | موزّعة على `:app`, `:core:*`, `:feature:*` (+4 ملفات في الدفعة د: `VaultFileCipher`, `NotificationPermissionPolicy`, `BackNavigationPolicy`, `BatchDParityHelpers`) |
+| ملفات اختبار Kotlin (`src/test`) | **59** | **59/59** حزمة JVM مدرجة ومطابَقة 1:1 في `android-ci.yml` (`328` حالة `@Test`، تشمل 4 حزم جديدة في الدفعة د ومزامنة إصلاحات GitHub `b8896359`) |
+| اختبارات `src/androidTest` (Instrumentation) | **1** | `AlaisaiDeviceSmokeTest.kt` (**3** اختبارات دخان للأجهزة الحقيقية/المحاكيات) |
 | مفاتيح الترجمة `AlaisaiI18n.kt` | **1,714** | 0 تكرار |
-| توقعات Retrofit المعلنة | **128** | **3** دوال غير مستدعاة مباشرةً في `src/main` (`getFileMeta`, `getFileChunk`, `PushApi.status`) بعد ربط `googleAuth()` في الدفعة ج (بث قطع D1 يمرّ عبر `D1ChunkDataSource` + `OkHttpClient`) |
-| استخدام `rememberSaveable` / `SavedStateHandle` | **134 / 6 مواضع (3 ملفات)** | مُفعّلة للحالة غير الحساسة فقط عبر `AlaisaiWorkspaceViewModel`, `OwnerViewModel`, `WalletViewModel` والشاشات (0 أسرار مخزّنة في الحالة المحفوظة) |
-| نسبة التطابق التقديرية الموزونة (على مستوى الشيفرة) | **~86.1%** | محسوبة بشفافية على 36 بنداً (33 `src/*.js` + 3 `tools/worker/*.js`): `12×1.0 + 20×0.85 + 4×0.50 = 31.0 / 36` — تستثني التحقق الميداني على الأجهزة الحقيقية |
+| توقعات Retrofit المعلنة | **128** | **2** دالتان غير مستدعاتين مباشرةً (`getFileMeta`, `getFileChunk`؛ بث قطع D1 يمرّ عبر `D1ChunkDataSource` + `OkHttpClient`) بعد ربط `PushApi.status()` في الدفعة د |
+| استخدام `rememberSaveable` / `SavedStateHandle` | **137 / 6 مواضع (3 ملفات)** | مُفعّلة للحالة غير الحساسة فقط عبر `AlaisaiWorkspaceViewModel`, `OwnerViewModel`, `WalletViewModel` والشاشات (0 أسرار مخزّنة في الحالة المحفوظة) |
+| نسبة التطابق التقديرية الموزونة (على مستوى الشيفرة) | **~88.1%** | محسوبة بشفافية على 36 بنداً (33 `src/*.js` + 3 `tools/worker/*.js`): `12×1.0 + 22×0.85 + 2×0.50 = 31.7 / 36` — تستثني التشغيل الميداني على الأجهزة الحقيقية |
 | إصدار التطبيق (`app/build.gradle.kts`) | `2.33.2-native` | `versionCode = 23320`, `compileSdk/targetSdk = 35`, `minSdk = 24` |
 
 ## التصنيفات القياسية
@@ -42,7 +42,7 @@
 | `src/catalog.js` | `AddonCatalogAdapter.kt`, `StoreWindow.kt` | مكتملة ومربوطة فعلياً | دمج الكتالوج المحلي والبعيد مع فحص `SHA-256` عند التنزيل وزر التحديث. تحتاج اختباراً ميدانياً ضد GitHub Pages الحي. |
 | `src/repo-addons.js` | `RepoAddonsMirrorEngine.kt`, `publishAddonToRepository` | تحتاج اختباراً ميدانياً | النشر الذرّي إلى `addons/` و`catalog/index.json` مربوط عبر `GitFlashEngine.commitAtomic`؛ يحتاج اختبار تعارض التحديث المتزامن على مستودع فعلي. |
 | `src/addons.js` | `CompatSandboxWebViewFactory.kt`, `CompatBridge.kt`, `CompatAddonAssetHandler.kt`, `AddonProfileLockStore.kt`, `AddonProfileAndLockUi.kt`, `CompatAddonHost.kt` | تحتاج اختباراً ميدانياً | الدفعة (ج): إضافة قدرات `print`/`share`/`vault` مغلقة افتراضياً (`false`) في `CompatSandboxBundle` مع التحقق من MIME/اسم الملف/الحجم وعزل `addon:<id>` وحوارات موافقة صريحة قبل `PrintManager` و`FileProvider` (`compat_share/`). (`CompatRuntimeSecurityTest`: **19** اختباراً.) |
-| `src/vault.js` | `VaultStorageEngine.kt`, `RoomVaultIndexStore.kt` | منفذة جزئياً | عزل المسار وفحص `SHA-256` والتدفق ممتازة؛ لكن `encryptedAtRest = false` (`VaultStorageEngine.kt:174`) — الملفات محفوظة غير مشفّرة داخل `filesDir/vault/`. |
+| `src/vault.js` | `VaultStorageEngine.kt`, `VaultFileCipher.kt`, `RoomVaultIndexStore.kt`, `AddonsDataModule.kt` | تحتاج اختباراً ميدانياً | الدفعة (د): تشفير فعلي متدفق **AES-256-GCM** (`AVLT1`) بمفتاح محفوظ في Android Keystore/Tink (`encryptedAtRest = true`) مع AAD مربوط بنطاق الجهاز ومعرّف السجل + استمرار قراءة الملفات القديمة غير المشفّرة دون فقدان بيانات. |
 | `src/storage.js` | `RollingBackupStore.kt`, `AlaisaiDatabase.kt`, `DatabaseModule.kt` | تحتاج اختباراً ميدانياً | الدفعة (أ): تفعيل `exportSchema = true` وإزالة `fallbackToDestructiveMigration` وإضافة `AlaisaiDatabaseMigrationTest` لـ `MIGRATION_2_3`. تبقى مخاطرة عدم توفّر مخطط تاريخي `v1 → v2` موثّقة بصراحة دون اختراع SQL وهمي. |
 | `src/explorer.js` + `src/tree.js` | `ExplorerController.kt`, `ExplorerScreen.kt`, `TreeModel.kt` | مكتملة ومربوطة فعلياً | مربوطة بالمحرك والشاشة واختبار `ExplorerAndToolsTest`. تحتاج اختباراً ميدانياً للمجلدات الكبيرة (SAF). |
 | `src/unzip.js` | `SafeZipExtractor.kt` | تحتاج اختباراً ميدانياً | الدفعة (ب): حدود ذاكرة محمولة (`16 MB`/`48 MB`) لـ `readEntries()`، فحص نسبة الضغط `>100x` فوق `1 MB`، وحذف جميع الملفات الجزئية عند الإلغاء أو الفشل. |
@@ -60,10 +60,10 @@
 | `src/mirror.js` | `MirrorPolicyEngine.kt` | مكتملة برمجياً لكنها غير مربوطة بالكامل | السياسة مختبرة بوحدات JVM؛ تحتاج تحققاً ميدانياً لتبديل المرايا عند حجب الرابط الأساسي. |
 | `src/share.js` + `src/qr.js` | `ChannelShareWindows.kt`, `QrCodeGenerator.kt` | مكتملة ومربوطة فعلياً | توليد QR والمشاركة مربوطان. تحتاج اختباراً ميدانياً لقراءة QR من جهاز ثانٍ. |
 | `src/native-update.js` | `NativeUpdateEngine.kt`, `UpdateGuardStore.kt`, `NativeUpdateLifecycleService.kt`, `NativeUpdateCoordinator.kt` | تحتاج اختباراً ميدانياً | الدفعة (ج): ربط كامل بدورة حياة التطبيق (`onAppStart` + `markUiRenderedSafe`)، قائمة نطاقات HTTPS موثوقة، منع الرجوع للإصدار الأقدم، معالجة الانقطاع، وحوار موافقة صريحة قبل فتح متصفح النظام/مُثبِّت Android. |
-| `src/native-perms.js` | `MainActivity.kt`, `ChatScreen.kt` | منفذة جزئياً | طلب `POST_NOTIFICATIONS` يطلق عند بدء التشغيل دون شاشة توضيح تمهيدية؛ فحص الصلاحية قبل الإشعارات أُضيف في `AlaisaiFirebaseMessagingService`. |
+| `src/native-perms.js` | `MainActivity.kt`, `NotificationPermissionPolicy.kt`, `ChatScreen.kt` | تحتاج اختباراً ميدانياً | الدفعة (د): استبدال طلب `POST_NOTIFICATIONS` المفاجئ بحوار توضيح عربي/إنجليزي لطيف بعد انتهاء شاشة البداية وحفظ خيار التخطي (`alaisai_ui_prefs`) + فحص الصلاحية قبل الإشعارات. |
 | `tools/worker/worker.js` | `AlaisaiApi.kt`, `GoogleAuthContractHelper.kt`, `CommunityWindow.kt` | تحتاج اختباراً ميدانياً | الدفعة (ج): ربط `POST v1/auth/google` عبر `GoogleAuthContractHelper` في `AlaisaiWorkspaceViewModel` و`CommunityWindow` مع عكس حالة `unavailable: true` بصدق. ملاحظة: `verifyGoogleToken` في الخادم المرجعي لا يؤكد `iss` أو JWKS محلياً بعد. |
 | `tools/worker/eco.js` | `EcoApi.kt` | تحتاج اختباراً ميدانياً | جميع نقاط `EcoApi` مستخدمة ومربوطة؛ يتطلب اختباراً كاملاً على خادم إنتاجي فعلي. |
-| `tools/worker/push.js` | `PushApi.kt`, `AlaisaiFirebaseMessagingService.kt`, `FcmNotificationPolicy.kt`, `FcmTokenRegistrar` | تحتاج اختباراً ميدانياً | الدفعة (ج): إلغاء `serviceScope` في `onDestroy()`، أيقونة `ic_stat_alaisai.xml` أحادية اللون 24dp، فحص `POST_NOTIFICATIONS`، إخفاء تفاصيل القنوات الحساسة (`VISIBILITY_PRIVATE`)، وقائمة سماح للبيانات الممرَّرة عبر `FcmNotificationPolicy`. (`PushApi.status()` غير مستدعاة بعد.) |
+| `tools/worker/push.js` | `PushApi.kt`, `FcmTokenRegistrar.kt`, `AlaisaiFirebaseMessagingService.kt`, `FcmNotificationPolicy.kt`, `OwnerViewModel.kt` | تحتاج اختباراً ميدانياً | الدفعة (ج + د): ربط `PushApi.status()` مباشرةً عبر `FcmTokenRegistrar.fetchStatus()` في `OwnerViewModel` (مع بديل `ecoApi`)، إلغاء `serviceScope` في `onDestroy()`، أيقونة `ic_stat_alaisai.xml`، `VISIBILITY_PRIVATE`، وقائمة سماح للبيانات الممرَّرة. |
 
 ---
 

@@ -277,22 +277,31 @@ fun AlaisaiMainShell(
         }
     }
 
-    // Gradual Back navigation matching src/nav.js
+    // Gradual Back navigation matching src/nav.js and e2e13.py
     BackHandler {
-        when {
-            showWhatsNew -> showWhatsNew = false
-            showWelcomeAddonsPopup -> {
+        when (
+            BackNavigationPolicy.resolve(
+                BackNavSnapshot(
+                    showWhatsNew = showWhatsNew,
+                    showWelcomeAddonsPopup = showWelcomeAddonsPopup,
+                    hasInspectedAddon = inspectedAddon != null,
+                    currentWindowId = currentWindow.name,
+                    hasActiveDmFriend = state.activeDmFriend != null,
+                    communityTabId = communityTab.name,
+                    windowStackDepth = windowStack.size,
+                ),
+            )
+        ) {
+            BackNavAction.DISMISS_WHATS_NEW -> showWhatsNew = false
+            BackNavAction.DISMISS_WELCOME_POPUP -> {
                 welcomeDismissedThisSession = true
                 viewModel.dismissWelcomeAddonsPrompt()
             }
-            inspectedAddon != null -> inspectedAddon = null
-            currentWindow == ActiveWindow.CHAT && state.activeDmFriend != null -> viewModel.closeDm()
-            currentWindow == ActiveWindow.COMMUNITY && state.activeDmFriend != null -> viewModel.closeDm()
-            currentWindow == ActiveWindow.COMMUNITY && communityTab != CommunityTab.FEED -> {
-                communityTabName = CommunityTab.FEED.name
-            }
-            windowStack.isNotEmpty() -> closeTopWindow()
-            else -> showExitConfirm = true
+            BackNavAction.CLOSE_ADDON_INSPECTOR -> inspectedAddon = null
+            BackNavAction.CLOSE_ACTIVE_DM -> viewModel.closeDm()
+            BackNavAction.RESET_COMMUNITY_TAB_TO_FEED -> communityTabName = CommunityTab.FEED.name
+            BackNavAction.POP_WINDOW_STACK -> closeTopWindow()
+            BackNavAction.SHOW_EXIT_CONFIRM -> showExitConfirm = true
         }
     }
 
@@ -798,6 +807,26 @@ fun AlaisaiMainShell(
             }
         }
 
+        var bootGuardNoticeDismissed by rememberSaveable { mutableStateOf(false) }
+        val bootGuardNotice = (context.applicationContext as? io.github.bakil309275.alaisai.AlaisaiApp)
+            ?.lastBootGuardRollbackNotice
+        if (!bootGuardNotice.isNullOrBlank() && !bootGuardNoticeDismissed) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { bootGuardNoticeDismissed = true },
+                containerColor = glass.panel,
+                titleContentColor = glass.text,
+                textContentColor = glass.muted,
+                title = { Text(tr("تم التراجع الآمن"), fontWeight = FontWeight.Bold) },
+                text = { Text(tr(bootGuardNotice)) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = { bootGuardNoticeDismissed = true },
+                    ) {
+                        Text(tr("حسناً"), color = glass.accent, fontWeight = FontWeight.Bold)
+                    }
+                },
+            )
+        }
         if (showWhatsNew) {
             WhatsNewDialog(
                 onDismiss = { showWhatsNew = false },

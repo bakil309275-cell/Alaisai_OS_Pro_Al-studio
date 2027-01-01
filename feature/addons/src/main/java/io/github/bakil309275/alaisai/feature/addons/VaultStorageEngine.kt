@@ -1,14 +1,18 @@
 package io.github.bakil309275.alaisai.feature.addons
 
 import io.github.bakil309275.alaisai.core.security.AlaisaiCryptoEngine
+import io.github.bakil309275.alaisai.core.security.VaultFileCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -88,6 +92,7 @@ class VaultStorageEngine(
     private val securityBridge: VaultSecurityBridge,
     private val maxFileBytes: Long = MAX_FILE_BYTES,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val fileCipherProvider: (suspend () -> VaultFileCipher?)? = null,
 ) {
     suspend fun list(ns: String): List<VaultRecord> = withContext(ioDispatcher) {
         validateNamespace(ns)
@@ -137,19 +142,34 @@ class VaultStorageEngine(
         val tempFile = File(targetFile.parentFile, "$keyHash.${UUID.randomUUID()}.tmp")
         val md = MessageDigest.getInstance("SHA-256")
         var totalBytes = 0L
+        val recordId = VaultRecord.composeId(ns, key)
+        val cipher = fileCipherProvider?.invoke()
+        val aad = buildVaultAad(securityBridge.deviceScopeDigest(), recordId)
 
         try {
             FileOutputStream(tempFile).use { out ->
-                val buffer = ByteArray(STREAM_BUFFER_BYTES)
-                while (true) {
-                    val read = inputStream.read(buffer)
-                    if (read <= 0) break
-                    totalBytes += read.toLong()
-                    if (totalBytes > maxFileBytes) {
-                        throw IllegalArgumentException("file-exceeds-vault-limit")
+                if (cipher != null) {
+                    val limitedInput = LimitedInputStream(inputStream, maxFileBytes)
+                    cipher.encryptStream(
+                        input = limitedInput,
+                        output = out,
+                        aad = aad,
+                    ) { chunk, len ->
+                        totalBytes += len.toLong()
+                        md.update(chunk, 0, len)
                     }
-                    md.update(buffer, 0, read)
-                    out.write(buffer, 0, read)
+                } else {
+                    val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                    while (true) {
+                        val read = inputStream.read(buffer)
+                        if (read <= 0) break
+                        totalBytes += read.toLong()
+                        if (totalBytes > maxFileBytes) {
+                            throw IllegalArgumentException("file-exceeds-vault-limit")
+                        }
+                        md.update(buffer, 0, read)
+                        out.write(buffer, 0, read)
+                    }
                 }
                 out.fd.sync()
             }
@@ -163,7 +183,7 @@ class VaultStorageEngine(
             }
 
             val record = VaultRecord(
-                id = VaultRecord.composeId(ns, key),
+                id = recordId,
                 ns = ns,
                 key = key,
                 name = sanitizeDisplayName(displayName, key),
@@ -171,7 +191,7 @@ class VaultStorageEngine(
                 sizeBytes = totalBytes,
                 sha256 = AlaisaiCryptoEngine.toHex(md.digest()),
                 storageRelPath = relPath,
-                encryptedAtRest = false,
+                encryptedAtRest = cipher != null,
                 updatedAt = System.currentTimeMillis(),
             )
             try {
@@ -189,6 +209,7 @@ class VaultStorageEngine(
 
     /**
      * Opens a streaming reader for a stored Vault entry after verifying path confinement.
+     * Transparently decrypts `AVLT1`-encrypted entries while preserving legacy plaintext reads.
      */
     suspend fun openInputStream(ns: String, key: String): InputStream? = withContext(ioDispatcher) {
         validateNamespace(ns)
@@ -196,12 +217,35 @@ class VaultStorageEngine(
         val record = indexStore.get(ns, key) ?: return@withContext null
         val file = resolveVaultFile(record.storageRelPath)
         if (!file.isFile) return@withContext null
-        FileInputStream(file)
+        val isEncrypted = record.encryptedAtRest || hasEncryptedHeader(file)
+        if (!isEncrypted) {
+            return@withContext FileInputStream(file)
+        }
+        val cipher = fileCipherProvider?.invoke()
+            ?: throw IllegalStateException("vault-cipher-unavailable")
+        val aad = buildVaultAad(securityBridge.deviceScopeDigest(), record.id)
+        val pipeIn = PipedInputStream(STREAM_BUFFER_BYTES)
+        val pipeOut = PipedOutputStream(pipeIn)
+        val readerThread = Thread {
+            try {
+                pipeOut.use { out ->
+                    FileInputStream(file).use { input ->
+                        cipher.decryptStream(input, out, aad) { _, _ -> }
+                    }
+                }
+            } catch (_: Throwable) {
+                runCatching { pipeOut.close() }
+                runCatching { pipeIn.close() }
+            }
+        }
+        readerThread.isDaemon = true
+        readerThread.start()
+        pipeIn
     }
 
     /**
      * Exports a stored entry to an external stream (e.g., Android SAF `ContentResolver.openOutputStream`)
-     * while verifying SHA-256 integrity on read. Never passes any app secrets.
+     * while transparently decrypting and verifying plaintext SHA-256 integrity on read.
      */
     suspend fun exportToStream(
         ns: String,
@@ -215,13 +259,25 @@ class VaultStorageEngine(
         if (!file.isFile) return@withContext false
 
         val md = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(STREAM_BUFFER_BYTES)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                md.update(buffer, 0, read)
-                outputStream.write(buffer, 0, read)
+        val isEncrypted = record.encryptedAtRest || hasEncryptedHeader(file)
+        if (isEncrypted) {
+            val cipher = fileCipherProvider?.invoke()
+                ?: throw IllegalStateException("vault-cipher-unavailable")
+            val aad = buildVaultAad(securityBridge.deviceScopeDigest(), record.id)
+            FileInputStream(file).use { input ->
+                cipher.decryptStream(input, outputStream, aad) { chunk, len ->
+                    md.update(chunk, 0, len)
+                }
+            }
+        } else {
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    md.update(buffer, 0, read)
+                    outputStream.write(buffer, 0, read)
+                }
             }
         }
         val actualHash = AlaisaiCryptoEngine.toHex(md.digest())
@@ -268,8 +324,26 @@ class VaultStorageEngine(
                 missing.add(entry.key)
                 continue
             }
-            val actualHash = computeFileSha256(file)
-            if (file.length() != entry.sizeBytes || actualHash != entry.sha256) {
+            val isEncrypted = entry.encryptedAtRest || hasEncryptedHeader(file)
+            val checkResult = runCatching {
+                if (isEncrypted) {
+                    val cipher = fileCipherProvider?.invoke()
+                        ?: throw IllegalStateException("vault-cipher-unavailable")
+                    val aad = buildVaultAad(securityBridge.deviceScopeDigest(), entry.id)
+                    val md = MessageDigest.getInstance("SHA-256")
+                    var plainBytes = 0L
+                    FileInputStream(file).use { input ->
+                        cipher.decryptStream(input, NullOutputStream, aad) { chunk, len ->
+                            plainBytes += len.toLong()
+                            md.update(chunk, 0, len)
+                        }
+                    }
+                    Pair(plainBytes, AlaisaiCryptoEngine.toHex(md.digest()))
+                } else {
+                    Pair(file.length(), computeFileSha256(file))
+                }
+            }.getOrNull()
+            if (checkResult == null || checkResult.first != entry.sizeBytes || checkResult.second != entry.sha256) {
                 corrupted.add(entry.key)
             } else {
                 valid++
@@ -281,6 +355,17 @@ class VaultStorageEngine(
             corruptedFiles = corrupted,
         )
     }
+
+    private fun hasEncryptedHeader(file: File): Boolean = runCatching {
+        BufferedInputStream(FileInputStream(file)).use { input ->
+            val prefix = ByteArray(VaultFileCipher.MAGIC_LENGTH)
+            val read = input.read(prefix)
+            read == VaultFileCipher.MAGIC_LENGTH && VaultFileCipher.hasVaultMagic(prefix)
+        }
+    }.getOrDefault(false)
+
+    private fun buildVaultAad(deviceScope: String, recordId: String): String =
+        "$deviceScope|$recordId"
 
     private fun resolveVaultFile(relPath: String): File {
         require(relPath.isNotBlank() && !relPath.contains("..") && !relPath.startsWith('/') && !relPath.contains('\\')) {
@@ -305,6 +390,36 @@ class VaultStorageEngine(
             }
         }
         return AlaisaiCryptoEngine.toHex(md.digest())
+    }
+
+    private class LimitedInputStream(
+        private val delegate: InputStream,
+        private val maxBytes: Long,
+    ) : InputStream() {
+        private var count = 0L
+
+        override fun read(): Int {
+            val b = delegate.read()
+            if (b >= 0) {
+                count++
+                if (count > maxBytes) throw IllegalArgumentException("file-exceeds-vault-limit")
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = delegate.read(b, off, len)
+            if (n > 0) {
+                count += n.toLong()
+                if (count > maxBytes) throw IllegalArgumentException("file-exceeds-vault-limit")
+            }
+            return n
+        }
+    }
+
+    private object NullOutputStream : OutputStream() {
+        override fun write(b: Int) = Unit
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
     }
 
     companion object {

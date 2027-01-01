@@ -1,5 +1,7 @@
 package io.github.bakil309275.alaisai.feature.addons
 
+import io.github.bakil309275.alaisai.core.security.AesGcmVaultFileCipher
+import io.github.bakil309275.alaisai.core.security.VaultFileCipher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -128,6 +130,59 @@ class VaultStorageEngineTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsTraversalKey() = runTest {
         engine.putStream("docs", "../escape", "x.txt", "text/plain", ByteArrayInputStream("x".toByteArray()))
+    }
+
+    @Test
+    fun encryptedAtRest_encryptsOnDiskDecryptsOnReadAndDetectsTampering() = runTest {
+        val cipher = AesGcmVaultFileCipher.fromHex(AesGcmVaultFileCipher.generateKeyHex(), chunkSizeBytes = 128)
+        val encryptedEngine = VaultStorageEngine(
+            vaultRootDir = File(tempRoot, "vault"),
+            indexStore = indexStore,
+            securityBridge = VaultSecurityBridge { "0123456789abcdef0123456789abcdef" },
+            maxFileBytes = 2048L,
+            fileCipherProvider = { cipher },
+        )
+
+        val secret = "سري للغاية — محتوى مشفر على القرص داخل الخزنة الخاصة".toByteArray(Charsets.UTF_8)
+        val rec = encryptedEngine.putStream(
+            ns = "addon:test_app",
+            key = "secret_doc",
+            displayName = "secret.txt",
+            mimeType = "text/plain",
+            inputStream = ByteArrayInputStream(secret),
+        )
+        assertTrue(rec.encryptedAtRest)
+        assertEquals(secret.size.toLong(), rec.sizeBytes)
+
+        val onDisk = File(tempRoot, "vault/${rec.storageRelPath}").readBytes()
+        assertTrue(VaultFileCipher.hasVaultMagic(onDisk))
+        assertFalse(String(onDisk, Charsets.ISO_8859_1).contains("secret"))
+
+        val exported = ByteArrayOutputStream()
+        assertTrue(encryptedEngine.exportToStream("addon:test_app", "secret_doc", exported))
+        assertArrayEquals(secret, exported.toByteArray())
+
+        val streamed = checkNotNull(encryptedEngine.openInputStream("addon:test_app", "secret_doc")).use { it.readBytes() }
+        assertArrayEquals(secret, streamed)
+
+        assertTrue(encryptedEngine.verifyIndexIntegrity("addon:test_app").isHealthy)
+
+        // Legacy plaintext entry remains readable through encrypted engine.
+        val legacyPayload = "legacy-plaintext-entry".toByteArray(Charsets.UTF_8)
+        val legacyRec = engine.putStream("docs", "legacy_1", "old.txt", "text/plain", ByteArrayInputStream(legacyPayload))
+        assertFalse(legacyRec.encryptedAtRest)
+        val legacyOut = ByteArrayOutputStream()
+        assertTrue(encryptedEngine.exportToStream("docs", "legacy_1", legacyOut))
+        assertArrayEquals(legacyPayload, legacyOut.toByteArray())
+
+        // Flip one byte on disk -> integrity check flags entry corrupted.
+        val diskFile = File(tempRoot, "vault/${rec.storageRelPath}")
+        val corrupted = diskFile.readBytes()
+        corrupted[corrupted.size - 1] = (corrupted[corrupted.size - 1].toInt() xor 0xFF).toByte()
+        diskFile.writeBytes(corrupted)
+        val report = encryptedEngine.verifyIndexIntegrity("addon:test_app")
+        assertFalse(report.isHealthy)
+        assertEquals(listOf("secret_doc"), report.corruptedFiles)
     }
 
     private class InMemoryVaultIndexStore : VaultIndexStore {

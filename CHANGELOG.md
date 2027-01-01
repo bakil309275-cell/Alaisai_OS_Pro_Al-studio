@@ -3,6 +3,22 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
+## [2.33.2-native] — 2027-01-01 (الدفعة د + مزامنة إصلاحات GitHub `b8896359`)
+- **مزامنة كاملة لإصلاحات GitHub الخضراء (`b8896359` — 9 ملفات):**
+  - دمج إصلاح صياغة YAML في `native-screenshots.yml`، تجاهل `AppLinkUrlError` في `AndroidManifest.xml`، إصلاح `CommunityTab.*.name` في `AlaisaiMainShell.kt`، إزالة `companion object` المكرّر في `AlaisaiWorkspaceViewModel.kt`، إضافة استيراد `rememberSaveable` وتثبيت متغيرات `Bitmap` في `CommunityWindow.kt`، استبدال `!!` بـ `getValue` في `SessionStoreEngineTest.kt`، عدّاد `CountingInputStream` لنسبة الضغط في `SafeZipExtractor.kt`، مواءمة `CloudTransportHardeningTest.kt`، واستخدام معرّف Drive صالح (`file_1`) في `GoogleDrivePkceAndProviderTest.kt`.
+- **تشفير الخزنة على القرص (`VaultFileCipher.kt`, `SecureSessionStore.kt`, `VaultStorageEngine.kt`, `AddonsDataModule.kt`, `VaultFileCipherTest.kt`, `VaultStorageEngineTest.kt`):**
+  - تنفيذ تشفير متدفق **AES-256-GCM** مجزّأ (`AVLT1`) متوافق مع `minSdk = 24` (دون `java.util.Base64`) ومفتاح محفوظ في Android Keystore/Tink (`vault_file_key_hex`) مع AAD مربوط بنطاق الجهاز ومعرّف السجل.
+  - حفظ `encryptedAtRest = true` للملفات الجديدة مع استمرار قراءة الملفات القديمة غير المشفّرة دون أي فقدان بيانات، والتحقق من سلامة النص الأصلي وتشفيره في `verifyIndexIntegrity`.
+- **تحسين صلاحية الإشعارات وإظهار تنبيه التراجع الآمن (`NotificationPermissionPolicy.kt`, `MainActivity.kt`, `AlaisaiMainShell.kt`):**
+  - استبدال طلب `POST_NOTIFICATIONS` المفاجئ عند بدء التشغيل بحوار توضيح عربي/إنجليزي لطيف بعد شاشة البداية مع حفظ خيار الإغلاق في `alaisai_ui_prefs`.
+  - إظهار تنبيه التراجع الآمن `AlaisaiApp.lastBootGuardRollbackNotice` في حوار قابل للإغلاق عند حدوث rollback من حارس الإقلاع.
+- **ربط `PushApi.status()` وتفكيك مساعدات التطابق (`FcmTokenRegistrar.kt`, `OwnerViewModel.kt`, `BackNavigationPolicy.kt`, `BatchDParityHelpers.kt`):**
+  - ربط `GET /v1/push/status` مباشرةً عبر `FcmTokenRegistrar.fetchStatus()` في `OwnerViewModel` (مع بديل `ecoApi`) لتقليل دوال Retrofit غير المستدعاة إلى **2** فقط (`getFileMeta`/`getFileChunk`).
+  - استخراج `BackNavigationPolicy` (`e2e13`) وربطها بـ `BackHandler`، و`ShareAndQrPolicy` (`e2e9`)، و`OfflineAssistantFallback` (`e2e21`)، و`InPlaceRowUpdater` (`e2e31`).
+- **الاختبارات الجديدة وأول `androidTest` (`VaultFileCipherTest`, `BatchDParityHelpersTest`, `NotificationPermissionPolicyTest`, `BackNavigationPolicyTest`, `AlaisaiDeviceSmokeTest`, `android-ci.yml`):**
+  - رفع حزم اختبار JVM المطابَقة 1:1 في `android-ci.yml` من `55` إلى **`59/59`** (**`328`** حالة `@Test`) وإضافة أول ملف `androidTest` (`AlaisaiDeviceSmokeTest.kt`: 3 اختبارات دخان للأجهزة الحقيقية/المحاكيات).
+  - *ملاحظة صدق:* `BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK؛ التحقق الفعلي مطلوب عبر GitHub Actions.
+
 ## [2.33.2-native] — 2026-12-31 (الدفعة ج: ربط المحركات والوظائف وإصلاح خطأ CI)
 - **محرك التحديث الأصلي (`UpdateGuardStore.kt`, `NativeUpdateLifecycleService.kt`, `NativeUpdateCoordinator.kt`, `AlaisaiApp.kt`, `MainActivity.kt`, `AlaisaiWorkspaceViewModel.kt`, `ModuleHubWindows.kt`, `AlaisaiMainShell.kt`):**
   - ربط فحص التحديث وحارس الإقلاع (`onAppStart` / `markUiRenderedSafe`) بدورة حياة التطبيق عبر `SharedOkHttpPool` مع قائمة نطاقات HTTPS موثوقة، ومنع الرجوع إلى إصدار أقدم، ومعالجة انقطاع الشبكة، وحوار موافقة صريحة قبل فتح متصفح النظام/مُثبِّت Android.

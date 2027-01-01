@@ -14,14 +14,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.annotation.RequiresApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -35,7 +37,9 @@ import io.github.bakil309275.alaisai.core.media.GlobalPipController
 import io.github.bakil309275.alaisai.core.media.PipGeometryMath
 import io.github.bakil309275.alaisai.core.media.VideoPlayerFactory
 import io.github.bakil309275.alaisai.core.network.fcm.FcmTokenRegistrar
+import androidx.annotation.RequiresApi
 import io.github.bakil309275.alaisai.fcm.AlaisaiFirebaseMessagingService
+import io.github.bakil309275.alaisai.fcm.NotificationPermissionPolicy
 import io.github.bakil309275.alaisai.ui.AlaisaiMainShell
 import io.github.bakil309275.alaisai.ui.AlaisaiSplashOverlay
 import io.github.bakil309275.alaisai.ui.GlobalPipOverlay
@@ -69,7 +73,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestNotificationPermissionIfNeeded()
         syncFcmTokenSafely()
         consumeDeviceActionIntent(intent)
         consumeOAuthRedirectIntent(intent)
@@ -79,6 +82,26 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = UserPreferences())
             val pipState by globalPipController.state.collectAsStateWithLifecycle()
             var showSplash by rememberSaveable { mutableStateOf(true) }
+            var showNotificationRationale by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(showSplash) {
+                if (!showSplash) {
+                    val uiPrefs = getSharedPreferences(NotificationPermissionPolicy.PREFS_NAME, MODE_PRIVATE)
+                    val dismissed = uiPrefs.getBoolean(
+                        NotificationPermissionPolicy.KEY_NOTIF_RATIONALE_DISMISSED,
+                        false,
+                    )
+                    val action = NotificationPermissionPolicy.evaluate(
+                        sdkInt = Build.VERSION.SDK_INT,
+                        permissionGranted = hasNotificationPermission(),
+                        rationaleDismissedByUser = dismissed,
+                        splashFinished = true,
+                    )
+                    if (action == NotificationPermissionPolicy.PromptAction.SHOW_RATIONALE) {
+                        showNotificationRationale = true
+                    }
+                }
+            }
 
             LaunchedEffect(pipState.session, pipState.systemPipCandidate) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsSystemPip()) {
@@ -141,6 +164,54 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                    if (showNotificationRationale && !showSplash && !isInSystemPip) {
+                        val isEnglish = prefs.language == "en"
+                        AlertDialog(
+                            onDismissRequest = {
+                                showNotificationRationale = false
+                                markNotificationRationaleDismissed()
+                            },
+                            title = {
+                                Text(
+                                    text = if (isEnglish) "Enable notifications" else "تفعيل الإشعارات",
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = if (isEnglish) {
+                                        "Allow notifications to receive new device login alerts, owner review requests, and background sync conflict notices."
+                                    } else {
+                                        "اسمح بالإشعارات لتصلك تنبيهات الدخول من جهاز جديد، وطلبات اعتماد المالك، وإشعارات تعارض المزامنة في الخلفية."
+                                    },
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        showNotificationRationale = false
+                                        markNotificationRationaleDismissed()
+                                        requestNotificationPermissionIfNeeded()
+                                    },
+                                ) {
+                                    Text(
+                                        text = if (isEnglish) "Enable" else "تفعيل",
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = {
+                                        showNotificationRationale = false
+                                        markNotificationRationaleDismissed()
+                                    },
+                                ) {
+                                    Text(text = if (isEnglish) "Later" else "لاحقاً")
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -189,15 +260,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+
+    private fun markNotificationRationaleDismissed() {
+        getSharedPreferences(NotificationPermissionPolicy.PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putBoolean(NotificationPermissionPolicy.KEY_NOTIF_RATIONALE_DISMISSED, true)
+            .apply()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
