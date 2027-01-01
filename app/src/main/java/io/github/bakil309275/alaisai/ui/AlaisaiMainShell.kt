@@ -285,7 +285,7 @@ fun AlaisaiMainShell(
                     showWhatsNew = showWhatsNew,
                     showWelcomeAddonsPopup = showWelcomeAddonsPopup,
                     hasInspectedAddon = inspectedAddon != null,
-                    currentWindowId = currentWindow.name,
+                    currentWindowId = currentWindow?.name ?: "HOME",
                     hasActiveDmFriend = state.activeDmFriend != null,
                     communityTabId = communityTab.name,
                     windowStackDepth = windowStack.size,
