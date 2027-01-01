@@ -14,6 +14,8 @@ fun tr(text: String, vararg args: Any): String =
     AlaisaiI18n.t(text, LocalAlaisaiLanguage.current, *args)
 
 object AlaisaiI18n {
+    internal fun englishDictionary(): Map<String, String> = en
+
     private val en: Map<String, String> = mapOf(
         // Home / Shell
         "العيسائي برو | سطح مكتب تطبيقات يعمل دون اتصال" to "Alaisai Pro | An offline app desktop",

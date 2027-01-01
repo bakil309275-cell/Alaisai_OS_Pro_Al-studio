@@ -3,7 +3,19 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
-## [2.33.2-native] — 2027-01-01 (الدفعة د + مزامنة إصلاحات GitHub `b8896359`)
+## [2.33.2-native] — 2027-01-01 (الدفعة هـ: التفكيك، تغطية `:core:design` و`:feature:owner`، توسيع `androidTest`، وتوثيق تحصين الخادم)
+- **تفكيك الملفات الضخمة دون تغيير السلوك الوظيفي:**
+  - استخراج حوارات ومكوّنات لوحة المالك من `OwnerDashboardScreen.kt` (`4,585 → 3,380` سطراً) إلى **`OwnerDashboardDialogs.kt`** (`1,265` سطراً) مع تحويل الدوال والنماذج المشتركة داخل الوحدة إلى `internal` وإزالة الاستيرادات غير المستخدمة.
+  - استخراج نماذج حالة مساحة العمل من `AlaisaiWorkspaceViewModel.kt` (`4,312 → 4,093` سطراً) إلى **`WorkspaceUiModels.kt`** (`234` سطراً).
+- **تفعيل اختبارات `:core:design` وتوسعة `:feature:owner` وCI (`core/design/build.gradle.kts`, `AlaisaiI18n.kt`, `AlaisaiI18nIntegrityTest.kt`, `OwnerUiStateParityTest.kt`, `android-ci.yml`):**
+  - إضافة **`AlaisaiI18nIntegrityTest.kt`** (أول حزمة اختبار في `:core:design`؛ 2 اختبارات: >= 1,500 مفتاح، بلا فراغات، دقة الترجمة والرجوع الآمن للعربية).
+  - إضافة **`OwnerUiStateParityTest.kt`** (`:feature:owner`؛ 3 اختبارات: `OwnerUiState`, `OwnerAccessHelper`, `OwnerConfirmPrompt`).
+  - تفعيل `:core:design:compileDebugKotlin` و`:core:design:testDebugUnitTest` ورفع تقارير JVM المطابَقة 1:1 في `android-ci.yml` من `59` إلى **`61/61`** (**`333`** حالة `@Test`؛ **`154`** رئيسي + **`61`** اختبار JVM + **`1`** `androidTest` = **`216`** ملف Kotlin).
+- **توسعة `AlaisaiDeviceSmokeTest.kt` (`3 → 5` اختبارات):** إضافة اختبار تشفير وفك تشفير الخزنة `AES-256-GCM` وكشف العبث (`GeneralSecurityException`) على محرك Android الفعلي، واختبار تبديل اللغة عربي/إنجليزي.
+- **توثيق تحصين `verifyGoogleToken` على جهة الخادم (`docs/WORKER_GOOGLE_AUTH_HARDENING.md`):** دليل جاهز لفحص `iss`/`exp` وتوقيع JWKS دون تعديل `reference/Alaisai_OS_Pro_v2.33.2/`.
+- *ملاحظة صدق:* `BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK؛ التحقق الفعلي مطلوب عبر GitHub Actions.
+
+## [2.33.2-native] — 2027-01-01 (الدفعة د + مزامنة إصلاحات GitHub `b8896359` — خضراء على GitHub Actions `aace0ce2`)
 - **مزامنة كاملة لإصلاحات GitHub الخضراء (`b8896359` — 9 ملفات):**
   - دمج إصلاح صياغة YAML في `native-screenshots.yml`، تجاهل `AppLinkUrlError` في `AndroidManifest.xml`، إصلاح `CommunityTab.*.name` في `AlaisaiMainShell.kt`، إزالة `companion object` المكرّر في `AlaisaiWorkspaceViewModel.kt`، إضافة استيراد `rememberSaveable` وتثبيت متغيرات `Bitmap` في `CommunityWindow.kt`، استبدال `!!` بـ `getValue` في `SessionStoreEngineTest.kt`، عدّاد `CountingInputStream` لنسبة الضغط في `SafeZipExtractor.kt`، مواءمة `CloudTransportHardeningTest.kt`، واستخدام معرّف Drive صالح (`file_1`) في `GoogleDrivePkceAndProviderTest.kt`.
 - **تشفير الخزنة على القرص (`VaultFileCipher.kt`, `SecureSessionStore.kt`, `VaultStorageEngine.kt`, `AddonsDataModule.kt`, `VaultFileCipherTest.kt`, `VaultStorageEngineTest.kt`):**

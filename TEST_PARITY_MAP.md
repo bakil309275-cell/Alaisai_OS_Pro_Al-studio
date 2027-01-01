@@ -1,15 +1,14 @@
 # خريطة تطابق الاختبارات الفعلية — Alaisai OS Pro Native (`2.33.2-native`)
 
 > **تحديث صدق هندسي:** النسخة السابقة من هذه الوثيقة توقفت عند `e2e42.py` وذكرت `28` ملف اختبار فقط.  
-> يفحص هذا الملف جميع اختبارات المرجع الفعلية (**53** ملفاً: `e2e.py`–`e2e54.py`، علماً أن `e2e6.py` غير موجود في المرجع) مقابل **59** ملف اختبار JVM فعلي (**`328`** حالة `@Test`) + **1** ملف `androidTest` (**`3`** اختبارات دخان) في `android-native/`.
+> يفحص هذا الملف جميع اختبارات المرجع الفعلية (**53** ملفاً: `e2e.py`–`e2e54.py`، علماً أن `e2e6.py` غير موجود في المرجع) مقابل **61** ملف اختبار JVM فعلي (**`333`** حالة `@Test`) + **1** ملف `androidTest` (**`5`** اختبارات دخان) في `android-native/`.
 
 ## توزيع حزم الاختبار الفعلية في `android-native/`
 
-- **مشغَّلة في `android-ci.yml` (`testDebugUnitTest` + `lintDebug`):** **59/59** حزمة JVM موزّعة على `:core:security` (5 — تشمل `VaultFileCipherTest`)، `:core:database` (1)، `:core:network` (14 — تشمل `BatchDParityHelpersTest`)، `:core:media` (3)، `:feature:addons` (8 — `VaultStorageEngineTest` موسَّعة لتشفير القرص)، `:feature:compat-runtime` (1 — 19 اختباراً)، `:feature:explorer` (1)، `:feature:feed` (2)، `:feature:wallet` (1)، `:feature:owner` (1)، `:feature:sync` (15)، `:app` (7 — تشمل `NotificationPermissionPolicyTest` و`BackNavigationPolicyTest`).
-- **اختبارات الأجهزة الحقيقية (`app/src/androidTest/`):** **1** ملف (`AlaisaiDeviceSmokeTest.kt`: التحقق من اسم الحزمة، `FileProvider`، `NetworkSecurityConfig`، وفتح Room دون مسح تدميري).
+- **مشغَّلة في `android-ci.yml` (`testDebugUnitTest` + `lintDebug`):** **61/61** حزمة JVM موزّعة على `:core:security` (5 — تشمل `VaultFileCipherTest`)، `:core:database` (1)، `:core:design` (1 — **`AlaisaiI18nIntegrityTest`** جديدة في الدفعة هـ)، `:core:network` (14 — تشمل `BatchDParityHelpersTest`)، `:core:media` (3)، `:feature:addons` (8 — `VaultStorageEngineTest` موسَّعة لتشفير القرص)، `:feature:compat-runtime` (1 — 19 اختباراً)، `:feature:explorer` (1)، `:feature:feed` (2)، `:feature:wallet` (1)، `:feature:owner` (2 — تشمل **`OwnerUiStateParityTest`** جديدة في الدفعة هـ)، `:feature:sync` (15)، `:app` (7 — تشمل `NotificationPermissionPolicyTest` و`BackNavigationPolicyTest`).
+- **اختبارات الأجهزة الحقيقية (`app/src/androidTest/`):** **1** ملف (`AlaisaiDeviceSmokeTest.kt`: **5** اختبارات دخان — اسم الحزمة و`FileProvider`، `NetworkSecurityConfig`، فتح Room دون مسح تدميري، تشفير/فك تشفير الخزنة `AES-256-GCM` وكشف العبث على Android الفعلي، وتبديل اللغة عربي/إنجليزي).
 - **فحص Release / R8 في `native-apk.yml`:** يبني `assembleDebug assembleRelease` (غير موقّع للتحقق من R8/ProGuard) عند كل `push`، ويفشل صراحةً (`exit 1`) إذا طُلب `build_type == release` دون أسرار توقيع.
-- **غير موجودة إطلاقاً (لا تزال فجوة مفتوحة):**
-  - `:core:design` اختبارات ترجمة وتصميم (**0**).
+- **غير موجودة إطلاقاً (فجوة موثّقة بصراحة):**
   - مخطط تاريخي `v1 → v2` لـ Room (غير موجود في المستودع؛ أُضيفت اختبارات `MIGRATION_2_3` فقط دون اختراع SQL وهمي).
 
 ---
@@ -49,7 +48,7 @@
 | `e2e30.py` | المرايا وتحويل الرابط البديل | `RelayFailoverMockWebServerTest`, `MirrorPolicyEngineTest` | مغطّى |
 | `e2e31.py` | تحديث صف الحذف/الحظر في مكانه | `BatchDParityHelpersTest` (`InPlaceRowUpdater`) | مغطّى بوحدة JVM |
 | `e2e32.py` | تنزيل الفيديو المتزامن وحد 100% | `UploadAndMediaStateTest` | جزئي |
-| `e2e33.py` | تبديل اللغة عربي ↔ إنجليزي والاتجاه | `AlaisaiPhase1ScreenshotTest` (غير مشغّل في `android-ci.yml`) | جزئي |
+| `e2e33.py` | تبديل اللغة عربي ↔ إنجليزي والاتجاه | `AlaisaiI18nIntegrityTest`, `AlaisaiDeviceSmokeTest`, `AlaisaiPhase1ScreenshotTest` | مغطّى بوحدة JVM + `androidTest` |
 | `e2e34.py` | إتاحة الوصول (Content Descriptions) | — | **غير مغطّى باختبار آلي** |
 | `e2e35.py` | التحميل الكسول للمشاركة والمستكشف | — | **لا ينطبق/غير مقاس بأداء فعلي** |
 | `e2e36.py` | عزل صفحة الخصوصية في الكاش | — | **لا ينطبق (Compose أصلي)** |
@@ -59,7 +58,7 @@
 | `e2e40.py` | الموجز: عرض فوري من الكاش المحلي | — | **غير مغطّى باختبار Room/Paging** |
 | `e2e41.py` | التحقق من أصل رسالة الأخبار | `CompatRuntimeSecurityTest` | مغطّى أمنياً لجسر الإضافات |
 | `e2e42.py` | العيسائي كلاود: المفتاح والمرآة المشفرة | `AlaisaiCloudMockWebServerTest`, `AlaisaiCryptoEngineTest` | مغطّى بـ MockWebServer |
-| `e2e43.py` | **الطباعة والمشاركة من الإضافات المعزولة** | — | **غير منفذ وغير مغطّى** (`CompatBridge` لا يدعم `print`/`share`) |
+| `e2e43.py` | **الطباعة والمشاركة من الإضافات المعزولة** | `CompatRuntimeSecurityTest` | مغطّى أمنياً لجسر `print`/`share` (مغلق افتراضياً بموافقة صريحة عبر `FileProvider`) |
 | `e2e44.py` | **سجل العملاء والجداول في إضافات القطاعات** | — | **غير مغطّى باختبار UI/بيانات** |
 | `e2e45.py` | **واجهة المنظومة المالية دون أرقام وهمية** | `WalletRulesTest` | جزئي (قواعد فقط؛ يحتاج اختبار UI+خادم) |
 | `e2e46.py` | **جهة الدفع وطلب الكرت/الباقة وإشعار الوصول** | `WalletRulesTest` | جزئي |
@@ -85,9 +84,15 @@
 - **توسعة `AddonProfileLockStoreTest.kt` (`:feature:addons`):** اختبار منع تصادم المفاتيح (الرموز، المسافات، البادئة الطويلة >64 حرفاً، العربية) مع بقاء المفاتيح النقية، واختبار مقاومة القفل لتقديم أو إرجاع ساعة النظام واستمراره بعد إعادة التشغيل.
 - **توسعة `CompatRuntimeSecurityTest.kt` (`:feature:compat-runtime`):** اختبار تزوير علامات CSP/Shim داخل تعليقات HTML أو وسم `<meta>` مضعَّف، واختبار القائمة البيضاء الدقيقة `allowedExternalHosts` لكل من `connect-src` وطلبات الشبكة.
 
+## اختبارات الدفعة (هـ) الجديدة لتغطية التصميم ولوحة المالك والجهاز
+
+- **`AlaisaiI18nIntegrityTest.kt`** (`:core:design` — أول حزمة اختبار في الوحدة): التحقق من أن قاموس الإنجليزية يحتوي >= 1,500 مفتاح بلا مفاتيح أو قيم فارغة، ومن دقة الترجمة والرجوع الآمن للعربية عند غياب المفتاح.
+- **`OwnerUiStateParityTest.kt`** (`:feature:owner`): التحقق من الحالة الافتراضية المقفلة لـ `OwnerUiState` دون أسرار، وقواعد `OwnerAccessHelper` (`isOwnerKeyLengthValid` و`401/403`)، واستدعاء `OwnerConfirmPrompt` عند التأكيد الصريح فقط.
+- **توسعة `AlaisaiDeviceSmokeTest.kt`** (`app/src/androidTest/` — `3 → 5` اختبارات): إضافة اختبار تشفير وفك تشفير الخزنة `AES-256-GCM` وكشف العبث (`GeneralSecurityException`) على محرك Android الفعلي، واختبار تبديل الترجمة عربي/إنجليزي.
+
 ## فجوات الاختبار الحرجة المتبقية
 
 1. **مخطط Room التاريخي `v1 → v2`**: غير موجود في المستودع؛ أُغلق مسار `v2 → v3` وتُفعّل `exportSchema = true` مع إزالة الترحيل التدميري، وبقي مسار `v1 → v2` موثّقاً كمخاطرة إن وُجدت نسخ قديمة جداً ميدانياً.
-2. إنشاء **حزمة `androidTest` فعلية** على جهاز/محاكي تغطي: `SecureSessionStore` (Keystore + قتل العملية)، `rememberSaveable`/`SavedStateHandle` عند `Don't keep activities`، `network_security_config`، WebDAV محلي، `CompatSandboxWebViewFactory`، MediaRecorder، وExoPlayer/PiP.
-3. تشغيل **GitHub Actions** فعلياً للتحقق من نجاح الـ **50/50** حزمة + `lintDebug` + **`assembleRelease` (R8)** (لم يُبنَ محلياً لعدم توفّر JDK/Android SDK في بيئة التحليل: `BUILD VERIFIED: NO`).
-4. إضافة اختبارات UI ومنطق للبنود `e2e43`–`e2e54` (خصوصاً الإشعارات، الطلبات، التقارير المالية، وجسر الطباعة/المشاركة).
+2. **تشغيل `AlaisaiDeviceSmokeTest` على جهاز حقيقي/محاكي** + فحص ميداني لـ FCM وExoPlayer/PiP و`MediaRecorder` و`WebDAV`.
+3. **تشغيل GitHub Actions** فعلياً للتحقق من نجاح الـ **61/61** حزمة JVM + `lintDebug` + **`assembleRelease` (R8)** بعد الدفعة (هـ) (`BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK).
+4. تغطية اختبارات UI الكاملة للبنود `e2e44`–`e2e54` (التقارير المالية، الإشعارات الحية، وبوابة الطلبات).

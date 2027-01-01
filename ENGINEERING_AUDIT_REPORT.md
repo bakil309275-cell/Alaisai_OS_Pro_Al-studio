@@ -7,9 +7,10 @@
 - **حالة الدفعة (أ) — الاستقرار وحماية البيانات وجاهزية الإصدار:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions**.
 - **حالة الدفعة (ب) — الأمان والذاكرة والشبكة وتحسين الاستقرار:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions** (`50/50` حزمة اختبار JVM).
 - **حالة الدفعة (ج) — ربط المحركات والوظائف بخدمات Android والخوادم وإصلاح خطأ CI:** **مُنفَّذة ومُتحقَّق منها عبر GitHub Actions بعد إصلاحات المستودع `b8896359`** (9 ملفات مُزامَنة حرفياً: `native-screenshots.yml`, `AndroidManifest.xml`, `AlaisaiMainShell.kt`, `AlaisaiWorkspaceViewModel.kt`, `CommunityWindow.kt`, `SessionStoreEngineTest.kt`, `SafeZipExtractor.kt`, `CloudTransportHardeningTest.kt`, `GoogleDrivePkceAndProviderTest.kt`).
-- **حالة الدفعة (د) — تشفير الخزنة على القرص، توضيح صلاحية الإشعارات، `PushApi.status()`، اختبارات التغطية وأول `androidTest`:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions** (`59/59` حزمة اختبار JVM، `328` حالة `@Test`، **`1`** حزمة `androidTest` تحتوي **`3`** اختبارات دخان، **`212`** ملف Kotlin = **`152`** رئيسي + **`59`** اختبار + **`1`** `androidTest`).
-- **ملاحظة تدقيق `tools/worker/worker.js` (للقراءة فقط):** يفوّض `verifyGoogleToken` التحقق إلى Google `tokeninfo` ويفحص `sub`/`email`/`email_verified`/`aud`، لكنه لا يتحقق صراحةً من `iss` أو توقيع JWKS محلياً — يُوصى بتحصين هذا لاحقاً على جهة الخادم دون تعديل `reference/` الآن.
-- **ملاحظة حاسمة:** لا يُعدّ أي تعديل من الدفعة (د) مؤكداً تشغيلياً قبل نجاح CI على GitHub Actions واختبار الأجهزة الحقيقية.
+- **حالة الدفعة (د) — تشفير الخزنة على القرص، توضيح صلاحية الإشعارات، `PushApi.status()`، اختبارات التغطية وأول `androidTest`:** **مُنفَّذة ومُتحقَّق منها باللون الأخضر على GitHub Actions (`aace0ce2`)** بعد إصلاح سطر واحد في `AlaisaiMainShell.kt:288` (`currentWindow?.name ?: "HOME"`).
+- **حالة الدفعة (هـ) — تفكيك الملفات الضخمة، تفعيل اختبارات `:core:design` و`:feature:owner`، توسيع `androidTest`، وتوثيق تحصين `verifyGoogleToken`:** **مُنفَّذة في الشيفرة المصدرية — بانتظار التحقق الفعلي عبر GitHub Actions** (`61/61` حزمة اختبار JVM، **`333`** حالة `@Test`، **`1`** حزمة `androidTest` تحتوي **`5`** اختبارات دخان على الأجهزة الحقيقية، **`216`** ملف Kotlin = **`154`** رئيسي + **`61`** اختبار JVM + **`1`** `androidTest`).
+- **ملاحظة تدقيق `tools/worker/worker.js` (للقراءة فقط):** يفوّض `verifyGoogleToken` التحقق إلى Google `tokeninfo` ويفحص `sub`/`email`/`email_verified`/`aud`، لكنه لا يتحقق صراحةً من `iss` أو توقيع JWKS محلياً — وُثِّق مسار التحصين جاهزاً للتطبيق على جهة الخادم دون المساس بـ `reference/` في `android-native/docs/WORKER_GOOGLE_AUTH_HARDENING.md`.
+- **ملاحظة حاسمة:** لا يُعدّ أي تعديل من الدفعة (هـ) مؤكداً تشغيلياً قبل نجاح CI على GitHub Actions واختبار الأجهزة الحقيقية (`BUILD VERIFIED: NO` محلياً).
 
 ---
 
@@ -87,7 +88,7 @@
 - **الخطورة:** **متوسطة-عالية (Medium-High)**
 - **الإصلاح المقترح:** دعم التشفير المتدفق (`StreamingAead` من Google Tink) للبيانات الحسّاسة أو توضيح مستوى الحماية في الواجهة بدقة وعدم تسمية الملفات «مشفّرة» إن لم تكن كذلك.
 - **الاختبار المطلوب:** قراءة ملف `.bin` مباشرة من القرص والتحقق من عدم ظهوره كنص صريح مع مطابقة `SHA-256` عند الاسترجاع.
-- **حالة التحقق:** **مثبتة**
+- **حالة التحقق:** **مُعالَج في الشيفرة ومُتحقَّق منه في CI (`aace0ce2`)** (الدفعة د: `VaultFileCipher.kt` تشفير متدفق `AVLT1` `AES-256-GCM` متوافق مع `minSdk = 24`، قراءة خلفية للملفات القديمة دون فقدان بيانات، وموسَّع باختبار حقيقي على جهاز/محاكي داخل `AlaisaiDeviceSmokeTest.kt` في الدفعة هـ).
 
 ### 7. فجوات تكامل ميزات حقيقية (معلنة أو جزئية لكن غير مربوطة)
 - **المواقع:**
@@ -101,7 +102,7 @@
 - **الخطورة:** **متوسطة (Medium)**
 - **الإصلاح المقترح:** ربط كل مكوّن بالواجهة والمحرك ضمن دفعة التكامل، أو إبقاء الدوال المجمّدة موثّقة صراحةً خارج الواجهة حتى تُنفّذ.
 - **الاختبار المطلوب:** اختبارات تكامل لكل جسر ومزوّد وربط فعلي بالخادم.
-- **حالة التحقق:** **مثبتة**
+- **حالة التحقق:** **مُعالَج أغلبه في الدفعتين (ج + د) ومُتحقَّق منه في CI (`aace0ce2`)** (تم ربط `NativeUpdateEngine`, `GoogleDriveCloudProvider` عبر PKCE، `POST v1/auth/google`، `CompatBridge` `print`/`share`/`vault` بموافقة صريحة، مزامنة الخلفية، و`PushApi.status()`. المتبقي غير المستدعى مباشرةً: `getFileMeta`/`getFileChunk`؛ بث قطع D1 يمرّ عبر `D1ChunkDataSource`).
 
 ### 8. مخاطر نفاد الذاكرة (`OutOfMemoryError`) عند قراءة الملفات والصور الكبيرة
 - **الملفات والمسارات:**
@@ -136,8 +137,8 @@
 - **بصمة بناء `native-apk.yml`** تبني بصمت بدون `google-services.json` عند غياب `FIREBASE_GOOGLE_SERVICES_B64` ما يعطّل إشعارات FCM دون إشعار واضح. (**مثبتة**)
 - **مؤقّت مكافآت الإعلانات** في `WalletScreen.kt:2011-2043` يعمل محلياً؛ يجب التحقق ميدانياً أن الخادم (`eco.js`) يفرض السقف اليومي والمهلة ولا يثق بالعميل وحده. (**غير مثبتة خادمياً** — يتطلب فحص خادم حي).
 - **أيقونة الإشعارات** في `AlaisaiFirebaseMessagingService.kt:140,180` تستخدم `android.R.drawable.ic_dialog_info` العامة، و`serviceScope` لا يُلغى في `onDestroy()`. (**مثبتة**)
-- **ملفات UI عملاقة** (`OwnerDashboardScreen.kt` 4,583 سطراً، `AlaisaiWorkspaceViewModel.kt` 3,936، `CommunityWindow.kt` 3,444، `FeedScreen.kt` 3,006) و10 مواقع `LazyColumn items()` بدون `key =`. (**مثبتة**)
-- **طلب إذن `POST_NOTIFICATIONS`** في `MainActivity.kt:62-63` عند الإقلاع مباشرةً دون شاشة شرح أو معالجة رفض. (**مثبتة**)
+- **ملفات UI عملاقة:** **مُخفَّف في الدفعة (هـ)** — فُصلت حوارات `OwnerDashboardScreen.kt` (`4,585 → 3,380` سطراً) إلى `OwnerDashboardDialogs.kt` (`1,265` سطراً)، وفُصلت نماذج `AlaisaiWorkspaceViewModel.kt` (`4,312 → 4,093` سطراً) إلى `WorkspaceUiModels.kt` (`234` سطراً). (لا يزال تفكيك `CommunityWindow.kt` و`FeedScreen.kt` تحسيناً صيانياً اختيارياً لاحقاً.)
+- **طلب إذن `POST_NOTIFICATIONS`:** **مُعالَج في الدفعة (د) ومُتحقَّق منه في CI (`aace0ce2`)** عبر `NotificationPermissionPolicy.kt` وحوار توضيح لطيف في `MainActivity.kt`.
 
 ---
 
@@ -177,7 +178,15 @@
 3. تحويل ربط Google Drive المباشر إلى تدفق PKCE / Google Identity بدلاً من إدخال `client_secret` يدوياً.
 4. تحسين تجربة طلب صلاحية الإشعارات (`POST_NOTIFICATIONS`) وإضافة مفاتيح `key =` لـ `LazyColumn`.
 
-### الدفعة د — الاختبارات الميدانية وتقسيم الملفات الضخمة
-1. إنشاء حزمة `androidTest` حقيقية على جهاز/محاكي تغطي: Room، Keystore، FCM، PiP/ExoPlayer، `MediaRecorder`، و`CompatSandboxWebViewFactory`.
-2. تغطية اختبارات المرجع `e2e43`–`e2e54` (وخصوصاً التقارير المالية وإشعارات الطلبات والموافقة).
-3. تفكيك الملفات الضخمة (`OwnerDashboardScreen`, `AlaisaiWorkspaceViewModel`, `CommunityWindow`, `FeedScreen`) تدريجياً دون المساس بالوظائف.
+### الدفعة د — تشفير الخزنة، الصلاحيات، وأول `androidTest` (**مُتحقَّق منها باللون الأخضر على GitHub Actions `aace0ce2`**)
+1. [x] تشفير متدفق `AES-256-GCM` (`AVLT1`) في `VaultFileCipher.kt` مع الحفاظ على قراءة الملفات القديمة.
+2. [x] حوار توضيح لطيف لـ `POST_NOTIFICATIONS`، وتنبيه `lastBootGuardRollbackNotice`، وربط `PushApi.status()`.
+3. [x] استخراج `BackNavigationPolicy` (`e2e13`) و`BatchDParityHelpers` (`e2e9`/`e2e21`/`e2e31`) وإضافة أول `androidTest` (`AlaisaiDeviceSmokeTest.kt`).
+
+### الدفعة هـ — التفكيك، تغطية `:core:design` و`:feature:owner`، توسيع `androidTest`، ودليل تحصين الخادم (**مُنفَّذة في الشيفرة — بانتظار GitHub Actions**)
+1. [x] تفكيك `OwnerDashboardScreen.kt` (`4,585 → 3,380` سطراً) باستخراج `OwnerDashboardDialogs.kt` (`1,265` سطراً) وتفكيك `AlaisaiWorkspaceViewModel.kt` (`4,312 → 4,093` سطراً) باستخراج `WorkspaceUiModels.kt` (`234` سطراً).
+2. [x] تفعيل اختبارات `:core:design` في Gradle وCI وإضافة `AlaisaiI18nIntegrityTest.kt` (التحقق من سلامة القاموس العربي/الإنجليزي، >= 1,500 مفتاح، بلا فراغات).
+3. [x] إضافة `OwnerUiStateParityTest.kt` داخل `:feature:owner` (`OwnerUiState`، `OwnerAccessHelper`، `OwnerConfirmPrompt`) ومزامنة `android-ci.yml` ليغطي **61/61** حزمة اختبار JVM (**`333`** حالة `@Test`).
+4. [x] توسيع `AlaisaiDeviceSmokeTest.kt` (`3 → 5` اختبارات): تشفير/فك تشفير الخزنة وكشف العبث على محرك Android الفعلي + تبديل الترجمة عربي/إنجليزي.
+5. [x] إعداد دليل تحصين `verifyGoogleToken` للخادم في `android-native/docs/WORKER_GOOGLE_AUTH_HARDENING.md` دون المساس بـ `reference/`.
+6. [ ] *(خطوة المستخدم)* رفع الحزمة وتشغيل GitHub Actions لتأكيد نجاح الـ **61/61** حزمة و`assembleRelease`، ثم استكمال أسرار Firebase/التوقيع ومعرّف Google Drive OAuth وتطبيق رقعة `verifyGoogleToken` اختيارياً.
