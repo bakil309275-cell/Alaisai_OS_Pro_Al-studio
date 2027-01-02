@@ -348,7 +348,7 @@ jobs:
           done
           echo "✓ تم تشغيل وتمرير اختبارات الدفعة 10 (الأمان/التحديث/الإصدار/legacy-v1، المحادثة، المرآة) بنجاح"
 
-      - name: Verify all 61 JVM unit test suite reports exist
+      - name: Verify all 62 JVM unit test suite reports exist
         working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           for REPORT in \
@@ -359,6 +359,7 @@ jobs:
             "core/security/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.security.update.NativeUpdateLifecycleServiceTest.xml" \
             "core/database/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.database.AlaisaiDatabaseMigrationTest.xml" \
             "core/design/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.design.AlaisaiI18nIntegrityTest.xml" \
+            "core/design/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.design.AlaisaiSafeInsetsTest.xml" \
             "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.Batch8ContractAndGuardTest.xml" \
             "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.ApiMockWebServerTest.xml" \
             "core/network/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.core.network.RelayFailoverMockWebServerTest.xml" \
@@ -414,11 +415,11 @@ jobs:
             "app/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.screenshot.AlaisaiComposeUiInteractionTest.xml" \
             "app/build/test-results/testDebugUnitTest/TEST-io.github.bakil309275.alaisai.screenshot.AlaisaiPhase1ScreenshotTest.xml"; do
             if [ ! -f "$REPORT" ]; then
-              echo "::error::تقرير اختبار مفقود من الحزم الـ 61: $REPORT"
+              echo "::error::تقرير اختبار مفقود من الحزم الـ 62: $REPORT"
               exit 1
             fi
           done
-          echo "✓ جميع تقارير حزم الاختبار الـ 61 موجودة ومفعّلة في CI"
+          echo "✓ جميع تقارير حزم الاختبار الـ 62 موجودة ومفعّلة في CI"
 
       - name: Upload CI failure log
         if: failure()
