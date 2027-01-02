@@ -3,6 +3,17 @@
 > **الإصدار الحالي داخل `/android-native/`:** `2.33.2-native` (`versionCode = 23320` — تطبيق أندرويد أصلي متكامل).
 > **تطابق المرجع:** يتطابق `src/version.js` في النسخة المرجعية `v2.33.2` مع `BASELINE_VERSION = 2.33.2`، كما يتوفر **`tools/worker/push.js` (`71` سطراً)** وتطابقه واجهة `PushApi.kt` حرفياً.
 
+## [2.33.2-native] — 2027-01-02 (إصلاح ظهور النوافذ والحوارات بالكامل فوق أزرار الهاتف)
+- **طبقة حواف النظام الموثوقة لجميع الحوارات (`AlaisaiSafeInsets.kt`, `MainActivity.kt`, `AlaisaiSafeInsetsTest.kt`):**
+  - إضافة **`ProvideAlaisaiHostBarInsets`** في `MainActivity.kt` لقياس ارتفاع أزرار التنقل وشريط الحالة الفعلي على الهاتف (بعد `enableEdgeToEdge()`) ومشاركته عبر `CompositionLocal`.
+  - إضافة **`Modifier.alaisaiDialogSafePadding()`** الذي يدمج `WindowInsets` الخاصة بالحوار مع **التداخل الفيزيائي الفعلي** على الشاشة، ما يعالج مشكلة أجهزة أندرويد 7–15 وواجهات OEM (مثل Huawei/Honor/Transsion) التي ترسم `Dialog` خلف أزرار الهاتف (`□ ○ ◁`) وتُرجع `0px` لـ `navigationBarsPadding()` دون أي حشوة مزدوجة.
+  - إضافة 4 اختبارات JVM في **`AlaisaiSafeInsetsTest.kt`** (`:core:design`) وتسجيلها في `android-ci.yml` (**`62/62`** حزمة اختبار JVM، **`337`** حالة `@Test`؛ **`155`** رئيسي + **`62`** اختبار JVM + **`1`** `androidTest` = **`218`** ملف Kotlin).
+- **إصلاح الشاشات الظاهرة في اللقطات ومثيلاتها في كامل التطبيق:**
+  - **`LegalInfoDialog.kt` (`الخصوصية والشروط وحذف الحساب`):** تطبيق `alaisaiDialogSafePadding()` بخلفية `g.panel` حتى تنتهي جميع البطاقات في التبويبات الثلاثة بالكامل قبل أزرار الهاتف، مع تمرير تلقائي للتبويب النشط (`rememberLazyListState`) + السماح لـ `AlaisaiWindowToolbar` بسطرين (`maxLines = 2`, `TextOverflow.Ellipsis`) لمنع قص آخر كلمة من العنوان.
+  - **`QuickBrowserAddonWindow.kt` (`إدارة الأقسام` وجميع نوافذه الست):** تطبيق `alaisaiDialogSafePadding()` + `BoxWithConstraints` مع `heightIn(max = maxHeight)` ليبقى زر **`+ إضافة قسم جديد`** وباقي الأزرار ظاهرة بالكامل فوق أزرار الهاتف مع تمرير داخلي سلس.
+  - **تعميم الإصلاح على بقية التطبيق:** تحديث **71** موضع حوار/طبقة عبر **19 ملفاً** + إصلاح حواري `ExplorerScreen.kt` (كانا بلا حواف نظام) + `ModalBottomSheet` للتعليقات والملف الشخصي في `FeedScreen.kt` + أزرار وشريط تقدم مشغل الفيديو الكامل في `FeedVideoOverlays.kt`.
+- *ملاحظة صدق:* `BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK؛ التحقق الفعلي مطلوب عبر GitHub Actions وتجربة الهاتف.
+
 ## [2.33.2-native] — 2027-01-01 (الدفعة هـ: التفكيك، تغطية `:core:design` و`:feature:owner`، توسيع `androidTest`، وتوثيق تحصين الخادم)
 - **تفكيك الملفات الضخمة دون تغيير السلوك الوظيفي:**
   - استخراج حوارات ومكوّنات لوحة المالك من `OwnerDashboardScreen.kt` (`4,585 → 3,380` سطراً) إلى **`OwnerDashboardDialogs.kt`** (`1,265` سطراً) مع تحويل الدوال والنماذج المشتركة داخل الوحدة إلى `internal` وإزالة الاستيرادات غير المستخدمة.

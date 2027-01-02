@@ -17,11 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -69,6 +66,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
 import io.github.bakil309275.alaisai.core.network.model.PublicUserDto
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 /**
  * Native RTL Friends & Direct Messaging screen styled with v2.33.2 Alaisai glass tokens,
@@ -664,9 +662,7 @@ private fun ChatConversationView(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { pendingDeleteId = null }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,

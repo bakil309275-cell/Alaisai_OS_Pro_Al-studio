@@ -1,11 +1,11 @@
 # خريطة تطابق الاختبارات الفعلية — Alaisai OS Pro Native (`2.33.2-native`)
 
 > **تحديث صدق هندسي:** النسخة السابقة من هذه الوثيقة توقفت عند `e2e42.py` وذكرت `28` ملف اختبار فقط.  
-> يفحص هذا الملف جميع اختبارات المرجع الفعلية (**53** ملفاً: `e2e.py`–`e2e54.py`، علماً أن `e2e6.py` غير موجود في المرجع) مقابل **61** ملف اختبار JVM فعلي (**`333`** حالة `@Test`) + **1** ملف `androidTest` (**`5`** اختبارات دخان) في `android-native/`.
+> يفحص هذا الملف جميع اختبارات المرجع الفعلية (**53** ملفاً: `e2e.py`–`e2e54.py`، علماً أن `e2e6.py` غير موجود في المرجع) مقابل **62** ملف اختبار JVM فعلي (**`337`** حالة `@Test`) + **1** ملف `androidTest` (**`5`** اختبارات دخان) في `android-native/`.
 
 ## توزيع حزم الاختبار الفعلية في `android-native/`
 
-- **مشغَّلة في `android-ci.yml` (`testDebugUnitTest` + `lintDebug`):** **61/61** حزمة JVM موزّعة على `:core:security` (5 — تشمل `VaultFileCipherTest`)، `:core:database` (1)، `:core:design` (1 — **`AlaisaiI18nIntegrityTest`** جديدة في الدفعة هـ)، `:core:network` (14 — تشمل `BatchDParityHelpersTest`)، `:core:media` (3)، `:feature:addons` (8 — `VaultStorageEngineTest` موسَّعة لتشفير القرص)، `:feature:compat-runtime` (1 — 19 اختباراً)، `:feature:explorer` (1)، `:feature:feed` (2)، `:feature:wallet` (1)، `:feature:owner` (2 — تشمل **`OwnerUiStateParityTest`** جديدة في الدفعة هـ)، `:feature:sync` (15)، `:app` (7 — تشمل `NotificationPermissionPolicyTest` و`BackNavigationPolicyTest`).
+- **مشغَّلة في `android-ci.yml` (`testDebugUnitTest` + `lintDebug`):** **62/62** حزمة JVM موزّعة على `:core:security` (5 — تشمل `VaultFileCipherTest`)، `:core:database` (1)، `:core:design` (2 — **`AlaisaiI18nIntegrityTest`** و**`AlaisaiSafeInsetsTest`**)، `:core:network` (14 — تشمل `BatchDParityHelpersTest`)، `:core:media` (3)، `:feature:addons` (8 — `VaultStorageEngineTest` موسَّعة لتشفير القرص)، `:feature:compat-runtime` (1 — 19 اختباراً)، `:feature:explorer` (1)، `:feature:feed` (2)، `:feature:wallet` (1)، `:feature:owner` (2 — تشمل **`OwnerUiStateParityTest`**)، `:feature:sync` (15)، `:app` (7 — تشمل `NotificationPermissionPolicyTest` و`BackNavigationPolicyTest`).
 - **اختبارات الأجهزة الحقيقية (`app/src/androidTest/`):** **1** ملف (`AlaisaiDeviceSmokeTest.kt`: **5** اختبارات دخان — اسم الحزمة و`FileProvider`، `NetworkSecurityConfig`، فتح Room دون مسح تدميري، تشفير/فك تشفير الخزنة `AES-256-GCM` وكشف العبث على Android الفعلي، وتبديل اللغة عربي/إنجليزي).
 - **فحص Release / R8 في `native-apk.yml`:** يبني `assembleDebug assembleRelease` (غير موقّع للتحقق من R8/ProGuard) عند كل `push`، ويفشل صراحةً (`exit 1`) إذا طُلب `build_type == release` دون أسرار توقيع.
 - **غير موجودة إطلاقاً (فجوة موثّقة بصراحة):**
@@ -94,5 +94,5 @@
 
 1. **مخطط Room التاريخي `v1 → v2`**: غير موجود في المستودع؛ أُغلق مسار `v2 → v3` وتُفعّل `exportSchema = true` مع إزالة الترحيل التدميري، وبقي مسار `v1 → v2` موثّقاً كمخاطرة إن وُجدت نسخ قديمة جداً ميدانياً.
 2. **تشغيل `AlaisaiDeviceSmokeTest` على جهاز حقيقي/محاكي** + فحص ميداني لـ FCM وExoPlayer/PiP و`MediaRecorder` و`WebDAV`.
-3. **تشغيل GitHub Actions** فعلياً للتحقق من نجاح الـ **61/61** حزمة JVM + `lintDebug` + **`assembleRelease` (R8)** بعد الدفعة (هـ) (`BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK).
+3. **تشغيل GitHub Actions** فعلياً للتحقق من نجاح الـ **62/62** حزمة JVM + `lintDebug` + **`assembleRelease` (R8)** بعد الدفعة (هـ) وإصلاح حواف الحوارات (`BUILD VERIFIED: NO` محلياً لعدم توفّر JDK/Android SDK).
 4. تغطية اختبارات UI الكاملة للبنود `e2e44`–`e2e54` (التقارير المالية، الإشعارات الحية، وبوابة الطلبات).

@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -153,6 +151,7 @@ import io.github.bakil309275.alaisai.core.network.model.ReactionKind
 import io.github.bakil309275.alaisai.core.network.model.SafeUrlHelper
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 /**
  * Original Alaisai OS Pro v2.33.2 editorial feed styled with glass design tokens and wired to live Worker routes:
@@ -1017,9 +1016,7 @@ fun FeedScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable {
                         when {
                             showDestDropdown -> showDestDropdown = false
@@ -1535,9 +1532,7 @@ fun FeedScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { publishedSummary = null }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
@@ -1640,9 +1635,7 @@ fun FeedScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { reportTargetPostId = null }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,
@@ -1701,6 +1694,7 @@ fun FeedScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .alaisaiDialogSafePadding(includeStatusBar = false)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
             ) {
@@ -1831,6 +1825,7 @@ fun FeedScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .alaisaiDialogSafePadding(includeStatusBar = false)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
             ) {

@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -74,6 +72,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.min
 import kotlin.math.roundToInt
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 /**
  * Encodes a picked image URI into a bounded JPEG data URL safe for local add-on storage.
@@ -220,9 +219,7 @@ internal fun AddonLockGateOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(g.panel)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
+            .alaisaiDialogSafePadding()
             .padding(20.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -532,9 +529,7 @@ internal fun AddonProfileSecurityDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,

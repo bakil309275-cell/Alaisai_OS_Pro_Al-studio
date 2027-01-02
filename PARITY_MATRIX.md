@@ -9,8 +9,8 @@
 | --- | ---: | --- |
 | ملفات المرجع `reference/.../src/*.js` | **33** | تشمل `commerce.js`, `community.js`, `cloud.js`, `gitflash.js`, وغيرها |
 | ملفات الاختبار المرجعية `tests/e2e*.py` | **53** | من `e2e.py` حتى `e2e54.py` (`e2e6.py` غير موجود في المرجع) |
-| ملفات Kotlin الرئيسية (`src/main`) | **154** | موزّعة على `:app`, `:core:*`, `:feature:*` (+2 في الدفعة هـ: `OwnerDashboardDialogs.kt`, `WorkspaceUiModels.kt`) |
-| ملفات اختبار Kotlin (`src/test`) | **61** | **61/61** حزمة JVM مدرجة ومطابَقة 1:1 في `android-ci.yml` (`333` حالة `@Test`؛ تشمل `:core:design:AlaisaiI18nIntegrityTest` و`:feature:owner:OwnerUiStateParityTest` في الدفعة هـ — الدفعة د خضراء على `aace0ce2`) |
+| ملفات Kotlin الرئيسية (`src/main`) | **155** | موزّعة على `:app`, `:core:*`, `:feature:*` (+`AlaisaiSafeInsets.kt` لإصلاح تداخل الحوارات مع أزرار الهاتف) |
+| ملفات اختبار Kotlin (`src/test`) | **62** | **62/62** حزمة JVM مدرجة ومطابَقة 1:1 في `android-ci.yml` (`337` حالة `@Test`؛ تشمل `AlaisaiI18nIntegrityTest`, `AlaisaiSafeInsetsTest`, `OwnerUiStateParityTest`) |
 | اختبارات `src/androidTest` (Instrumentation) | **1** | `AlaisaiDeviceSmokeTest.kt` (**5** اختبارات دخان للأجهزة الحقيقية/المحاكيات تشمل تشفير الخزنة وكشف العبث والترجمة) |
 | مفاتيح الترجمة `AlaisaiI18n.kt` | **1,714** | 0 تكرار |
 | توقعات Retrofit المعلنة | **128** | **2** دالتان غير مستدعاتين مباشرةً (`getFileMeta`, `getFileChunk`؛ بث قطع D1 يمرّ عبر `D1ChunkDataSource` + `OkHttpClient`) بعد ربط `PushApi.status()` في الدفعة د |

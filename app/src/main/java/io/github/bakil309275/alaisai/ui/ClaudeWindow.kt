@@ -21,11 +21,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +59,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
 import java.io.ByteArrayOutputStream
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 /**
  * Native Claude Assistant window matching `claude/ui.js` & `assets/css/app.css`:
@@ -310,9 +308,7 @@ fun ClaudeAssistantWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showEscalateDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,

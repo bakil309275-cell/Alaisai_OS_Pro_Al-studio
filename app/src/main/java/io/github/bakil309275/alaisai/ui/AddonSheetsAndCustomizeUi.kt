@@ -12,10 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +50,7 @@ import io.github.bakil309275.alaisai.feature.addons.AddonCustomField
 import io.github.bakil309275.alaisai.feature.addons.AddonCustomSection
 import io.github.bakil309275.alaisai.feature.addons.AddonCustomSectionEntry
 import io.github.bakil309275.alaisai.feature.addons.AddonSchemaExtensions
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 internal data class AddonStatementSheet(
     val id: String,
@@ -102,9 +100,7 @@ internal fun AddonStatementsDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 8.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
@@ -370,9 +366,7 @@ internal fun AddonListManagerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -535,9 +529,7 @@ internal fun AddonCustomizeDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,

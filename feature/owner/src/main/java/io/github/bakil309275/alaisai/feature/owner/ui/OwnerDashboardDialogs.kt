@@ -19,11 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +66,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoGeoTargetDto
 import io.github.bakil309275.alaisai.core.network.model.EcoGiftDto
 import io.github.bakil309275.alaisai.core.network.model.EcoRewardedAdDto
 import io.github.bakil309275.alaisai.core.network.model.RewardedAdHelper
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 // Extracted from OwnerDashboardScreen.kt (Batch E) for maintainability — zero behavior change.
 
@@ -396,9 +394,7 @@ internal fun RewardedAdEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(enabled = !uploadingVideo, onClick = onDismiss)
                 .padding(horizontal = 14.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
@@ -745,9 +741,7 @@ internal fun GeoTargetEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 14.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
@@ -849,9 +843,7 @@ internal fun AddonPolicyEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
@@ -918,9 +910,7 @@ internal fun ChannelPlansEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
@@ -1035,9 +1025,7 @@ internal fun ChannelContactEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
@@ -1084,9 +1072,7 @@ internal fun ChannelRetainEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
@@ -1140,9 +1126,7 @@ internal fun ChannelLinesEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
@@ -1193,9 +1177,7 @@ internal fun AddChannelItemDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,

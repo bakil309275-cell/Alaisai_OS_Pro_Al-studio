@@ -22,12 +22,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -119,6 +116,7 @@ import io.github.bakil309275.alaisai.core.network.model.EcoGiftDto
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 internal val VIDEO_SPEED_OPTIONS: List<Float> = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
@@ -410,9 +408,7 @@ internal fun GiftPickerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable { if (!sending) onDismiss() }
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
@@ -638,9 +634,7 @@ internal fun VideoSettingsDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
@@ -1029,7 +1023,8 @@ private fun FullscreenVideoPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 12.dp, vertical = 18.dp),
+                .alaisaiDialogSafePadding(includeNavigationBar = false, includeIme = false)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1074,6 +1069,7 @@ private fun FullscreenVideoPage(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .alaisaiDialogSafePadding(includeStatusBar = false, includeIme = false)
                 .padding(end = 10.dp, bottom = 84.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1253,6 +1249,7 @@ private fun FullscreenVideoPage(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
+                .alaisaiDialogSafePadding(includeStatusBar = false, includeIme = false)
                 .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
             if (post.text.isNotBlank()) {

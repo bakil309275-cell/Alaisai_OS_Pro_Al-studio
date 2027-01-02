@@ -21,11 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -96,6 +93,7 @@ import io.github.bakil309275.alaisai.feature.owner.print.A4CardPdfPrinter
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 private enum class OwnerSectionTab(val label: String) {
     OVERVIEW("نظرة عامة"),
@@ -2574,9 +2572,7 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable {
                         showSearch = false
                         viewModel.clearSearch()
@@ -2809,9 +2805,7 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { confirmPrompt = null }
                     .padding(18.dp),
                 contentAlignment = Alignment.Center,
@@ -2861,9 +2855,7 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { rejectPayoutId = null }
                     .padding(18.dp),
                 contentAlignment = Alignment.Center,
@@ -2919,9 +2911,7 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showAddAgentDialog = false }
                     .padding(18.dp),
                 contentAlignment = Alignment.Center,
@@ -2988,9 +2978,7 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable {
                         showEcoSearch = false
                         viewModel.clearEcoSearch()
@@ -3129,9 +3117,7 @@ fun OwnerDashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showPrintPreview = false }
                     .padding(14.dp),
                 contentAlignment = Alignment.Center,

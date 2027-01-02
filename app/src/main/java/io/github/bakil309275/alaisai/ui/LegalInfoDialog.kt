@@ -10,19 +10,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiWindowToolbar
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 import io.github.bakil309275.alaisai.core.design.util.tr
 
 enum class LegalTab(val label: String) {
@@ -148,6 +148,11 @@ fun LegalInfoContent(
 ) {
     val g = LocalAlaisaiGlass.current
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val tabListState = rememberLazyListState()
+    LaunchedEffect(activeTab) {
+        val idx = LegalTab.entries.indexOf(activeTab)
+        if (idx >= 0) tabListState.animateScrollToItem(idx)
+    }
     val sections = when (activeTab) {
         LegalTab.PRIVACY -> PRIVACY_SECTIONS
         LegalTab.TERMS -> TERMS_SECTIONS
@@ -165,6 +170,7 @@ fun LegalInfoContent(
         )
 
         LazyRow(
+            state = tabListState,
             modifier = Modifier.testTag("legal_tabs"),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -211,7 +217,7 @@ fun LegalInfoContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("legal_body"),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -310,10 +316,8 @@ fun LegalInfoDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                .background(g.panel)
+                .alaisaiDialogSafePadding(),
         ) {
             LegalInfoContent(
                 initialTab = initialTab,

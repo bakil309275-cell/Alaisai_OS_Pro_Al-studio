@@ -19,11 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -102,6 +99,7 @@ import io.github.bakil309275.alaisai.core.network.model.WalletVaultCardDto
 import io.github.bakil309275.alaisai.feature.wallet.data.WalletRepository
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 /**
  * Native Wallet & Points screen styled with v2.33.2 Alaisai glass tokens.
@@ -1526,9 +1524,7 @@ fun WalletScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { confirmSpend = null }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
@@ -1565,9 +1561,7 @@ fun WalletScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { pendingAdPkg = null }
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
@@ -1724,9 +1718,7 @@ private fun MyPurchasesDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -2064,9 +2056,7 @@ private fun RewardedAdPlayerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
         ) {

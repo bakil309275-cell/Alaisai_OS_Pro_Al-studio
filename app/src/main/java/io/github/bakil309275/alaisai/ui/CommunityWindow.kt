@@ -24,11 +24,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -105,6 +102,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToLong
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 enum class CommunityTab(val label: String) {
     FEED("الموجز"),
@@ -608,9 +606,7 @@ private fun FriendsAndChatTab(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(g.dialogScrim)
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .imePadding()
+                            .alaisaiDialogSafePadding()
                             .clickable { deleteMsgId = null }
                             .padding(12.dp),
                         contentAlignment = Alignment.Center,
@@ -925,9 +921,7 @@ private fun FriendsAndChatTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showCreateGroup = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -2461,9 +2455,7 @@ private fun AccountTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showDeleteDialog = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -2619,9 +2611,7 @@ private fun EditProfileDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(12.dp),
             contentAlignment = Alignment.Center,
@@ -2801,9 +2791,7 @@ private fun PublicProfileDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -3029,9 +3017,7 @@ private fun GroupDetailDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -3318,9 +3304,7 @@ private fun ContactOwnerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
             contentAlignment = Alignment.Center,

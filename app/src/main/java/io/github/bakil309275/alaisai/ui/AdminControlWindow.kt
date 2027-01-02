@@ -23,10 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -78,6 +75,7 @@ import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 enum class AdminTab(val label: String) {
     APPS("التطبيقات"),
@@ -1412,9 +1410,7 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showAddApp = false }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -1552,9 +1548,7 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { pendingEncryptedImportJson = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -1619,9 +1613,7 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showAddReportDialog = false }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,
@@ -1665,9 +1657,7 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showChangePwDialog = false }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,
@@ -1724,9 +1714,7 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { showFactoryResetDialog = false }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,
@@ -1766,9 +1754,7 @@ fun AdminControlWindow(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .alaisaiDialogSafePadding()
                     .clickable { if (!ownerVerifyBusy) showOwnerVerifyDialog = false }
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,

@@ -23,11 +23,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -94,6 +91,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Registry, Storage & Shared Helpers for all 9 Official v2.33.2 Native Addons
@@ -216,9 +214,7 @@ internal fun AddonScrollDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(g.dialogScrim)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .alaisaiDialogSafePadding()
                 .clickable(onClick = onDismiss)
                 .padding(12.dp),
             contentAlignment = Alignment.Center,

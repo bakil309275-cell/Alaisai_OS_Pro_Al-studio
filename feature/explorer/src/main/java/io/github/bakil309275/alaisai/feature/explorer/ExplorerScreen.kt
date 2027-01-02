@@ -54,6 +54,7 @@ import io.github.bakil309275.alaisai.core.design.component.AlaisaiPanel
 import io.github.bakil309275.alaisai.core.design.component.AlaisaiPillButton
 import io.github.bakil309275.alaisai.core.design.theme.LocalAlaisaiGlass
 import io.github.bakil309275.alaisai.core.design.util.tr
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 /**
  * Pure native RTL Explorer UI matching `/reference/Alaisai_OS_Pro_v2.33.2/src/explorer.js`,
@@ -321,12 +322,13 @@ fun ExplorerScreen(
     pendingDelete?.let { target ->
         Dialog(
             onDismissRequest = { pendingDelete = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .alaisaiDialogSafePadding()
                     .clickable { pendingDelete = null }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
@@ -370,12 +372,13 @@ fun ExplorerScreen(
     if (previewTitle != null && previewContent != null) {
         Dialog(
             onDismissRequest = onDismissPreview,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(g.dialogScrim)
+                    .alaisaiDialogSafePadding()
                     .clickable { onDismissPreview() }
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,

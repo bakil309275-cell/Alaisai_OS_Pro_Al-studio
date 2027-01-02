@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -102,6 +101,7 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import io.github.bakil309275.alaisai.core.design.util.alaisaiDialogSafePadding
 
 enum class ActiveWindow {
     COMMUNITY,
@@ -631,9 +631,7 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
+                        .alaisaiDialogSafePadding()
                         .clickable { inspectedAddon = null }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -664,9 +662,7 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
+                        .alaisaiDialogSafePadding()
                         .clickable { showExitConfirm = false }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -693,9 +689,7 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
+                        .alaisaiDialogSafePadding()
                         .clickable { activeOwnerAlert = null }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -754,9 +748,7 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
+                        .alaisaiDialogSafePadding()
                         .clickable { activeDeviceApproval = null }
                         .padding(12.dp),
                     contentAlignment = Alignment.Center,
@@ -878,9 +870,7 @@ fun AlaisaiMainShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(glass.dialogScrim)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
+                        .alaisaiDialogSafePadding()
                         .clickable {
                             welcomeDismissedThisSession = true
                             viewModel.dismissWelcomeAddonsPrompt()

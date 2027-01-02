@@ -33,6 +33,7 @@ import io.github.bakil309275.alaisai.core.database.prefs.UserPreferences
 import io.github.bakil309275.alaisai.core.database.prefs.UserPreferencesDataStore
 import io.github.bakil309275.alaisai.core.design.theme.AlaisaiTheme
 import io.github.bakil309275.alaisai.core.design.theme.ThemeMode
+import io.github.bakil309275.alaisai.core.design.util.ProvideAlaisaiHostBarInsets
 import io.github.bakil309275.alaisai.core.media.GlobalPipController
 import io.github.bakil309275.alaisai.core.media.PipGeometryMath
 import io.github.bakil309275.alaisai.core.media.VideoPlayerFactory
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
                 layoutDirection = layoutDirection,
             ) {
                 val activePipSession = pipState.session
-                Box(modifier = Modifier.fillMaxSize()) {
+                ProvideAlaisaiHostBarInsets {
                     if (!(isInSystemPip && activePipSession != null)) {
                         AlaisaiMainShell(
                             prefs = prefs,
